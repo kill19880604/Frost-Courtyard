@@ -1,0 +1,15 @@
+{
+  "mode": "external",
+  "provider": "llbot",
+  "transport": "reverse",
+  "onebotUrl": "ws://127.0.0.1:9192/onebot/v11/ws",
+  "tokenFile": "../data/qq-onebot.token",
+  "mediaDir": "media-tools",
+  "launcher": {
+    "autoStart": true,
+    "exe": "../../../Tools/LuckyLilliaBot/LuckyLillia.exe",
+    "args": [],
+    "cwd": "../../../Tools/LuckyLilliaBot",
+    "webuiUrl": "http://127.0.0.1:3080"
+  }
+}

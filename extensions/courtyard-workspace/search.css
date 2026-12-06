@@ -1,0 +1,14 @@
+html body.courtyard-ui #cw-web-search { flex: 0 0 auto; min-width: 0; padding: 4px 12px; color: var(--cw-ink); background: var(--cw-surface); border-top: 1px solid var(--cw-line); font-size: var(--cw-type-note, 14px); }
+#cw-web-search .cw-search-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#cw-web-search .cw-search-switch { display: flex; align-items: center; gap: 8px; min-height: 44px; flex: 0 0 auto; cursor: pointer; color: var(--cw-ink); }
+#cw-search-status { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--cw-muted); }
+#cw-web-search .cw-button { min-height: 44px; flex-shrink: 0; }
+#cw-search-body { max-height: 230px; overflow: auto; padding: 8px 4px 12px; line-height: 1.65; overflow-wrap: anywhere; }
+#cw-search-body[hidden] { display: none; }
+#cw-search-body p { margin: 0 0 12px; }
+#cw-search-body summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+#cw-search-path { width: 100%; font: inherit; color: var(--cw-ink); margin-bottom: 12px; }
+#cw-web-search .cw-search-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+#cw-search-sources { margin: 8px 0 0; padding-left: 24px; }
+#cw-search-sources a { display: inline-block; color: var(--cw-accent); text-decoration: underline; text-underline-offset: 3px; padding-block: 6px; }
+@media (max-width: 640px) { #cw-web-search .cw-search-row { flex-wrap: wrap; gap: 0 8px; } #cw-search-status { order: 3; flex-basis: 100%; padding-bottom: 6px; } #cw-search-details { margin-left: auto; } }

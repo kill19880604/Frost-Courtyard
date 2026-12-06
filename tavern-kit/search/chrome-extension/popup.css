@@ -1,0 +1,9 @@
+body { width: 320px; box-sizing: border-box; padding: 20px; margin: 0; font: 14px/1.6 "MiSans", "Segoe UI", sans-serif; color: #3f324a; background: #fffafb; }
+h1 { font-size: 20px; line-height: 1.3; margin: 0 0 12px; } p { margin: 0 0 16px; color: #685a73; }
+label { display: block; margin-bottom: 6px; } input, button { font: inherit; box-sizing: border-box; width: 100%; min-height: 44px; border-radius: 10px; }
+input { color: #3f324a; background: white; border: 1px solid #d6c6de; padding: 8px 10px; margin-bottom: 12px; }
+button { background: #79538e; color: white; border: none; cursor: pointer; margin-bottom: 12px; } #tavern { color: #634174; background: #f0e7f4; }
+#reference-access { display: grid; gap: 6px; margin-bottom: 16px; }
+#reference-access button { margin: 0; color: #634174; background: #f0e7f4; }
+#reference-access button:disabled { color: #52536b; background: #edf0f6; cursor: default; }
+:focus-visible { outline: 2px solid #79538e; outline-offset: 3px; } #status { overflow-wrap: anywhere; }

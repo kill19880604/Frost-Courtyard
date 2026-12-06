@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><title>霜庭 · 网站权限</title><link rel="stylesheet" href="popup.css">
+<body>
+<h1>Chrome 网站权限</h1>
+<p id="connection">正在检查酒馆连接…</p>
+<div id="reference-access" aria-label="参考图网站授权"></div>
+<form id="site-form">
+  <label for="site">其他要读取的网站</label>
+  <input id="site" type="url" placeholder="https://网站地址/…" required>
+  <button type="submit">允许此网站</button>
+</form>
+<p id="status" role="status"></p>
+<p>获准读取的正文与图片可供本轮聊天模型使用。需要登录时，请在当前 Chrome 配置登录网站。</p>
+<button id="tavern" type="button">打开酒馆</button>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

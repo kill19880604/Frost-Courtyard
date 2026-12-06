@@ -1,0 +1,610 @@
+/* A reading canvas, an optional image workspace, and task-local actions. */
+
+html body.courtyard-workspace-v2 {
+  --cw-shell-width: min(1480px, var(--sheldWidth, 92vw));
+  --cw-ink: #2e2a3d;
+  --cw-muted: #635e75;
+}
+
+html body.courtyard-workspace-v2 #chat .mes_text {
+  color: var(--cw-ink);
+  max-width: 74ch;
+}
+
+html body.courtyard-workspace-v2 #chat .mes {
+  padding-inline: 8px;
+  margin-bottom: 20px;
+}
+
+html body.courtyard-workspace-v2 #chat .mes_buttons {
+  opacity: 1;
+  align-items: center;
+}
+
+html body.courtyard-workspace-v2 #chat .ch_name {
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+html body.courtyard-workspace-v2 #form_sheld {
+  grid-column: 1;
+  grid-row: 3;
+  max-height: none;
+  min-width: 0;
+}
+
+html body.courtyard-workspace-v2 #send_form {
+  margin-top: 0;
+}
+
+html body.courtyard-workspace-v2 #send_textarea {
+  max-height: min(20dvh, 160px);
+}
+
+html body.courtyard-workspace-v2 #courtyard-tools {
+  display: none;
+  border-top: 0;
+  backdrop-filter: none;
+}
+
+html body.courtyard-workspace-v2 .cw-drawing-close {
+  width: 40px;
+  min-width: 40px;
+  padding-inline: 8px;
+}
+
+html body.courtyard-workspace-v2 .cw-drawing-close span {
+  display: none;
+}
+
+html body.courtyard-workspace-v2 .cw-tools-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  position: static;
+  background: transparent;
+}
+
+html body.courtyard-workspace-v2 .cw-mode-group {
+  justify-content: space-between;
+}
+
+html body.courtyard-workspace-v2 .cw-mode-group > .cw-label {
+  display: inline;
+}
+
+html body.courtyard-workspace-v2 .cw-mode-switch .cw-mode {
+  min-height: 40px;
+}
+
+html body.courtyard-workspace-v2 .cw-picture-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+}
+
+html body.courtyard-workspace-v2 .cw-picture-actions .cw-button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+html body.courtyard-workspace-v2 .cw-picture-actions .cw-icon {
+  display: block;
+}
+
+html body.courtyard-workspace-v2 .cw-picture-actions #cw-gallery > span {
+  display: inline;
+}
+
+html body.courtyard-workspace-v2 .cw-tools-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cw-line);
+}
+
+html body.courtyard-workspace-v2 .cw-service-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  border: 0;
+}
+
+html body.courtyard-workspace-v2 .cw-status {
+  justify-content: flex-start;
+  min-height: 36px;
+}
+
+html body.courtyard-workspace-v2 .cw-status[data-state='ready'] > span {
+  display: inline;
+}
+
+html body.courtyard-workspace-v2 .cw-status::after {
+  content: none;
+}
+
+html body.courtyard-workspace-v2 .cw-secondary-tools {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+html body.courtyard-workspace-v2 .cw-secondary-tools .cw-button > span {
+  display: inline;
+}
+
+html body.courtyard-workspace-v2 #cw-operation-status {
+  margin-block: 12px;
+}
+
+html body.courtyard-workspace-v2 #cw-prompt-panel {
+  margin-top: 20px;
+}
+
+html body.courtyard-workspace-v2 .cw-conversation-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--cw-line);
+  background: var(--cw-surface);
+}
+
+html body.courtyard-workspace-v2 .cw-conversation-actions .cw-button {
+  min-height: 40px;
+  padding: 6px 10px;
+}
+
+html body.courtyard-workspace-v2 .cw-story-menu {
+  margin-left: auto;
+}
+
+html body.courtyard-workspace-v2 .cw-story-menu summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--cw-type-body) !important;
+}
+
+.cw-story-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.cw-story-menu summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-bottom: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+
+html body.courtyard-workspace-v2 .cw-story-menu[open] summary {
+  background: var(--cw-wash);
+}
+
+html body.courtyard-workspace-v2 .cw-story-actions {
+  position: absolute;
+  right: 20px;
+  bottom: calc(100% + 4px);
+  z-index: 50;
+  width: 240px;
+  max-height: 50dvh;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--cw-surface);
+  box-shadow: var(--cw-floating-shadow);
+}
+
+html body.courtyard-workspace-v2 .cw-story-actions .cw-button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+
+/* Settings use one shared second-level navigation, not parallel walls of controls. */
+
+html body.courtyard-workspace-v2 #user-settings-block {
+  --cw-panel-width: 1100px;
+}
+
+html body.courtyard-workspace-v2 :is(#user-settings-block-content, #cw-completion-settings, #extensions_settings, #cw-format-settings, #persona-management-block).cw-settings-tabs {
+  display: grid !important;
+  grid-template-columns: 176px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px !important;
+  width: 100%;
+  min-width: 0;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-nav {
+  position: sticky;
+  top: 68px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--cw-wash);
+}
+
+html body.courtyard-workspace-v2 .cw-subtab {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 10px 12px;
+  min-height: 44px;
+  color: var(--cw-muted);
+  white-space: normal;
+  text-align: left;
+  line-height: 1.5;
+}
+
+html body.courtyard-workspace-v2 .cw-subtab[aria-selected='true'] {
+  color: var(--cw-ink);
+  background: var(--cw-surface);
+  box-shadow: 0 2px 6px rgb(88 58 108 / 6%);
+}
+
+html body.courtyard-workspace-v2 .cw-settings-stage {
+  min-width: 0;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  width: 100%;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane[hidden] {
+  display: none !important;
+}
+
+html body.courtyard-workspace-v2 .cw-section-title {
+  font-size: var(--cw-type-subtitle) !important;
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+html body.courtyard-workspace-v2 .cw-section-description,
+html body.courtyard-workspace-v2 .cw-search-result {
+  font-size: var(--cw-type-note) !important;
+  color: var(--cw-muted);
+  line-height: 1.65;
+  margin: -8px 0 8px;
+}
+
+html body.courtyard-workspace-v2 .cw-search-result:empty {
+  display: none;
+}
+
+html body.courtyard-workspace-v2 .cw-search-result {
+  margin: 8px 0 16px;
+}
+
+html body.courtyard-workspace-v2 #user-settings-block [name='userSettingsRowOne'] {
+  margin-bottom: 12px;
+}
+
+html body.courtyard-workspace-v2 #user-settings-block #version_display {
+  display: none;
+}
+
+html body.courtyard-workspace-v2 .cw-setting-fold {
+  border-block-start: 1px solid var(--cw-line);
+  padding-block: 4px;
+}
+
+html body.courtyard-workspace-v2 .cw-setting-fold > summary {
+  min-height: 48px;
+  align-content: center;
+  font-size: var(--cw-type-body) !important;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 8px 4px;
+}
+
+html body.courtyard-workspace-v2 .cw-setting-fold[open] > summary {
+  margin-bottom: 12px;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane .checkbox_label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 44px;
+  gap: 12px;
+  text-align: left;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgb(226 213 232 / 55%);
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane .checkbox_label input[type='checkbox'] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane :is(input[type='number'], input[type='text'], input[type='search'], select, .menu_button, button) {
+  min-height: 44px;
+  height: auto;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane .menu_button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane :is(input[type='number'], .neo-range-input) {
+  text-align: center;
+  line-height: 1.5;
+  padding-block: 8px;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane :is(.range-block-title, .range-block-counter) {
+  text-align: left;
+  justify-content: flex-start;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane select {
+  text-align: left;
+  padding-block: 8px;
+  line-height: 1.5;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane [name='AvatarAndChatDisplay'] > div {
+  display: grid;
+  grid-template-columns: max(100px, calc(var(--cw-type-body) * 6)) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+html body.courtyard-workspace-v2 #range_block_openai .cw-settings-pane > .range-block {
+  width: 100%;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--cw-line);
+}
+
+html body.courtyard-workspace-v2 #range_block_openai .cw-settings-pane > .range-block > .range-block-title {
+  margin-bottom: 8px;
+}
+
+html body.courtyard-workspace-v2 #cw-format-settings .cw-settings-pane > div {
+  width: 100%;
+}
+
+html body.courtyard-workspace-v2 .cw-extension-layout {
+  display: block;
+}
+
+html body.courtyard-workspace-v2 #extensions_settings {
+  width: 100%;
+}
+
+html body.courtyard-workspace-v2 #extensions_settings2:empty {
+  display: none;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane > .extension_container {
+  width: 100%;
+  min-width: 0;
+}
+
+html body.courtyard-workspace-v2 #persona-management-block .persona_management_left_column {
+  width: 100%;
+}
+
+html body.courtyard-workspace-v2 :is(#floatingPrompt, #cfgConfig, #logprobsViewer) {
+  position: fixed !important;
+  top: var(--cw-nav-edge, 88px) !important;
+  left: max(12px, calc((100vw - 680px) / 2)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: min(680px, calc(100vw - 24px)) !important;
+  min-width: 0 !important;
+  height: auto !important;
+  max-height: calc(100dvh - var(--cw-nav-edge, 88px) - 12px) !important;
+  padding: 20px;
+  margin: 0;
+  transform: none !important;
+  resize: none;
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  color: var(--cw-ink);
+  background: var(--cw-surface);
+  box-shadow: var(--cw-floating-shadow);
+  z-index: 3300;
+  text-shadow: none;
+}
+
+html body.courtyard-workspace-v2 :is(#floatingPrompt, #cfgConfig, #logprobsViewer) .panelControlBar {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+}
+
+html body.courtyard-workspace-v2 :is(#floatingPrompt, #cfgConfig, #logprobsViewer) :is(.drag-grabber, .inline-drawer-maximize, #logprobsMaximizeToggle) {
+  display: none;
+}
+
+html body.courtyard-workspace-v2 .cw-aux-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--cw-wash);
+  opacity: 1;
+  cursor: pointer;
+}
+
+html body.courtyard-workspace-v2 :is(#floatingPrompt, #cfgConfig, #logprobsViewer) :is(textarea, select, input:not([type='checkbox']):not([type='radio'])) {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--cw-ink);
+  background-color: var(--cw-surface);
+}
+
+html body.courtyard-workspace-v2 :is(#floatingPrompt, #cfgConfig) .inline-drawer-header {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--cw-wash);
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+
+html body.courtyard-workspace-v2 :is(#ANBlockToggle, #CFGBlockToggle, #logprovsViewerBlockToggle) b {
+  font-size: var(--cw-type-title) !important;
+}
+
+html body.courtyard-workspace-v2 :is(.cw-panel-toolbar, .cw-drawing-heading) {
+  background-image: radial-gradient(ellipse at 90% 0, rgb(248 208 157 / 34%), transparent 64%);
+}
+
+html body.courtyard-workspace-v2 .cw-panel-toolbar > strong::after {
+  content: '';
+  display: inline-block;
+  width: 24px;
+  height: 1px;
+  margin: 0 0 6px 12px;
+  background: var(--courtyard-selected-line);
+  box-shadow: 8px 4px 0 rgb(248 208 157 / 62%);
+}
+
+@media (min-width: 1001px) {
+  html body.courtyard-workspace-v2 #cw-character-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 1000px) {
+  html body.courtyard-workspace-v2 #courtyard-tools {
+    top: 0;
+    bottom: 0;
+    right: 0;
+    border: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  html body.courtyard-workspace-v2 {
+    --cw-shell-width: calc(100vw - 2 * var(--cw-gutter));
+  }
+
+  html body.courtyard-workspace-v2 #chat .mes {
+    padding-inline: 4px;
+  }
+
+  html body.courtyard-workspace-v2 #chat .mesAvatarWrapper {
+    width: 32px;
+    flex: 0 0 32px;
+  }
+
+  html body.courtyard-workspace-v2 #chat .avatar,
+  html body.courtyard-workspace-v2 #chat .avatar img {
+    width: 32px;
+    height: 32px;
+  }
+
+  html body.courtyard-workspace-v2 #chat .mes_block {
+    padding-left: 8px;
+    min-width: 0;
+  }
+
+  html body.courtyard-workspace-v2 #chat .mes_text {
+    padding-right: 8px;
+  }
+
+  html body.courtyard-workspace-v2 :is(#user-settings-block-content, #cw-completion-settings, #extensions_settings, #cw-format-settings, #persona-management-block).cw-settings-tabs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px !important;
+  }
+
+  html body.courtyard-workspace-v2 .cw-settings-nav {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+  }
+
+  html body.courtyard-workspace-v2 .cw-subtab {
+    justify-content: center;
+    text-align: center;
+    padding: 8px 6px;
+  }
+
+  html body.courtyard-workspace-v2 .cw-conversation-actions {
+    padding: 4px 12px;
+  }
+
+  html body.courtyard-workspace-v2 .cw-conversation-actions .cw-button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  html body.courtyard-workspace-v2 .cw-conversation-actions .cw-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  html body.courtyard-workspace-v2 .cw-story-menu summary {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  html body.courtyard-workspace-v2 .cw-settings-pane :is(button, .menu_button, select, input:not([type='range']):not([type='checkbox'])) {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  html body.courtyard-workspace-v2 #cw-character-avatar {
+    display: none;
+  }
+
+  html body.courtyard-workspace-v2 .cw-conversation-actions .cw-button .cw-icon {
+    display: none;
+  }
+
+  html body.courtyard-workspace-v2 .cw-story-menu summary {
+    gap: 6px;
+  }
+}
+
+@media (forced-colors: active) {
+  html body.courtyard-workspace-v2 :is(.cw-settings-nav, .cw-settings-pane, #courtyard-tools, .cw-story-actions) {
+    background: Canvas;
+    color: CanvasText;
+  }
+}

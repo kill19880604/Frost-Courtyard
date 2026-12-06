@@ -1,0 +1,11 @@
+{
+  "display_name": "霜庭 · 聊天工作台",
+  "loading_order": 200,
+  "generate_interceptor": "CW_ImageRequest",
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "bundle.css",
+  "author": "Local Tavern",
+  "version": "4.4.6"
+}

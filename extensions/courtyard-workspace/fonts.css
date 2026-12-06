@@ -1,0 +1,60 @@
+/* Read installed fonts locally. No font files are copied or requested from a CDN. */
+@font-face {
+    font-family: 'Courtyard Latin';
+    src: local('Segoe UI Variable Text'), local('Segoe UI Variable'), local('SegoeUIVariable');
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    unicode-range: U+0000-024F, U+0370-052F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F;
+}
+@font-face {
+    font-family: 'Courtyard Han';
+    src: local('MI Lan Pro'), local('MILanPro--GB1-4');
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF, U+20000-323AF;
+}
+@font-face {
+    font-family: 'Courtyard Han';
+    src: local('MI Lan Pro Medium'), local('MILanPro_MEDIUM--GB1-4');
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF, U+20000-323AF;
+}
+@font-face {
+    font-family: 'Courtyard Han';
+    src: local('MI Lan Pro SemiBold'), local('MILanPro_SEMIBOLD--GB1-4');
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF, U+20000-323AF;
+}
+@font-face {
+    font-family: 'Courtyard Han';
+    src: local('MI Lan Pro Bold'), local('MILanPro_BOLD--GB1-4');
+    font-style: normal;
+    font-weight: 700 900;
+    font-display: swap;
+    unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF, U+20000-323AF;
+}
+body.courtyard-ui {
+    --mainFontFamily: var(--courtyard-font);
+    --monoFontFamily: 'Cascadia Code', Consolas, 'Courtyard Han', 'MI Lan Pro', monospace;
+    font-family: var(--courtyard-font);
+    font-weight: 400;
+    font-optical-sizing: auto;
+}
+html body.courtyard-ui #chat :is(.mes_text, .mes_reasoning),
+html body.courtyard-ui #send_textarea { font-weight: 400; }
+/* Icon fonts keep their original face; highlighted code keeps its monospace Latin. */
+body.courtyard-ui :where(div, span, p, a, h1, h2, h3, h4, h5, h6, small, strong, b, em, li, td, th, dl, dt, dd, blockquote, legend, label, summary):not([class*='fa-']):not(.fa):not(pre *):not(code *):not(.katex):not(.katex *):not(.MathJax):not(.MathJax *),
+body.courtyard-ui :is(button, input, textarea, select, option, optgroup) {
+    font-family: var(--courtyard-font) !important;
+    font-optical-sizing: auto;
+}
+body.courtyard-ui :is(pre, code, kbd, samp) { font-family: var(--monoFontFamily) !important; }
+body.courtyard-ui .katex .text { font-family: var(--courtyard-font) !important; }
+body.courtyard-ui :is(.fa, .fas, .far, .fa-solid, .fa-regular) { font-family: 'Font Awesome 6 Free', var(--courtyard-font) !important; }
+body.courtyard-ui :is(.fab, .fa-brands) { font-family: 'Font Awesome 6 Brands', var(--courtyard-font) !important; }
