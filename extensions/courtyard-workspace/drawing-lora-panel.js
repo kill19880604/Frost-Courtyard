@@ -1,0 +1,436 @@
+import { BRIDGE, bridge } from './bridge-client.js';
+
+const MAX_ACTIVE_LORAS = 3;
+const SWAP_OR_R18_RE = /(?:换装|便服|私服|泳装|比基尼|内衣|睡衣|半脱|脱衣|全裸|半裸|裸体|裸露|露出|调酒师|R18|nsfw|explicit|nude|naked|topless|undress|bikini|lingerie)/i;
+const FAMILY_LABEL = {
+    moss: 'MossYume 5B',
+    anima: 'Anima 3.8B / 2B',
+    unknown: '通用/未识别',
+};
+const KIND_LABEL = {
+    character: '角色',
+    style: '画风',
+    concept: '概念',
+};
+
+function loraThumbUrl(name) {
+    return `${BRIDGE}/api/drawing/loras/thumb?name=${encodeURIComponent(name)}`;
+}
+
+function engineTargetFamily(engine) {
+    return engine === 'mossyume' ? 'moss' : 'anima';
+}
+
+function isCompatible(itemFamily, engine) {
+    const target = engineTargetFamily(engine);
+    if (itemFamily === 'unknown') return true;
+    return itemFamily === target;
+}
+
+export function setupDrawingLoraPanel({
+    host, button, getEngine = () => 'mossyume', getBrief = () => '',
+    getActiveChatCharacter = () => null, onChange = () => {},
+}) {
+    let catalog = { loras: [], chatBindings: {}, folders: { moss: '', anima: '' } };
+    let activeList = []; // [{ key, name, alias, family, kind, trigger, strength, hasThumb }]
+    let importing = false;
+
+    host.innerHTML = `
+        <div class="cw-lora-panel">
+          <div class="cw-lora-head">
+            <strong>多 LoRA 挂载与触发词（最多 3 枚）</strong>
+            <div class="cw-lora-head-actions"></div>
+          </div>
+          <p class="cw-drawing-caption cw-lora-auto-note">选中即默认启用：生图时自动挂载权重，并自动把缺失的触发词补进提示词（无需手动抄写）。</p>
+          <p class="cw-drawing-caption cw-lora-warn" role="status" hidden></p>
+          <div class="cw-lora-active" aria-label="已挂载 LoRA 槽位"></div>
+          <div class="cw-lora-shelf" aria-label="本机可用 LoRA 列表"></div>
+          <div class="cw-lora-chat-bind" hidden></div>
+          <details class="cw-lora-import">
+            <summary>从魔搭直连导入 LoRA（国内直连 · 零代理流量）</summary>
+            <div class="cw-lora-import-body">
+              <p class="cw-drawing-caption">仅接收 modelscope.cn 的 .safetensors 直链，或手动放入 <code>loras/moss</code> 与 <code>loras/anima</code> 后点刷新。</p>
+              <label>魔搭 .safetensors 链接<input type="url" class="cw-lora-url" placeholder="https://modelscope.cn/models/.../resolve/master/xxx.safetensors"></label>
+              <div class="cw-drawing-fields cw-lora-import-grid">
+                <label>目标引擎<select class="cw-lora-import-family">
+                  <option value="moss">MossYume 5B（loras/moss）</option>
+                  <option value="anima">Anima 3.8B / 2B（loras/anima）</option>
+                </select></label>
+                <label>LoRA 类型<select class="cw-lora-import-kind">
+                  <option value="character">角色 LoRA</option>
+                  <option value="style">画风 LoRA</option>
+                  <option value="concept">概念/姿势 LoRA</option>
+                </select></label>
+                <label>显示别名（可选）<input type="text" class="cw-lora-import-alias" maxlength="80" placeholder="例如：诀 · 角色锁脸"></label>
+                <label>触发词（可选）<input type="text" class="cw-lora-import-trigger" maxlength="200" placeholder="例如：arcane_(arknights)"></label>
+              </div>
+              <div class="cw-drawing-discussion-actions cw-lora-import-actions"></div>
+              <p class="cw-drawing-caption cw-lora-import-status" role="status"></p>
+            </div>
+          </details>
+        </div>`;
+
+    const q = sel => host.querySelector(sel);
+    const headActions = q('.cw-lora-head-actions');
+    const warnEl = q('.cw-lora-warn');
+    const activeEl = q('.cw-lora-active');
+    const shelfEl = q('.cw-lora-shelf');
+    const chatBindEl = q('.cw-lora-chat-bind');
+    const urlInput = q('.cw-lora-url');
+    const familySelect = q('.cw-lora-import-family');
+    const kindSelect = q('.cw-lora-import-kind');
+    const aliasInput = q('.cw-lora-import-alias');
+    const triggerInput = q('.cw-lora-import-trigger');
+    const importStatus = q('.cw-lora-import-status');
+
+    const refreshBtn = button('刷新 LoRA', 'rotate', () => void load());
+    headActions.append(refreshBtn);
+
+    const importBtn = button('魔搭直连下载', '', async () => {
+        if (importing) return;
+        const url = urlInput.value.trim();
+        if (!url) {
+            importStatus.textContent = '请先粘贴魔搭 modelscope.cn 的 .safetensors 文件链接。';
+            urlInput.focus();
+            return;
+        }
+        importing = true;
+        importBtn.disabled = true;
+        importStatus.textContent = '正在从魔搭直连下载并校验 .safetensors 权重…';
+        try {
+            const added = await bridge('/api/drawing/loras/import', {
+                url,
+                family: familySelect.value,
+                kind: kindSelect.value,
+                alias: aliasInput.value.trim(),
+                trigger: triggerInput.value.trim(),
+            }, AbortSignal.timeout(600000));
+            urlInput.value = '';
+            aliasInput.value = '';
+            triggerInput.value = '';
+            importStatus.textContent = `已导入：${added.alias}（${FAMILY_LABEL[added.family] || added.family} · ${added.sizeMB} MB）`;
+            await load();
+            if (isCompatible(added.family, getEngine()) && activeList.length < MAX_ACTIVE_LORAS) {
+                toggleActive(added);
+            }
+        } catch (error) {
+            importStatus.textContent = error.message;
+        } finally {
+            importing = false;
+            importBtn.disabled = false;
+        }
+    });
+    q('.cw-lora-import-actions').append(importBtn);
+
+    function findByName(name) {
+        const norm = String(name || '').replaceAll('\\', '/');
+        return catalog.loras.find(item => item.key === norm || item.name === name);
+    }
+
+    function toggleActive(item) {
+        const idx = activeList.findIndex(entry => entry.key === item.key || entry.name === item.name);
+        if (idx >= 0) {
+            activeList.splice(idx, 1);
+        } else {
+            if (activeList.length >= MAX_ACTIVE_LORAS) return;
+            activeList.push({
+                key: item.key,
+                name: item.name,
+                alias: item.alias,
+                family: item.family,
+                kind: item.kind || 'character',
+                trigger: item.trigger || '',
+                strength: Number(item.defaultStrength ?? (item.kind === 'style' ? 0.55 : 0.85)),
+                hasThumb: Boolean(item.hasThumb),
+            });
+        }
+        render();
+        onChange();
+    }
+
+    function renderWarnings() {
+        const engine = getEngine();
+        const brief = getBrief();
+        const swapOrR18 = SWAP_OR_R18_RE.test(brief);
+        const notes = [];
+        for (const item of activeList) {
+            if (!isCompatible(item.family, engine)) {
+                notes.push(`「${item.alias}」属于 ${FAMILY_LABEL[item.family] || item.family}，与当前引擎底模不兼容，请先移出或切换引擎。`);
+            }
+            if (item.kind === 'character' && swapOrR18 && Number(item.strength) > 0.85) {
+                notes.push(`换装或 R18 场景建议将角色 LoRA「${item.alias}」强度略降至 0.70–0.80，避免原设衣物回流。`);
+            }
+        }
+        warnEl.textContent = notes.join(' ');
+        warnEl.hidden = !notes.length;
+    }
+
+    function renderActive() {
+        if (!activeList.length) {
+            activeEl.replaceChildren();
+            const empty = document.createElement('p');
+            empty.className = 'cw-drawing-caption cw-lora-empty';
+            empty.textContent = '当前未挂载 LoRA（下方点选即可叠加，最多 3 枚；支持角色 + 画风组合）。';
+            activeEl.append(empty);
+            return;
+        }
+        activeEl.replaceChildren(...activeList.map((entry, idx) => {
+            const card = document.createElement('div');
+            card.className = 'cw-lora-active-card';
+            if (entry.hasThumb) {
+                const img = document.createElement('img');
+                img.crossOrigin = 'anonymous';
+                img.src = loraThumbUrl(entry.name);
+                img.alt = entry.alias;
+                img.decoding = 'async';
+                card.append(img);
+            }
+            const body = document.createElement('div');
+            body.className = 'cw-lora-active-body';
+            const top = document.createElement('div');
+            top.className = 'cw-lora-active-top';
+            const title = document.createElement('strong');
+            title.textContent = `${idx + 1}. ${entry.alias}`;
+            const badge = document.createElement('span');
+            badge.className = 'cw-lora-badge';
+            badge.dataset.compat = String(isCompatible(entry.family, getEngine()));
+            badge.textContent = FAMILY_LABEL[entry.family] || entry.family;
+            const removeBtn = button('移出', 'x', () => {
+                activeList.splice(idx, 1);
+                render();
+                onChange();
+            });
+            top.append(title, badge, removeBtn);
+
+            const controls = document.createElement('div');
+            controls.className = 'cw-lora-active-controls';
+
+            const kindSel = document.createElement('select');
+            kindSel.setAttribute('aria-label', 'LoRA 类型');
+            for (const [val, label] of Object.entries(KIND_LABEL)) kindSel.add(new Option(label, val));
+            kindSel.value = entry.kind || 'character';
+            kindSel.addEventListener('change', () => {
+                entry.kind = kindSel.value;
+                renderWarnings();
+                onChange();
+            });
+
+            const strWrap = document.createElement('label');
+            strWrap.className = 'cw-lora-str';
+            const strText = document.createElement('span');
+            strText.textContent = '强度';
+            const strInput = document.createElement('input');
+            strInput.type = 'number';
+            strInput.min = '0.05';
+            strInput.max = '1.8';
+            strInput.step = '0.05';
+            strInput.value = String(entry.strength);
+            strInput.addEventListener('change', () => {
+                entry.strength = Math.max(0.05, Math.min(1.8, Number(strInput.value) || 0.85));
+                strInput.value = String(entry.strength);
+                renderWarnings();
+                onChange();
+            });
+            strWrap.append(strText, strInput);
+
+            const trigInput = document.createElement('input');
+            trigInput.type = 'text';
+            trigInput.className = 'cw-lora-trigger';
+            trigInput.maxLength = 200;
+            trigInput.placeholder = '触发词（选填；留空表示无需触发词，选中即生效）';
+            trigInput.value = entry.trigger || '';
+
+            const autoState = document.createElement('p');
+            autoState.className = 'cw-drawing-caption cw-lora-card-state';
+            const syncAutoState = () => {
+                const trig = (entry.trigger || '').trim();
+                autoState.textContent = trig
+                    ? `✓ 已默认启动 · 生图自动加载权重并自动补入触发词「${trig}」`
+                    : '✓ 已默认启动 · 无需触发词，生图自动加载权重';
+            };
+            syncAutoState();
+            trigInput.addEventListener('input', () => {
+                entry.trigger = trigInput.value;
+                syncAutoState();
+                onChange();
+            });
+
+            const saveMetaBtn = button('记住配置', '', async () => {
+                saveMetaBtn.disabled = true;
+                try {
+                    const updated = await bridge('/api/drawing/loras/meta', {
+                        key: entry.key,
+                        name: entry.name,
+                        kind: entry.kind,
+                        trigger: entry.trigger.trim(),
+                        defaultStrength: entry.strength,
+                    });
+                    const found = findByName(entry.name);
+                    if (found) Object.assign(found, updated);
+                    saveMetaBtn.textContent = '已记住';
+                    setTimeout(() => { saveMetaBtn.textContent = '记住配置'; }, 1200);
+                } catch {}
+                finally { saveMetaBtn.disabled = false; }
+            });
+
+            controls.append(kindSel, strWrap, trigInput, saveMetaBtn);
+            body.append(top, controls, autoState);
+            card.append(body);
+            return card;
+        }));
+    }
+
+    function renderShelf() {
+        const engine = getEngine();
+        if (!catalog.loras.length) {
+            const folderHint = engine === 'mossyume'
+                ? 'ComfyUI_windows_portable\\ComfyUI\\models\\loras\\moss'
+                : 'ComfyUI_windows_portable\\ComfyUI\\models\\loras\\anima';
+            shelfEl.innerHTML = `<p class="cw-drawing-caption cw-lora-empty">本机尚未放入 LoRA。可直接将 .safetensors 文件（可附同名 .png/.webp 预览图）放入 <code>${folderHint}</code> 后点「刷新 LoRA」，或展开下方「魔搭直连导入」。</p>`;
+            return;
+        }
+        const sorted = [...catalog.loras].sort((a, b) => {
+            const ac = isCompatible(a.family, engine) ? 0 : 1;
+            const bc = isCompatible(b.family, engine) ? 0 : 1;
+            if (ac !== bc) return ac - bc;
+            return a.alias.localeCompare(b.alias, 'zh-CN');
+        });
+        shelfEl.replaceChildren(...sorted.map(item => {
+            const compat = isCompatible(item.family, engine);
+            const active = activeList.some(entry => entry.key === item.key || entry.name === item.name);
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'cw-lora-item';
+            card.dataset.compat = String(compat);
+            card.setAttribute('aria-pressed', String(active));
+            card.disabled = !active && (!compat || activeList.length >= MAX_ACTIVE_LORAS);
+            card.title = [item.name, item.trigger ? `触发词：${item.trigger}` : '', `${item.sizeMB} MB`].filter(Boolean).join(' · ');
+            if (item.hasThumb) {
+                const img = document.createElement('img');
+                img.crossOrigin = 'anonymous';
+                img.src = loraThumbUrl(item.name);
+                img.alt = item.alias;
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                card.append(img);
+            }
+            const info = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = item.alias;
+            const sub = document.createElement('small');
+            sub.textContent = `${FAMILY_LABEL[item.family] || item.family} · ${KIND_LABEL[item.kind] || '角色'} · ${item.sizeMB}MB`;
+            info.append(title, sub);
+            const state = document.createElement('span');
+            state.className = 'cw-lora-pick-tag';
+            state.textContent = active ? '已挂载' : compat ? '挂载' : '异底模';
+            card.append(info, state);
+            card.addEventListener('click', () => toggleActive(item));
+            return card;
+        }));
+    }
+
+    function renderChatBinding() {
+        const char = getActiveChatCharacter();
+        const animaLoras = catalog.loras.filter(item => item.family === 'anima' || item.family === 'unknown');
+        if (!char?.avatar || !animaLoras.length) {
+            chatBindEl.hidden = true;
+            return;
+        }
+        chatBindEl.hidden = false;
+        const current = catalog.chatBindings?.[char.avatar] || null;
+        chatBindEl.replaceChildren();
+        const label = document.createElement('span');
+        label.className = 'cw-drawing-caption';
+        label.textContent = `当前聊天角色「${char.name}」的 2B 聊天配图 LoRA 绑定：`;
+        const row = document.createElement('div');
+        row.className = 'cw-lora-chat-row';
+        const sel = document.createElement('select');
+        sel.add(new Option('不绑定 LoRA', ''));
+        for (const item of animaLoras) sel.add(new Option(`${item.alias} (${item.sizeMB}MB)`, item.name));
+        sel.value = current?.name || '';
+        const str = document.createElement('input');
+        str.type = 'number';
+        str.min = '0.05';
+        str.max = '1.5';
+        str.step = '0.05';
+        str.value = String(current?.strength ?? 0.85);
+        const bindBtn = button('保存聊天绑定', '', async () => {
+            bindBtn.disabled = true;
+            try {
+                const res = await bridge('/api/drawing/loras/chat-binding', {
+                    avatar: char.avatar,
+                    name: sel.value,
+                    strength: Number(str.value) || 0.85,
+                });
+                if (res.binding) catalog.chatBindings[char.avatar] = res.binding;
+                else delete catalog.chatBindings[char.avatar];
+                bindBtn.textContent = '已保存';
+                setTimeout(() => { bindBtn.textContent = '保存聊天绑定'; }, 1200);
+            } catch {}
+            finally { bindBtn.disabled = false; }
+        });
+        row.append(sel, str, bindBtn);
+        chatBindEl.append(label, row);
+    }
+
+    function render() {
+        familySelect.value = engineTargetFamily(getEngine());
+        renderWarnings();
+        renderActive();
+        renderShelf();
+        renderChatBinding();
+    }
+
+    async function load() {
+        try {
+            const data = await bridge('/api/drawing/loras');
+            catalog = {
+                loras: Array.isArray(data?.loras) ? data.loras : [],
+                chatBindings: data?.chatBindings && typeof data.chatBindings === 'object' ? data.chatBindings : {},
+                folders: data?.folders || { zImage: '', anima: '' },
+            };
+            // Sync active metadata with freshly scanned catalog
+            activeList = activeList.map(entry => {
+                const fresh = findByName(entry.name);
+                return fresh ? { ...entry, alias: fresh.alias, family: fresh.family, hasThumb: fresh.hasThumb } : entry;
+            });
+        } catch {}
+        render();
+    }
+
+    function setSelected(list = []) {
+        const normalized = (Array.isArray(list) ? list : []).filter(item => item && item.name).slice(0, MAX_ACTIVE_LORAS);
+        activeList = normalized.map(item => {
+            const found = findByName(item.name);
+            return {
+                key: found?.key || String(item.name).replaceAll('\\', '/'),
+                name: found?.name || item.name,
+                alias: found?.alias || item.alias || String(item.name).split(/[\\/]/).at(-1).replace(/\.safetensors$/i, ''),
+                family: found?.family || item.family || 'unknown',
+                kind: item.kind || found?.kind || 'character',
+                trigger: item.trigger ?? found?.trigger ?? '',
+                strength: Number(item.strength ?? found?.defaultStrength ?? 0.85),
+                hasThumb: Boolean(found?.hasThumb),
+            };
+        });
+        render();
+    }
+
+    function setEngine() {
+        // Keep only compatible LoRAs selected automatically when switching engine families
+        const engine = getEngine();
+        const filtered = activeList.filter(item => isCompatible(item.family, engine));
+        if (filtered.length !== activeList.length) activeList = filtered;
+        render();
+    }
+
+    return {
+        load,
+        render,
+        setEngine,
+        setSelected,
+        selected: () => activeList.map(({ name, key, alias, family, kind, trigger, strength }) => ({
+            name, key, alias, family, kind, trigger: String(trigger || '').trim(), strength: Number(strength) || 0.85,
+        })),
+    };
+}

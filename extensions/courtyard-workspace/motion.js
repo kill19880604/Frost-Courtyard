@@ -1,0 +1,238 @@
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const precise = matchMedia('(hover: hover) and (pointer: fine)');
+const motionDisabled = () => reduced.matches || document.body.classList.contains('reduced-motion');
+const entrances = new WeakMap();
+const animated = new Set();
+const trackedPills = new WeakSet();
+let tokens;
+
+function motionTokens() {
+    if (tokens) return tokens;
+    const style = getComputedStyle(document.body);
+    const read = name => style.getPropertyValue('--cw-motion-' + name).trim();
+    return tokens = {
+        duration: Object.fromEntries(['nav', 'panel', 'swap', 'popup', 'notice', 'message', 'ripple', 'exit', 'control'].map(name => [name, parseFloat(read(name)) || 0])),
+        ease: read('out') || 'ease-out',
+        spring: read('spring') || read('out') || 'ease-out',
+        panel: read('panel-offset') || '14px',
+        step: read('small-offset') || '6px',
+        magnet: parseFloat(read('magnet')) || 2,
+    };
+}
+
+function play(element, frames, type, cleanup, { spring = false } = {}) {
+    if (motionDisabled() || document.hidden || !element?.isConnected) { cleanup?.(); return; }
+    const { duration, ease, spring: springEase } = motionTokens();
+    if (!duration[type]) { cleanup?.(); return; }
+    const animation = element.animate(frames, { duration: duration[type], easing: spring ? springEase : ease });
+    animation.id = 'cw-' + type;
+    animated.add(animation);
+    function settled() { animated.delete(animation); cleanup?.(); }
+    animation.onfinish = animation.oncancel = settled;
+    return animation;
+}
+
+export function enterMotion(element, type) {
+    if (!element) return;
+    entrances.get(element)?.cancel();
+    if (motionDisabled()) return;
+    const { panel, step } = motionTokens();
+    const from = { opacity: type === 'message' ? .46 : .58 };
+    if (type === 'panel') { from.translate = panel + ' 0'; from.scale = '.99'; }
+    if (['notice', 'message', 'swap', 'popup'].includes(type)) {
+        from.translate = '0 ' + step;
+        if (type === 'popup' || type === 'swap') from.scale = '.988';
+    }
+    const animation = play(element, [from, { opacity: 1, translate: 'none', scale: '1' }], type);
+    if (animation) entrances.set(element, animation);
+}
+
+function enableRipple(button, event) {
+    if (motionDisabled() || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+    const bounds = button.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const x = event ? event.clientX - bounds.left : bounds.width / 2;
+    const y = event ? event.clientY - bounds.top : bounds.height / 2;
+    const radius = Math.hypot(Math.max(x, bounds.width - x), Math.max(y, bounds.height - y));
+    const previous = button.querySelector(':scope > .cw-ripple');
+    previous?.getAnimations().forEach(animation => animation.cancel());
+    previous?.remove();
+    const ripple = document.createElement('i');
+    const primary = button.matches('.cw-primary, #send_but, .cw-home-actions .cw-button:first-child');
+    ripple.className = primary ? 'cw-ripple cw-ripple-bright' : 'cw-ripple';
+    ripple.setAttribute('aria-hidden', 'true');
+    Object.assign(ripple.style, { width: radius * 2 + 'px', height: radius * 2 + 'px', left: x - radius + 'px', top: y - radius + 'px' });
+    button.prepend(ripple);
+    play(ripple, [{ scale: .14, opacity: primary ? .72 : .55 }, { scale: 1.06, opacity: 0 }], 'ripple', () => ripple.remove());
+}
+
+export function addMagnet(button) {
+    button.classList.add('cw-magnet');
+    let frame, bounds, pointer;
+    const reset = () => {
+        bounds = null;
+        cancelAnimationFrame(frame);
+        frame = undefined;
+        button.style.removeProperty('--cw-magnet-x');
+        button.style.removeProperty('--cw-magnet-y');
+    };
+    button.addEventListener('pointerenter', event => {
+        if (precise.matches && !motionDisabled() && event.pointerType === 'mouse' && !button.disabled) bounds = button.getBoundingClientRect();
+    }, { passive: true });
+    button.addEventListener('pointermove', event => {
+        if (!bounds || !button.isConnected || document.hidden) return;
+        pointer = event;
+        if (frame !== undefined) return;
+        frame = requestAnimationFrame(() => {
+            frame = undefined;
+            if (!bounds || !button.isConnected || document.hidden || motionDisabled()) return reset();
+            const { magnet } = motionTokens();
+            const unit = value => Math.min(1, Math.max(-1, value * 2 - 1)) * magnet + 'px';
+            button.style.setProperty('--cw-magnet-x', unit((pointer.clientX - bounds.left) / bounds.width));
+            button.style.setProperty('--cw-magnet-y', unit((pointer.clientY - bounds.top) / bounds.height));
+        });
+    }, { passive: true });
+    for (const event of ['pointerleave', 'pointercancel']) button.addEventListener(event, reset);
+    window.addEventListener('blur', reset);
+    document.addEventListener('visibilitychange', reset);
+    document.addEventListener('cw:panel-open', reset);
+    reduced.addEventListener('change', reset);
+    precise.addEventListener('change', reset);
+}
+
+function trackPill(container, selector, { className = 'cw-pill-indicator', attributes = ['aria-selected', 'aria-pressed', 'aria-expanded', 'aria-current'], duration = 'nav' } = {}) {
+    if (!container || trackedPills.has(container)) return;
+    trackedPills.add(container);
+    const pill = document.createElement('i');
+    pill.className = className;
+    pill.setAttribute('aria-hidden', 'true');
+    let animation, frame;
+    function align() {
+        frame = undefined;
+        const active = container.querySelector(selector);
+        if (active === pill.parentElement) return;
+        const before = pill.isConnected ? pill.getBoundingClientRect() : null;
+        animation?.cancel();
+        if (!active) { pill.remove(); return; }
+        active.prepend(pill);
+        if (motionDisabled() || !before || !before.width || !before.height) return;
+        const after = pill.getBoundingClientRect();
+        if (!after.width || !after.height) return;
+        const x = before.x - after.x, y = before.y - after.y;
+        animation = play(pill, [
+            { transform: `translate(${x}px, ${y}px) scale(${before.width / after.width}, ${before.height / after.height})`, opacity: .85 },
+            { transform: 'none', opacity: 1 },
+        ], duration, undefined, { spring: true });
+    }
+    new MutationObserver(() => { frame ??= requestAnimationFrame(align); }).observe(container, {
+        subtree: true, attributes: true, attributeFilter: attributes,
+    });
+    align();
+}
+
+function attachDynamicPills() {
+    trackPill(document.querySelector('#top-settings-holder'), '.cw-nav-entry[aria-current="page"], .drawer-icon.cw-nav-entry[aria-expanded="true"]', {
+        className: 'cw-nav-selection', attributes: ['aria-current', 'aria-expanded'], duration: 'nav',
+    });
+    trackPill(document.querySelector('.cw-inspector-actions'), '.cw-button[aria-expanded="true"]', {
+        className: 'cw-pill-indicator cw-pill-tinted', attributes: ['aria-expanded'], duration: 'control',
+    });
+    for (const nav of document.querySelectorAll('.cw-settings-nav')) {
+        trackPill(nav, '.cw-subtab[aria-selected="true"]', {
+            className: 'cw-pill-indicator', attributes: ['aria-selected'], duration: 'control',
+        });
+    }
+    trackPill(document.querySelector('.cw-qq-filters'), '.cw-qq-filter[aria-pressed="true"]', {
+        className: 'cw-pill-indicator', attributes: ['aria-pressed'], duration: 'control',
+    });
+    trackPill(document.querySelector('.cw-drawing-engines'), 'button[aria-pressed="true"]', {
+        className: 'cw-pill-indicator', attributes: ['aria-pressed'], duration: 'control',
+    });
+    trackPill(document.querySelector('.cw-drawing-sizes'), 'button[aria-pressed="true"]', {
+        className: 'cw-pill-indicator', attributes: ['aria-pressed'], duration: 'control',
+    });
+}
+
+export function initializeMotion(context) {
+    const chat = document.querySelector('#chat');
+    attachDynamicPills();
+    queueMicrotask(attachDynamicPills);
+    document.addEventListener('cw:panel-open', () => requestAnimationFrame(attachDynamicPills));
+    const targets = ':is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry, .menu_button, .mes_button, .inline-drawer-toggle, #send_but, #options_button, #extensionsMenuButton, summary):not(:disabled, [aria-disabled="true"], .disabled)';
+    const rippleHosts = ':is(.cw-ripple-target, .cw-primary, #send_but):not(:disabled, [aria-disabled="true"], .disabled)';
+    const setModality = mode => {
+        if (document.body.dataset.cwInput !== mode) document.body.dataset.cwInput = mode;
+    };
+    let pressed;
+    const clearPress = () => { pressed?.removeAttribute('data-cw-key-press'); pressed = undefined; };
+    document.addEventListener('pointerdown', event => {
+        if (event.isPrimary) setModality('pointer');
+        clearPress();
+    }, { capture: true, passive: true });
+    document.addEventListener('click', event => {
+        if (event.button !== 0) return;
+        if (event.detail > 0) setModality('pointer');
+        const target = event.target.closest(targets);
+        if (target?.matches(rippleHosts) && target.getClientRects().length) {
+            enableRipple(target, event.detail === 0 ? null : event);
+        }
+    }, true);
+    document.addEventListener('keydown', event => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const editable = target.closest('textarea, [contenteditable], input:not([type="checkbox"],[type="radio"],[type="range"],[type="button"],[type="submit"])');
+        if (event.key === 'Tab' || !editable && event.key.startsWith('Arrow')) setModality('keyboard');
+        if (event.repeat || !['Enter', ' '].includes(event.key)) return;
+        const button = target.closest(targets);
+        if (editable || !button) return;
+        setModality('keyboard');
+        clearPress(); pressed = button; pressed.dataset.cwKeyPress = '';
+    }, true);
+    document.addEventListener('keyup', clearPress);
+    window.addEventListener('blur', clearPress);
+    const resetMotion = () => {
+        tokens = undefined;
+        for (const animation of animated) animation.cancel();
+        clearPress();
+        const duration = motionDisabled() ? { notice: 0, exit: 0 } : motionTokens().duration;
+        Object.assign(window.toastr.options, { showDuration: duration.notice, hideDuration: duration.exit, preventDuplicates: true });
+    };
+    reduced.addEventListener('change', resetMotion);
+    document.querySelector('#reduced_motion')?.addEventListener('change', resetMotion);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetMotion(); });
+    resetMotion();
+
+    const shown = new WeakSet();
+    const showMessage = id => {
+        const node = Number.isInteger(Number(id)) && chat.querySelector(`.mes[mesid="${Number(id)}"]`);
+        if (!node || shown.has(node)) return;
+        shown.add(node);
+        enterMotion(node, 'message');
+    };
+    let streamPending = false;
+    const { eventSource, eventTypes } = context();
+    eventSource.on(eventTypes.GENERATION_STARTED, (type, _, dryRun) => { streamPending = !dryRun && type === 'normal'; });
+    eventSource.on(eventTypes.STREAM_TOKEN_RECEIVED, text => {
+        if (!streamPending || !text?.trim() || context().chat.at(-1)?.is_user) return;
+        streamPending = false;
+        showMessage(context().chat.length - 1);
+    });
+    eventSource.on(eventTypes.USER_MESSAGE_RENDERED, showMessage);
+    eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id, type) => {
+        if (type !== 'first_message' && type !== 'continue' && type !== 'swipe') showMessage(id);
+    });
+
+    let lastScroll = chat.scrollTop;
+    const jump = document.querySelector('#cw-jump-latest');
+    function resetScroll() {
+        delete chat.dataset.cwScrollPaused;
+        lastScroll = chat.scrollTop;
+    }
+    eventSource.on(eventTypes.CHAT_CHANGED, resetScroll);
+    jump?.addEventListener('click', resetScroll, true);
+    chat.addEventListener('scroll', () => {
+        if (chat.scrollHeight - chat.clientHeight - chat.scrollTop < 92) delete chat.dataset.cwScrollPaused;
+        else if (chat.scrollTop < lastScroll) chat.dataset.cwScrollPaused = 'true';
+        lastScroll = chat.scrollTop;
+    }, { passive: true });
+}

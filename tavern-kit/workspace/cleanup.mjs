@@ -1,0 +1,88 @@
+import { createHash } from 'node:crypto';
+import { lstat, readdir, realpath, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { DRAWING_REFERENCE_DIR } from '../drawing/references.mjs';
+import { referenceId } from '../drawing/workflow.mjs';
+
+const day = 86400000;
+const comfy = 'ComfyUI_windows_portable/ComfyUI';
+const logPattern = /^(.+)-(\d{8}-\d{6})\.(?:err|out)\.log$/;
+const drawingTemp = /^drawing-[a-f0-9-]{36}\.png\.tmp$/i;
+
+function inside(root, file) {
+  const relative = path.relative(root, file);
+  return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
+export function createGlobalCleanup({ root, source, getProtected, now = Date.now }) {
+  const referenceDir = path.join(root, DRAWING_REFERENCE_DIR);
+  const known = [
+    { key: 'preview', name: 'ComfyUI 临时预览', directory: path.join(root, comfy, 'temp'), age: day, matches: name => /\.(png|jpe?g|webp)$/i.test(name) },
+    { key: 'references', name: '未引用的识图参考图', directory: referenceDir, age: 7 * day, matches: referenceId },
+    { key: 'logs', name: '历史运行日志', directory: path.join(root, 'logs'), age: 7 * day, matches: name => logPattern.test(name) },
+    { key: 'staging', name: '中断的图片写入', directory: path.join(root, comfy, 'output', 'Drawing'), age: day / 4, matches: name => drawingTemp.test(name) },
+    { key: 'staging', name: '中断的图片写入', directory: path.join(source, 'user', 'images'), age: day / 4, matches: name => drawingTemp.test(name) },
+    { key: 'staging', name: '中断的参考图导入', directory: referenceDir, age: day / 4,
+      matches: name => /^[a-f0-9]{64}\.(?:png|jpg|webp)\.[a-f0-9-]{36}\.tmp$/i.test(name) },
+  ];
+
+  async function collect() {
+    const knownRoot = await realpath(root), protectedFiles = getProtected(), time = now();
+    const result = [];
+    for (const group of known) {
+      const folder = await realpath(group.directory).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (!folder || !inside(knownRoot, folder)) continue;
+      const entries = (await readdir(folder, { withFileTypes: true })).filter(entry => entry.isFile() && group.matches(entry.name));
+      const newestLogs = new Map();
+      if (group.key === 'logs') {
+        for (const entry of entries) {
+          const [, service, stamp] = logPattern.exec(entry.name);
+          const stamps = newestLogs.get(service) || new Set();
+          stamps.add(stamp); newestLogs.set(service, stamps);
+        }
+        for (const [service, stamps] of newestLogs) newestLogs.set(service, new Set([...stamps].sort().slice(-2)));
+      }
+      for (const entry of entries) {
+        if (protectedFiles[group.key]?.has(entry.name)) continue;
+        if (group.key === 'logs') {
+          const [, service, stamp] = logPattern.exec(entry.name);
+          if (newestLogs.get(service).has(stamp)) continue;
+        }
+        const file = path.join(folder, entry.name);
+        const stat = await lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        if (!stat?.isFile() || stat.mtimeMs > time - group.age) continue;
+        const relative = path.relative(knownRoot, file);
+        const id = createHash('sha256').update(JSON.stringify([relative, stat.size, stat.mtimeMs])).digest('hex');
+        result.push({ id, category: group.key, label: group.name, name: entry.name, path: relative,
+          bytes: stat.size, modified: stat.mtimeMs, file, folder });
+      }
+    }
+    return result.sort((a, b) => b.bytes - a.bytes);
+  }
+  async function scan() {
+    const rows = await collect();
+    return { files: rows.slice(0, 400).map(({ file, folder, ...row }) => row), total: rows.length,
+      bytes: rows.reduce((size, row) => size + row.bytes, 0) };
+  }
+  async function remove(ids) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 400 ||
+        ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) throw Error('请从检查结果选择文件。');
+    const listed = new Map((await collect()).map(row => [row.id, row]));
+    let bytes = 0, removed = 0;
+    const skipped = [];
+    for (const id of new Set(ids)) {
+      const row = listed.get(id);
+      if (!row || getProtected()[row.category]?.has(row.name)) { skipped.push({ name: row?.name || '文件清单已更新' }); continue; }
+      try {
+        const stat = await lstat(row.file);
+        if (!stat.isFile() || stat.mtimeMs !== row.modified || stat.size !== row.bytes ||
+            !inside(row.folder, await realpath(row.file))) throw Error('文件状态已变化');
+        await unlink(row.file);
+        bytes += row.bytes;
+        removed++;
+      } catch (error) { skipped.push({ name: row.name, reason: error.code || error.message }); }
+    }
+    return { removed, bytes, skipped };
+  }
+  return { scan, remove };
+}

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-12-06",
+  "napcat": {
+    "repository": "NapNeko/NapCatQQ",
+    "transport": "reverse-websocket",
+    "defaultUrl": "ws://127.0.0.1:9192/onebot/v11/ws",
+    "defaultWebui": "http://127.0.0.1:6099/webui"
+  },
+  "llbot": {
+    "repository": "LuckyLilliaDev/LuckyLilliaBot",
+    "baseCommit": "de091cf005662d5f70684c59f8d1547e22f6a593",
+    "forkCommit": "c6ab6404e267291e138532f14f543791da3c28bf",
+    "localEntry": "src/localqq/gateway.ts",
+    "trackedChanges": [],
+    "observedRelease": "v9.0.12"
+  },
+  "onebot": {
+    "version": "11",
+    "transport": "forward-websocket",
+    "actions": ["get_status", "get_login_info", "get_friend_list", "get_group_list", "send_private_msg", "send_group_msg"],
+    "messages": ["text", "at", "image", "record"],
+    "idPolicy": "message IDs remain strings; never convert them to Number"
+  },
+  "localQQ": {
+    "node": "24.20.0",
+    "sdkPackage": "qq-native-client",
+    "sdkVersion": "0.0.1",
+    "platformPackage": "qq-native-client-win32-x64",
+    "platformVersion": "0.0.1",
+    "manifestId": "qq-9.9.33-52230-win32-x64",
+    "privateProtocol": 1,
+    "repository": "lc-cn/qq-native-mirror"
+  }
+}

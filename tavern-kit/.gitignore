@@ -1,0 +1,10 @@
+data/
+node_modules/
+*.log
+*.part
+qq/adapter/
+qq/runtime/
+qq/store/
+qq/browser-profile/
+qq/backend.json
+qq/media-tools/

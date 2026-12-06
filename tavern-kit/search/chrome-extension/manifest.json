@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "霜庭联网搜索",
+  "version": "1.4.2",
+  "description": "使用当前 Chrome 配置提供 Google 搜索、已授权网站读取和参考图检索。",
+  "permissions": [
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://www.google.com/*"
+  ],
+  "optional_host_permissions": ["https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "霜庭联网搜索 · 网站权限",
+    "default_popup": "popup.html"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6cNVRXxh0Gy/VXAkTylgrYfq8DrCklJrFIsCsGnBAAYNKY4GCtG8+ZvsKz8+B46IjyxI92xa4/LGoVrmdEt4ESApicnuUlrXf4xynwSC3B6U+DnBpQgC9zLC7Ez43CAh/FCDUVC5jdckHeK4zrJ/SqLeH357wYJPD7RDx00Smk234W92FRd1s5Hq55xuD2Y1eovOomJvNG8709P8Q8ycE+LofOILpuEWKG8ZJwBKuRumnXYsfFdkWZaXya23514s3bsA6HWh96LDj3ezpiCwHCvotjZnu0WnpsVJpFbdHwF0X0s6pkvLcENLLyeSFyWrkS7pGmM/rwx9T/aSed2eQwIDAQAB"
+}

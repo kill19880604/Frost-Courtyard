@@ -1,0 +1,117 @@
+/* Four text roles, scaled together by the native font-size preference and browser zoom. */
+:root {
+    --cw-type-title: calc(1.375rem * var(--fontScale, 1));
+    --cw-type-subtitle: calc(1.125rem * var(--fontScale, 1));
+    --cw-type-body: calc(1rem * var(--fontScale, 1));
+    --cw-type-note: calc(.875rem * var(--fontScale, 1));
+}
+html body.courtyard-ui {
+    --courtyard-title-size: var(--cw-type-title);
+    --courtyard-body-size: var(--cw-type-body);
+    --courtyard-control-size: var(--cw-type-body);
+    --courtyard-small-size: var(--cw-type-note);
+    font-size: var(--cw-type-body);
+    line-height: 1.65;
+}
+/* Remove incidental em/percentage sizes before assigning semantic roles.
+   Icons, avatar initials, mathematical glyphs and code syntax retain their own metrics. */
+html body.courtyard-ui :where(:where(div, span, section, article, header, footer, form, fieldset, legend, p, a, label, summary, small, strong, b, em, li, dt, dd, ul, ol, td, th):not(#preloader):not(#preloader *):not([class*='fa-']):not(.fa):not(.fas):not(.far):not(.fab):not([class*='material-']):not(.avatar):not(.avatar *):not(#cw-character-avatar):not(#cw-character-avatar *):not(.katex):not(.katex *):not(.MathJax):not(.MathJax *):not(pre *):not(code *)) {
+    font-size: inherit !important;
+    line-height: inherit;
+}
+
+/* Body: paragraphs, field labels and every actionable control share the same size. */
+html body.courtyard-ui :where(.drawer-content, .popup, #gallery, #select_chat_popup,
+    #completion_prompt_manager_popup, #floatingPrompt, #cfgConfig, #logprobsViewer,
+    #options, #extensionsMenu, .welcomePanel, #chat .mes_text, #chat .mes_reasoning) {
+    font-size: var(--cw-type-body) !important;
+    line-height: 1.65;
+}
+html body.courtyard-ui :where(button, input:not([type='range']):not([type='checkbox']), textarea, select, option, optgroup,
+    .text_pole, .menu_button, .list-group-item, .cw-button, .cw-nav-label,
+    .cw-label, #cw-reasoning-control label, #cw-reasoning, #cw-reasoning option, #cw-recent-image > summary,
+    .range-block-title, .title_restorable, .checkbox_label, #cw-prompt-panel > label,
+    .select2-selection__rendered, .select2-selection__choice,
+    .select2-search__field, .select2-results__option, .select2-selection__placeholder):not(:where([class*='fa-'], .fa, .fas, .far, .fab)) {
+    font-size: var(--cw-type-body) !important;
+    line-height: 1.45;
+}
+html body.courtyard-ui :where(.range-block-title, .title_restorable, .checkbox_label, label, .cw-nav-label) { font-weight: 500; }
+html body.courtyard-ui #chat :where(.mes_text, .mes_reasoning) { line-height: 1.8; }
+html body.courtyard-ui :where(pre, code, kbd, samp) { font-size: inherit !important; line-height: 1.6; }
+html body.courtyard-ui :where(#send_textarea, #cw-prompt) { font-size: var(--cw-type-body) !important; line-height: 1.65; }
+html body.courtyard-ui :where(button, .menu_button, .cw-button) > span { line-height: inherit; }
+html body.courtyard-ui .select2-container--default :where(.select2-selection--single, .select2-selection--multiple) { min-height: 40px; }
+html body.courtyard-ui .select2-selection__rendered { line-height: 1.5 !important; }
+html body.courtyard-ui .select2-selection__choice { line-height: 1.45 !important; }
+
+/* Note: help, metadata, timestamps, counters and previews. */
+html body.courtyard-ui :where(small, .notes, .text_muted, .text-muted, .opacity50p,
+    .toggle-description, .model-class, .model-context-length, .model-date-added,
+    .character_name_block_sub_line, .ch_additional_info, .ch_description,
+    #creator_notes_spoiler, .slider_hint, .slider_hint span,
+    .paginationjs-nav,
+    .select_chat_block_mes, .chatDate, .chatSnippet, .chatSize, .chatMessageCount,
+    .recentChat .chatName, .recentChat .chatMessage, .recentChat .chatStats,
+    .welcomeHeaderVersionDisplay, .welcomeHeaderVersion, .cw-identity-meta,
+    .cw-help-body, .cw-prompt-actions, .cw-gallery-hint, #cw-operation-status,
+    #cw-chat-welcome p, .cw-gallery-empty p, #cw-recent-image,
+    .timestamp, .mes_reasoning_header, .mes_reasoning_summary, .mes_bias, .mes_timer,
+    .mesIDDisplay, .tokenCounterDisplay, .swipes-counter, .swipes-counter span):not(:where([class*='fa-'], .fa, .fas, .far, .fab)) {
+    font-size: var(--cw-type-note) !important;
+    font-weight: 400;
+    line-height: 1.6;
+}
+html body.courtyard-ui :where(.notes, .text_muted, .text-muted, .toggle-description,
+    .model-class, .model-context-length, .model-date-added, .ch_additional_info,
+    .character_name_block_sub_line, #creator_notes_spoiler, .slider_hint,
+    .paginationjs-nav, .select_chat_block_mes, .chatDate, .cw-identity-meta,
+    .cw-help-body, .cw-prompt-actions, .cw-gallery-hint) { color: var(--cw-muted); opacity: 1; }
+/* Native markup uses <small> for many actual field names; keep those at body size. */
+html body.courtyard-ui :where(label, .checkbox_label, .range-block-title, .title_restorable,
+    .range-block-range-and-counter) > small,
+html body.courtyard-ui :where(.checkbox_label, label, button, .menu_button, .cw-button) small,
+html body.courtyard-ui .drawer-content :where(div:has(> input[type='range'])) > small,
+html body.courtyard-ui :where(.drawer-content, .popup, #gallery) small:has(~ :where(input:not([type='hidden']), select, textarea)) {
+    font-size: var(--cw-type-body) !important;
+    font-weight: 500;
+    line-height: 1.45;
+}
+html body.courtyard-ui #cw-operation-status[data-state='error'] { font-weight: 600; }
+html body.courtyard-ui .character_name_block { flex-wrap: wrap; row-gap: 2px; }
+html body.courtyard-ui .character_name_block_sub_line { position: static; flex-basis: 100%; width: 100%; }
+html body.courtyard-ui :where(.timestamp, .paginationjs-nav, .swipes-counter) { font-variant-numeric: tabular-nums; }
+html body.courtyard-ui .recentChat .chatStats .counterBlock::after { font-size: inherit; }
+@media (max-width: 600px) {
+    html body.courtyard-ui #cw-reasoning { width: max(114px, calc(var(--cw-type-body) * 7)); }
+    html body.courtyard-ui .cw-nav-label { white-space: normal; text-wrap: balance; max-width: 100%; }
+}
+@media (max-width: 400px) {
+    html body.courtyard-ui #cw-reasoning { width: max(110px, calc(var(--cw-type-body) * 6.875)); }
+}
+/* Subtitle: applied after field labels so semantic section headings keep their role. */
+html body.courtyard-ui :where(h2, h3, h4, h5, h6, .inline-drawer-header:not(:has([data-i18n='Click to expand'])),
+    .character_select .ch_name, .avatar-container .ch_name, .recentChat .characterName,
+    .model-name, .recentChatsTitle, #chat .ch_name .name_text, #cw-chat-welcome > strong, .cw-gallery-empty > strong) {
+    font-size: var(--cw-type-subtitle) !important;
+    font-weight: 600;
+    line-height: 1.5 !important;
+    text-wrap: balance;
+}
+html body.courtyard-ui #WorldInfo [data-i18n='Global World Info/Lorebook activation settings'] {
+    font-size: var(--cw-type-subtitle) !important;
+    font-weight: 600;
+    line-height: 1.5;
+}
+/* Title: applied last so dialog headings cannot inherit a smaller section role. */
+html body.courtyard-ui :where(h1, #cw-character-name, .cw-panel-toolbar > strong, #gallery .dragTitle > span,
+    .popup > h2, .popup > h3, .popup .popup-title, .popup .popup-header,
+    .popup .popup-content > h3:first-child, #select_chat_popup h3, #selectChatPopupHeaderText,
+    #completion_prompt_manager_popup h3:first-child, #floatingPrompt h3:first-child,
+    #cfgConfig h3:first-child, #logprobsViewer h3:first-child) {
+    font-size: var(--cw-type-title) !important;
+    font-weight: 600;
+    line-height: 1.4 !important;
+    text-wrap: balance;
+}
+

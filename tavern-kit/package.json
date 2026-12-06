@@ -1,0 +1,27 @@
+{
+  "name": "local-tavern-plan-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node gateway/server.mjs",
+    "test": "node --test --test-reporter=dot qq/tests/*.test.mjs",
+    "build:ui": "node build-ui.mjs",
+    "check:onebot": "node check-onebot.mjs",
+    "check:agent": "node check-agent.mjs",
+    "check:compat": "node maintenance.mjs check",
+    "check:updates": "node maintenance.mjs updates",
+    "doctor": "node maintenance.mjs doctor",
+    "verify": "node verify.mjs",
+    "reload:worker": "node maintenance.mjs reload"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "ws": "8.21.3",
+    "zod": "4.6.7"
+  }
+}

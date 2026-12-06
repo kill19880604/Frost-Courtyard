@@ -1,0 +1,14 @@
+html body.courtyard-ui #dialogue_del_mes { text-align: right; }
+html body.courtyard-ui #dialogue_del_mes > .menu_button { display: inline-flex; justify-content: center; align-items: center; width: auto; min-width: 84px; min-height: 44px; margin: 8px 0 8px 10px; padding: 10px 16px; border-radius: 10px; color: var(--cw-ink); background: var(--cw-surface); font: inherit; line-height: 1.4; white-space: nowrap; }
+html body.courtyard-ui #dialogue_del_mes_ok { color: #8d304c; background: #faedf1; }
+#cw-context-manager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px; color: var(--cw-ink); background: var(--cw-wash); border-radius: 12px; text-align: left; }
+.cw-context-main { flex: 1; min-width: 180px; }
+.cw-context-main > strong { font-size: var(--cw-type-subtitle); }
+#cw-context-status { margin: 6px 0 0; color: var(--cw-muted); font-size: var(--cw-type-note); line-height: 1.6; }
+.cw-context-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.cw-context-actions label { font-size: var(--cw-type-note); }
+#cw-context-threshold { width: 90px; min-height: 44px; font: inherit; color: var(--cw-ink); background: var(--cw-surface); border: 1px solid var(--cw-line); border-radius: 10px; padding: 8px; }
+#cw-context-manager > details { flex: 1 0 100%; color: var(--cw-muted); font-size: var(--cw-type-note); }
+#cw-context-manager summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+#cw-context-manager textarea { width: 100%; min-height: 100px; padding: 12px; border: 1px solid var(--cw-line); border-radius: 10px; color: var(--cw-ink); background: var(--cw-surface); font: inherit; font-size: var(--cw-type-body); line-height: 1.7; }
+#cw-context-manager :is(button,input,textarea,summary):focus-visible { outline: 2px solid var(--cw-accent); outline-offset: 3px; }

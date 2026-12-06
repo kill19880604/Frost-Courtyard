@@ -1,0 +1,39 @@
+# Heavy third-party repos & runtimes
+ComfyUI_windows_portable/
+GPT-SoVITS/
+voice-env/
+voice-python/
+SillyTavern/
+logs/
+cache/
+
+# Node dependencies & Python caches
+node_modules/
+**/node_modules/
+**/__pycache__/
+*.pyc
+
+# Personal credentials, tokens, memories & local machine state (NEVER commit)
+tavern-kit/data/credentials.json
+tavern-kit/data/workspace.json
+tavern-kit/data/agy-config.json
+tavern-kit/data/qq-onebot.token
+tavern-kit/data/drawing-characters.json
+tavern-kit/data/drawing-loras.json
+tavern-kit/data/drawing-references/
+tavern-kit/data/k2-editorial/
+tavern-kit/voice/models/
+tavern-kit/voice/reference.wav
+tavern-kit/voice/inference.yaml
+tavern-kit/qq/backend.json
+tavern-kit/qq/store/
+tavern-kit/qq/runtime/
+tavern-kit/qq/browser-profile/
+tavern-kit/qq/llbot-local-fork/
+tavern-kit/qq/media-tools/
+tavern-kit/qq/*.log
+*.log
+*.tmp
+*.bak
+*.corrupt-*
+默认头像.png
