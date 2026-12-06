@@ -8,7 +8,10 @@
   "launcher": {
     "autoStart": true,
     "exe": "../../../Tools/LuckyLilliaBot/LuckyLillia.exe",
-    "args": [],
+    "args": [
+      "--plugin",
+      "@luckylillia-dev/plugin-nt-protocol,@luckylillia-dev/plugin-onebot11"
+    ],
     "cwd": "../../../Tools/LuckyLilliaBot",
     "webuiUrl": "http://127.0.0.1:3080"
   }
