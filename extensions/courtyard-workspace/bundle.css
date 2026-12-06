@@ -4023,6 +4023,7 @@ html body.courtyard-studio:is(.cw-native-page-open,.cw-workbench-open,.cw-qq-ope
 }
 html body.courtyard-studio #sheld[data-cw-inspector-open] { --cw-slot: calc(var(--cw-inspector-width) + var(--cw-gap)); --cw-panel-travel: var(--cw-motion-panel); }
 html body.courtyard-studio :is(.cw-page-heading, #courtyard-header) {
+    position: relative; z-index: 30;
     display: flex; align-items: center; flex: 0 0 auto; gap: 12px; min-width: 0; min-height: var(--cw-window-bar);
     padding: 7px 14px; border-bottom: 1px solid var(--cw-line); color: var(--cw-ink);
     background: var(--cw-glass-raised); backdrop-filter: var(--cw-sheet-blur); box-shadow: var(--cw-glass-edge);
@@ -4307,10 +4308,10 @@ html body.courtyard-studio #cw-qq-page #cw-qq-chat-actions { gap: 3px; align-ite
 html body.courtyard-studio #cw-qq-page #cw-qq-chat-actions .cw-button { padding: 5px 7px; min-height: 37px; }
 html body.courtyard-studio #cw-qq-history { min-height: 0; padding: 10px 17px; }
 html body.courtyard-studio #cw-qq-compose { padding: 8px 12px; gap: 5px; }
-html body.courtyard-studio #cw-qq-account { position: relative; max-height: none; margin: 0; background: transparent; overflow: visible; z-index: 5; }
+html body.courtyard-studio #cw-qq-account { position: relative; max-height: none; margin: 0; background: transparent; overflow: visible; z-index: 40; }
 html body.courtyard-studio #cw-qq-account > summary { min-height: 38px; padding: 8px 10px; border-radius: 10px; background: var(--cw-glass-control); box-shadow: var(--cw-control-edge); }
 html body.courtyard-studio #cw-qq-account[data-online='true'] > summary { background: var(--cw-success-surface); color: var(--cw-success-ink); }
-html body.courtyard-studio #cw-qq-account .cw-qq-account-body { position: absolute; inset: calc(100% + 6px) 0 auto auto; width: min(370px, calc(100vw - 180px)); max-height: min(56dvh, 400px); grid-template-columns: minmax(0,1fr); overflow: auto; padding: 14px; gap: 14px; }
+html body.courtyard-studio #cw-qq-account .cw-qq-account-body { position: absolute; inset: calc(100% + 6px) 0 auto auto; z-index: 50; width: min(460px, calc(100vw - 120px)); max-height: min(76dvh, 660px); grid-template-columns: minmax(0,1fr); overflow: auto; padding: 14px; gap: 14px; }
 html body.courtyard-studio #cw-qq-account .cw-qq-account-body:has(#cw-qq-qr:not([hidden])) { width: min(510px, calc(100vw - 180px)); grid-template-columns: minmax(0,1fr) auto; }
 html body.courtyard-studio #cw-qq-feedback { margin: 0; padding: 8px 13px; }
 html body.courtyard-studio #cw-qq-feedback:empty { display: none; }
