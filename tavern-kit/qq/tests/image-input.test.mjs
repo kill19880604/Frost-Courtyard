@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { createGateway } from '../../gateway/server.mjs';
 import { configureAgentRequest } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/agent-protocol.js';
 import { isDeepSeekImageModel } from '../../../SillyTavern/public/scripts/vision-input.js';
-import { createIncomingImageRegistry } from '../llbot-local-fork/local-qq-component/incoming-images.mjs';
-import { toOneBotEvent } from '../llbot-local-fork/local-qq-component/onebot-codec.mjs';
+import { readQQHistoryImage, saveQQImages } from '../incoming-media.mjs';
 
 const photo = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGikAAAAASUVORK5CYII=';
 const url = 'data:image/png;base64,' + photo;
@@ -27,19 +28,32 @@ test('Work bridge sends the actual user image along with text as Responses conte
   assert.deepEqual(sent.input, [{ role: 'user', content: [{ type: 'input_text', text: '[甲]\n' }, { type: 'input_text', text: '图上有什么？' }, { type: 'input_image', image_url: url, detail: 'auto' }] }]);
 });
 
-test('the local QQ driver exposes a picture reference and reads the corresponding SDK attachment', async () => {
-  const images = createIncomingImageRegistry(), peer = { type: 'private', userId: '20001' };
-  const event = toOneBotEvent({ peer, messageId: '30001', sender: { userId: peer.userId },
-    elements: [{ type: 'unknown', data: { elementId: '40001', picElement: {} } }] }, { uin: '10001' }, images.remember);
-  const ref = event.message[0].data.file;
-  assert.equal(event.message[0].type, 'image'); assert.match(ref, /^[a-f0-9-]{36}$/);
-  const client = { async downloadAttachment(target, message, element, destination) {
-    assert.deepEqual([target, message, element], [peer, '30001', '40001']);
-    await writeFile(destination, Buffer.from(photo, 'base64'));
-  } };
-  assert.deepEqual(await images.read(ref, client), { base64: photo });
-  images.clear();
-  await assert.rejects(images.read(ref, client), /重新发送/);
+test('incoming-media saves OneBot v11 get_image base64 payloads and reads scoped QQ history images', async t => {
+  const data = await mkdtemp(path.join(os.tmpdir(), 'qq-image-input-'));
+  t.after(() => rm(data, { recursive: true, force: true }));
+  const bindingId = 'a1b2c3d4e5f60718293a';
+  const bot = {
+    async call(action, params) {
+      assert.equal(action, 'get_image');
+      assert.equal(params.file, 'sample-image-ref.png');
+      return { data: { base64: `base64://${photo}` } };
+    },
+  };
+  const saved = await saveQQImages({
+    data,
+    job: { account: '10001', binding: { id: bindingId } },
+    images: [{ file: 'sample-image-ref.png' }],
+    bot,
+    signal: new AbortController().signal,
+  });
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].type, 'image');
+  assert.equal(saved[0].vision_input, true);
+  const name = saved[0].url.split('/').at(-1);
+  const loaded = await readQQHistoryImage(data, '10001', bindingId, name);
+  assert.equal(loaded.mime, 'image/png');
+  assert.equal(loaded.image.toString('base64'), photo);
+  assert.equal(await readQQHistoryImage(data, '10001', bindingId, '../escape.png'), null);
 });
 
 test('image analysis can reply directly, while flash models are distinguished from text-only DeepSeek', () => {
