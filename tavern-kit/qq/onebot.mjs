@@ -101,7 +101,7 @@ export class OneBot {
     const host = parsed.hostname === 'localhost' ? '127.0.0.1' : parsed.hostname;
     const port = Number(parsed.port || 9192);
     const server = this.server = this.serverFactory({ host, port });
-    this.error = `等待 NapCatQQ 反向 WebSocket 连入 ${parsed.href}`;
+    this.error = `等待外部 OneBot 反向 WebSocket 连入 ${parsed.href}`;
     server.on('error', error => {
       if (this.server === server) this.error = `反向 WebSocket 监听失败：${error.message}`;
     });

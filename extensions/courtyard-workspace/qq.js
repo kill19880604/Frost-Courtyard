@@ -440,7 +440,9 @@ export function setupQQ({ button, closePanel }) {
     if (external) q('#cw-qq-login-status').textContent = connection.message;
     const isExternalReverse = connection.transport === 'reverse' || connection.provider === 'napcat' || (external && Boolean(connection.webuiUrl));
     napcatBox.hidden = !isExternalReverse;
-    if (isExternalReverse) {
+    const extKey = isExternalReverse ? JSON.stringify([connection.transport, connection.provider, connection.onebotUrl, connection.tokenPreview, connection.webuiUrl]) : '';
+    if (isExternalReverse && napcatBox.dataset.key !== extKey) {
+      napcatBox.dataset.key = extKey;
       napcatBox.replaceChildren();
       const info = document.createElement('p');
       info.className = 'cw-qq-note';
