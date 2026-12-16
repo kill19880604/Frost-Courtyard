@@ -10,10 +10,12 @@ import { setupVoice } from './voice.js';
 import { parseVoiceRequest } from './voice-requests.js';
 import { setupStudio, improveRecentChats } from './studio.js';
 import { setupConnections } from './connections.js';
+import { agySelection } from './model-catalog.js';
+import { isAgyGenerating } from './agy-chat.js';
 import { captureOrigin, sameOrigin, setupMediaResults, withImageRecipe } from './media-results.js';
 import { isMediaRemoved, setupWebMediaManagement } from './media-management.js';
 import { createImageMessage } from '/scripts/extensions/stable-diffusion/index.js';
-import { connectionState, isPlanBridge } from './connection-state.js';
+import { connectionState, drawingReady, isPlanBridge } from './connection-state.js';
 import { acquireGpu } from './resources.js';
 import { startTask } from './task-client.js';
 import { interceptCompaction } from './compaction.js';
@@ -21,16 +23,16 @@ import { interceptSearch, searchContextSize } from './search.js';
 import { applyFixedMemory } from './memory.js';
 import { setupAgentTools } from './agent-tools.js';
 import { setupChatImages } from './chat-images.js';
-import { enterMotion, initializeMotion } from './motion.js';
+import { setupGlass } from './glass-optics.js';
+import { enterMotion, initializeMotion, portraitActivity } from './motion.js';
 import { onLayerEscape, pageHeading, setupInspector, setupLayerKeys } from './layers.js';
+import { COMFY_URL } from './endpoints.js';
 import { bridge } from './bridge-client.js';
 import { sceneFromChat, writeDrawingPrompt } from './drawing-prompts.js';
 
+import { CHAT_IMAGES as MODES, chatImageMode } from './media-profiles.js';
+
 const KEY = 'courtyardWorkspace';
-const MODES = {
-    preview: { file: 'anima-preview.json', name: '快速', detail: 'Anima-Turbo · 10 步' },
-    quality: { file: 'anima-quality.json', name: '精画', detail: 'Anima-Aesthetic · 32 步' },
-};
 const state = { busy: false, preflight: false, switching: false, imageService: 'checking', phase: '', notice: '', error: false };
 let header, tools, status, promptInput, rawPrompt, drawButton;
 let imageCheckPromise, imageCheckController, imageCheckUrl, nextImageCheck = 0, lastImageCheck = 0, imageCheckSequence = 0;
@@ -43,8 +45,8 @@ const q = (selector) => document.querySelector(selector);
 const context = () => getContext();
 const settings = () => (context().extensionSettings[KEY] ??= { focus: false });
 const activeCharacter = () => context().characterId !== undefined || Boolean(context().groupId);
-const connected = () => connectionState(context()).ready;
-const mode = () => Object.entries(MODES).find(([, value]) => value.file === context().extensionSettings.sd?.comfy_workflow)?.[0];
+const connected = () => drawingReady(context());
+const mode = () => chatImageMode(context().extensionSettings.sd?.comfy_workflow);
 const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
 
 function icon(name) {
@@ -92,12 +94,44 @@ function currentReasoning() {
     const preferences = settings().reasoningByModel;
     const stored = preferences?.[model];
     const native = context().chatCompletionSettings.reasoning_effort;
-    const value = stored ?? (preferences && Object.keys(preferences).length ? 'auto' : options.includes(native) ? native : 'auto');
+    const value = stored ?? (preferences && Object.keys(preferences).some(id => !id.startsWith('agy|')) ? 'auto' : options.includes(native) ? native : 'auto');
     return { model, entry, options, value, valid: value === 'auto' || options.includes(value) };
 }
 
 function renderReasoning() {
+    const primary = q('#cw-reasoning');
+    const other = q('#cw-connection-effort');
+    renderEffort();
+    if (q('#cw-chat-model')?.dataset.switching) primary.disabled = true;
+    if (!other) return;
+    if (other.dataset.key !== reasoningKey) {
+        other.replaceChildren(...Array.from(primary.options, option => option.cloneNode(true)));
+        other.dataset.key = reasoningKey;
+    }
+    other.value = primary.value;
+    other.disabled = primary.disabled;
+    other.title = primary.title;
+}
+
+function renderEffort() {
     const select = q('#cw-reasoning');
+    const agy = context().extensionSettings.courtyardWorkspace?.agyModel;
+    if (agy) {
+        const { name, levels, effort } = agySelection(agy);
+        const key = JSON.stringify(['agy', levels]);
+        if (reasoningKey !== key) {
+            reasoningKey = key;
+            select.replaceChildren(...levels.map(v => new Option(EFFORT_LABELS[v], v)));
+        }
+        select.value = effort;
+        select.disabled = levels.length < 2 || isGenerating() || isAgyGenerating() || state.busy;
+        select.title = levels.length > 1 ? '思考强度' : '该模型仅提供一个档位';
+        q('#cw-reasoning-control').dataset.available = String(levels.length > 1);
+        text(q('#cw-model-name'), name);
+        q('#cw-model-toggle').title = 'Antigravity · ' + name + ' · ' + EFFORT_LABELS[effort];
+        text(q('#cw-model-effort'), EFFORT_LABELS[effort]);
+        return;
+    }
     const { model, entry, options, value, valid } = currentReasoning();
     const key = JSON.stringify([model, options, entry?.metadata?.default_reasoning_effort, options.length ? null : value]);
     if (reasoningKey !== key) {
@@ -120,7 +154,7 @@ function renderReasoning() {
     text(q('#cw-model-name'), modelText);
     q('#cw-model-toggle').title = modelText + ' · 模型与思考强度';
     const effort = select.value === 'auto' ? '默认' : EFFORT_LABELS[select.value];
-    text(q('#cw-model-effort'), options.length ? '强度 · ' + effort : '强度固定');
+    text(q('#cw-model-effort'), options.length ? effort : '固定');
     q('#cw-reasoning-control').dataset.available = String(Boolean(options.length));
 }
 
@@ -143,6 +177,7 @@ function applyReasoning(parameters) {
 }
 
 function setReasoning() {
+    if (settings().agyModel) return;
     const { model, options } = currentReasoning();
     const value = q('#cw-reasoning').value;
     if (value !== 'auto' && !options.includes(value)) return;
@@ -274,17 +309,21 @@ async function checkImageService(showChecking = true) {
     imageCheckController = new AbortController();
     imageCheckUrl = url;
     const sequence = ++imageCheckSequence;
-    if (showChecking || state.imageService !== 'ready') state.imageService = 'checking';
+    const wasReady = state.imageService === 'ready';
+    if (showChecking) state.imageService = 'checking';
     render();
     const controller = imageCheckController;
     const timeout = setTimeout(() => controller.abort(), 8000);
     imageCheckPromise = (async () => {
         try {
-            const response = await fetch('/api/sd/comfy/ping', {
-                method: 'POST', headers: context().getRequestHeaders(),
-                body: JSON.stringify({ url }), signal: controller.signal,
-            });
-            if (sequence === imageCheckSequence) state.imageService = response.ok ? 'ready' : 'offline';
+            const local = url?.replace(/\/+$/, '') === COMFY_URL;
+            const ready = local
+                ? (await bridge('/api/drawing/health', undefined, controller.signal)).online
+                : (await fetch('/api/sd/comfy/ping', {
+                    method: 'POST', headers: context().getRequestHeaders(),
+                    body: JSON.stringify({ url }), signal: controller.signal,
+                })).ok;
+            if (sequence === imageCheckSequence) state.imageService = ready ? 'ready' : 'offline';
         } catch {
             if (sequence === imageCheckSequence) state.imageService = 'offline';
         } finally {
@@ -293,6 +332,7 @@ async function checkImageService(showChecking = true) {
                 imageCheckPromise = undefined;
                 lastImageCheck = Date.now();
                 nextImageCheck = lastImageCheck + (state.imageService === 'ready' ? 30000 : 5000);
+                if (!wasReady && state.imageService === 'ready') document.dispatchEvent(new Event('cw:comfy-ready'));
                 if (state.imageService === 'ready' && state.noticeSource === 'image') { state.notice = ''; state.error = false; state.noticeSource = ''; }
                 render();
             }
@@ -352,7 +392,7 @@ async function generate({ request = null, description = '', raw = false } = {}) 
                     .then(res => Array.isArray(res?.characters) ? res.characters : []).catch(() => [])
                 : [];
             const { text } = await writeDrawingPrompt(ctx, {
-                mode: selectedMode, description: request?.text || brief || '根据当前对话为最近的场景配图。',
+                mode: selectedMode, signal: imageWaitController.signal, description: request?.text || brief || '根据当前对话为最近的场景配图。',
                 background: [sceneFromChat(ctx.chat, character), characterTags && '角色绘图标签：' + characterTags].filter(Boolean).join('\n\n'),
                 archiveCharacters,
                 prefix: sd.prompt_prefix, aspect: sd.width + '×' + sd.height,
@@ -432,20 +472,26 @@ function render() {
     const working = state.busy || state.preflight || isGenerating() || voice?.isBusy();
     const selectedMode = mode();
     const imageReady = state.imageService === 'ready';
-    const role = ctx.name2 || '当前聊天';
-    const title = selected ? (ctx.getCurrentChatId() || role) : '聊天工作区';
+    const role = ctx.groupId ? ctx.groups?.find(group => group.id === ctx.groupId)?.name || '群聊' : ctx.name2;
+    const chat = selected ? ctx.getCurrentChatId() : '';
+    const title = selected ? role || chat || '当前聊天' : '聊天工作区';
+    const subtitle = selected ? (chat && chat !== title ? chat : '网页对话') : '本机酒馆';
     text(q('#cw-character-name'), title);
     q('#cw-character-name').title = title;
-    text(q('#cw-chat-subtitle'), selected ? (title === role ? '网页对话' : role + ' · 网页对话') : '本机酒馆');
+    const displayChat = subtitle.startsWith(title + ' - ') ? subtitle.slice(title.length + 3) : subtitle;
+    const stamp = /^(\d{4}-\d{1,2}-\d{1,2}) @(\d+)h (\d+)m .*$/u.exec(displayChat);
+    text(q('#cw-chat-subtitle'), stamp ? stamp[1] + ' · ' + stamp[2].padStart(2, '0') + ':' + stamp[3].padStart(2, '0') : displayChat);
+    q('#cw-chat-subtitle').title = subtitle;
     header.dataset.activeChat = String(selected);
     renderIdentity(selected);
     renderReasoning();
     const chatStatus = q('#cw-chat-status');
-    text(chatStatus.querySelector('span'), connectionState(ctx).text);
+    const agy = settings().agyModel;
+    text(chatStatus.querySelector('span'), agy ? 'Antigravity · ' + agySelection(agy).name : connectionState(ctx).text);
     chatStatus.setAttribute('aria-label', chatStatus.textContent);
-    chatStatus.dataset.state = connected() ? 'ready' : 'offline';
+    chatStatus.dataset.state = agy ? 'agy' : connected() ? 'ready' : 'offline';
     const imageStatus = q('#cw-image-status');
-    text(imageStatus.querySelector('span'), ({ ready: '本机绘图已连接', offline: '绘图未就绪 · 自动重连', checking: '检查绘图连接…', other: '绘图来源已改变' })[state.imageService]);
+    text(imageStatus.querySelector('span'), ({ ready: '本机绘图已连接', offline: '绘图未就绪 · 自动重连', checking: '检查绘图连接…', other: '切换到 ComfyUI 设置' })[state.imageService]);
     imageStatus.setAttribute('aria-label', imageStatus.textContent);
     imageStatus.dataset.state = imageReady ? 'ready' : state.imageService;
     imageStatus.disabled = state.imageService === 'checking';
@@ -635,6 +681,7 @@ function createHeader() {
     header.append(menu);
     function place() {
         const rect = modelToggle.getBoundingClientRect();
+        menu.style.transformOrigin = 'calc(100% - ' + rect.width / 2 + 'px) top';
         menu.style.setProperty('--cw-flyout-top', (rect.bottom + 8) + 'px');
         menu.style.setProperty('--cw-flyout-right', Math.max(14, innerWidth - rect.right) + 'px');
     }
@@ -776,7 +823,7 @@ function createTools() {
     chatStatus.id = 'cw-chat-status';
     chatStatus.dataset.short = '文字';
     chatStatus.title = '文字连接状态；点击打开连接设置';
-    const imageStatus = button('检查绘图连接…', 'circle', checkImageService, 'cw-status');
+    const imageStatus = button('检查绘图连接…', 'circle', () => state.imageService === 'other' ? openImageSettings() : checkImageService(), 'cw-status');
     imageStatus.id = 'cw-image-status';
     imageStatus.dataset.short = '绘图';
     imageStatus.title = '点击立即检查；未就绪时会自动重连。连通表示服务可访问，生成时才会加载模型。';
@@ -833,6 +880,14 @@ function harmonizeNativeIcons(root = document) {
         'fa-save': ['save', '保存'], 'fa-floppy-disk': ['save', '保存'],
         'fa-trash': ['trash', '删除'], 'fa-trash-can': ['trash', '删除'],
         'fa-pen': ['pencil', '编辑'], 'fa-pencil': ['pencil', '编辑'], 'fa-pen-to-square': ['pencil', '编辑'],
+        'swipe_left': ['chevron-left', '上一条回复'], 'swipe_right': ['chevron-right', '下一条回复'],
+        'extraMesButtonsHint': ['ellipsis', '更多操作'],
+        'fa-question-circle': ['circle-help', '文档'], 'fa-circle-question': ['circle-help', '帮助'],
+        'fa-comment': ['message', '消息'], 'fa-thumbtack': ['pin', '置顶'],
+        'fa-chevron-down': ['chevron-down', '展开'], 'fa-circle-chevron-down': ['chevron-down', '显示最近的聊天'],
+        'fa-github': ['code', 'GitHub'], 'fa-discord': ['community', 'Discord'], 'fa-comment-dots': ['message', '聊天'],
+        'fa-info-circle': ['circle-help', '详情'], 'fa-file-circle-plus': ['plus', '新建'],
+        'fa-key': ['key', '密钥'], 'fa-repeat': ['rotate', '刷新'], 'fa-plug': ['plug', '连接'],
         'fa-plus': ['plus', '添加'], 'fa-copy': ['copy', '复制'],
         'fa-clone': ['copy', '复制'], 'fa-paste': ['clipboard', '粘贴'],
         'fa-arrows-rotate': ['rotate', '刷新'], 'fa-recycle': ['rotate', '重置'],
@@ -848,6 +903,7 @@ function harmonizeNativeIcons(root = document) {
     const elements = [...(root.matches?.(selector) ? [root] : []), ...root.querySelectorAll(selector)];
     for (const element of elements) {
         if (element.classList.contains('cw-drawn-icon')) continue;
+        if (element.matches('.fa-thumbtack,.fa-comment,.fa-chevron-down,.fa-circle-chevron-down') && !element.closest('.welcomePanel')) continue;
         const [, [name, label]] = Object.entries(mappings).find(([className]) => element.classList.contains(className));
         element.classList.add('cw-drawn-icon', 'cw-native-icon');
         element.append(icon(name));
@@ -910,21 +966,35 @@ async function init() {
     const toolFeedback = document.createElement('p');
     toolFeedback.id = 'cw-agent-feedback'; toolFeedback.setAttribute('role', 'status'); toolFeedback.hidden = true;
     q('#send_form').before(toolFeedback);
-    try { agentTools = await setupAgentTools({
-        deliver: (origin, message) => saveMediaResult(origin, message),
-        feedback(message, error) {
-            if (toolFeedback.textContent === message) return;
-            toolFeedback.textContent = message; toolFeedback.dataset.error = String(Boolean(error));
-            toolFeedback.hidden = !message;
-            if (message) enterMotion(toolFeedback, 'notice');
-        },
-    }); }
-    catch (error) { window.toastr.error('智能工具未连接：' + error.message); }
+    const initAgentTools = async (silentOnBoot = false) => {
+        if (agentTools) return agentTools;
+        try {
+            agentTools = await setupAgentTools({
+                deliver: (origin, message) => saveMediaResult(origin, message),
+                feedback(message, error) {
+                    if (toolFeedback.textContent === message) return;
+                    toolFeedback.textContent = message; toolFeedback.dataset.error = String(Boolean(error));
+                    toolFeedback.hidden = !message;
+                    if (message) enterMotion(toolFeedback, 'notice');
+                },
+            });
+            return agentTools;
+        } catch (error) {
+            if (!silentOnBoot) window.toastr.error('智能工具未连接：' + error.message);
+            return null;
+        }
+    };
+    if (!(await initAgentTools(true))) {
+        document.addEventListener('cw:bridge-connected', () => { void initAgentTools(true); }, { once: true });
+        setTimeout(() => { if (!agentTools) void initAgentTools(false); }, 15000);
+    }
     voice = setupVoice({ button, inspector, imageBusy: () => state.busy || state.preflight || state.switching || isGenerating(), changed: render, saveMediaResult });
     setupStudio({ button, closePanel });
     initializeMotion(context);
+    setupGlass();
     improveRecentChats();
-    setupConnections();
+    setupConnections(renderReasoning);
+    document.addEventListener('cw:connection-changed', render);
     harmonizeNativeIcons();
     prepareGallery();
     const pendingNodes = new Set();
@@ -1023,8 +1093,17 @@ async function init() {
     const scheduleRender = () => { renderFrame ||= requestAnimationFrame(() => { renderFrame = 0; render(); }); };
     const { eventSource, eventTypes } = context();
     eventSource.on(eventTypes.CHAT_COMPLETION_SETTINGS_READY, applyReasoning);
+    let awaitingReply = false;
+    document.addEventListener('cw:agy-state', event => portraitActivity(event.detail?.busy, event.detail?.saved));
     for (const type of ['CHAT_CHANGED', 'SETTINGS_UPDATED', 'ONLINE_STATUS_CHANGED', 'GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED', 'CHARACTER_EDITED', 'MESSAGE_RECEIVED', 'MESSAGE_DELETED', 'CHATCOMPLETION_MODEL_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED']) {
         if (eventTypes[type]) eventSource.on(eventTypes[type], () => {
+            if (type === 'GENERATION_STARTED') {
+                awaitingReply = true;
+                portraitActivity(true);
+            } else if (awaitingReply && ['MESSAGE_RECEIVED', 'CHAT_CHANGED', 'GENERATION_ENDED', 'GENERATION_STOPPED'].includes(type)) {
+                awaitingReply = false;
+                portraitActivity(false, type === 'MESSAGE_RECEIVED');
+            }
             if (type === 'CHAT_CHANGED') { state.notice = ''; state.error = false; }
             if (['CHAT_CHANGED', 'MESSAGE_RECEIVED', 'MESSAGE_DELETED'].includes(type)) renderRecentImage();
             scheduleRender();
@@ -1075,5 +1154,5 @@ export async function setupApp() {
     setupAgyWebChat();
     setupCompactionUI({ button }); setupSearchUI({ button }); setupQQ({ button, closePanel });
     const drawing = setupWorkbench({ button, closePanel, generate, inspector, saveMediaResult });
-    q('.cw-conversation-actions').prepend(button('绘图', 'image', () => drawing.openFromChat(q('#send_textarea').value.trim())));
+    q('.cw-conversation-actions').prepend(button('绘图工作台', 'image', () => drawing.openFromChat(q('#send_textarea').value.trim())));
 }

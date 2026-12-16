@@ -14,10 +14,12 @@ function thumbUrl(kind, id) {
     return `${BRIDGE}/api/drawing/k2/thumb?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
 }
 
-export function setupK2Panels({ motifHost, charHost, button, onChange = () => {}, onRecommendAspect = () => {} }) {
+export function setupK2Panels({ motifHost, charHost, button, getEngine = () => 'mossyume', onChange = () => {}, onRecommendAspect = () => {}, onAssemble = null }) {
     let meta = null;
     let selectedMotif = null;
     let selectedOutfit = null;
+    let currentEngine = getEngine();
+    let assembleDensity = 'full';
     const pinnedCharacters = new Map();
     let motifOffset = 0;
     let motifTotal = 0;
@@ -121,6 +123,20 @@ export function setupK2Panels({ motifHost, charHost, button, onChange = () => {}
             info.append(title, sub);
             const actions = document.createElement('div');
             actions.className = 'cw-k2-pill-actions';
+            if (String(currentEngine || '').startsWith('krea2') && typeof onAssemble === 'function') {
+                const densitySelect = document.createElement('select');
+                densitySelect.className = 'cw-k2-density-select';
+                densitySelect.setAttribute('aria-label', '白垩光装配篇幅');
+                densitySelect.append(
+                    new Option('完整长文', 'full'),
+                    new Option('精编中长文', 'editorial'),
+                    new Option('精简聚焦', 'compact'),
+                );
+                densitySelect.value = assembleDensity;
+                densitySelect.addEventListener('change', () => { assembleDensity = densitySelect.value; });
+                actions.append(densitySelect);
+                actions.append(button('零联网装配长文', 'wand-sparkles', () => onAssemble(assembleDensity)));
+            }
             if (selectedMotif.aspect === 'landscape' || selectedMotif.aspect === 'portrait') {
                 actions.append(button(selectedMotif.aspect === 'landscape' ? '套用横图' : '套用竖图', '', () => onRecommendAspect(selectedMotif.aspect)));
             }
@@ -403,6 +419,11 @@ export function setupK2Panels({ motifHost, charHost, button, onChange = () => {}
 
     return {
         loadMeta,
+        setEngine(engine) {
+            currentEngine = engine;
+            renderSelectedBar();
+        },
+        getAssembleDensity: () => assembleDensity,
         getSelectedMotif: () => selectedMotif,
         getSelectedOutfit: () => selectedOutfit,
         getPinnedCharacters: () => [...pinnedCharacters.values()],

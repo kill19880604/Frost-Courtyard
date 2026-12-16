@@ -10,12 +10,14 @@ export function onLayerEscape(order, close) {
 export function setupLayerKeys() {
     document.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
-        if (event.target instanceof HTMLSelectElement && event.target.matches(':open')) return;
-        if (document.querySelector('.select2-container--open')) {
-            const field = document.querySelector('select.select2-hidden-accessible + .select2-container--open')?.previousElementSibling;
-            if (!field) return;
-            window.jQuery(field).select2('close');
-        } else if (!escapeLayers.some(({ close }) => close())) return;
+        // Chromium closes its picker as the default action. Keep this keydown
+        // away from the upstream document handler that also closes the drawer.
+        if (document.querySelector('select:open')) {
+            event.stopPropagation();
+            return;
+        }
+        if (document.querySelector('.select2-container--open')) return;
+        if (!escapeLayers.some(({ close }) => close())) return;
         document.body.dataset.cwInput = 'keyboard';
         event.preventDefault();
         event.stopImmediatePropagation();

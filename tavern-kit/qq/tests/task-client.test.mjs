@@ -6,7 +6,7 @@ function harness() {
   const events = new Map(), finishes = [], updates = [];
   const types = { GENERATION_STARTED: 'start', GENERATION_ENDED: 'end', GENERATION_STOPPED: 'stop', STREAM_TOKEN_RECEIVED: 'stream', CHARACTER_MESSAGE_RENDERED: 'render' };
   const context = { eventTypes: types, eventSource: { on: (name, fn) => events.set(name, fn) }, stopGeneration() {} };
-  const source = fs.readFileSync(new URL('../../../SillyTavern/data/default-user/extensions/courtyard-workspace/task-client.js', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../../../extensions/courtyard-workspace/task-client.js', import.meta.url), 'utf8');
   const fn = new Function('getContext', 'startTask', source.slice(source.indexOf('export function observeGeneration')).replace('export ', '') + '\nreturn observeGeneration;');
   fn(() => context, async () => ({ update: value => updates.push(value), finish: (...args) => finishes.push(args) }))();
   return { emit: (name, ...args) => events.get(types[name])(...args), finishes, updates };

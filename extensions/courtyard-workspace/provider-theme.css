@@ -1,0 +1,84 @@
+/* Palette inputs. Only the confirmed web chat provider chooses a theme. */
+html body.courtyard-studio {
+    --cw-portrait: url('./portraits/openai.webp');
+    --cw-vendor: #509296;
+    --cw-tone: #509296;
+    --cw-accent: #286568;
+    --cw-pair: #FFFBF8;
+    --cw-pair-ink: #415956;
+    --cw-ink: #223c40;
+    --cw-muted: #4b6467;
+    --cw-quote: #346b62;
+    --cw-surface-solid: #f8fbfa;
+}
+html body.courtyard-studio[data-cw-provider="gemini"] {
+    --cw-portrait: url('./portraits/gemini.webp');
+    --cw-vendor: #b99ae8;
+    --cw-tone: #8f82bc;
+    --cw-accent: #675890;
+    --cw-pair: #f8d09d;
+    --cw-pair-ink: #6a4d24;
+    --cw-ink: #2e2a3d;
+    --cw-muted: #635e75;
+    --cw-quote: #81511e;
+    --cw-surface-solid: #faf9fc;
+}
+html body.courtyard-studio[data-cw-provider="deepseek"] {
+    --cw-portrait: url('./portraits/deepseek.webp');
+    --cw-vendor: #B8DED0;
+    --cw-tone: #B8DED0;
+    --cw-accent: #386657;
+    --cw-pair: #E6E3C5;
+    --cw-pair-ink: #595a37;
+    --cw-ink: #243e36;
+    --cw-muted: #52665d;
+    --cw-quote: #666335;
+    --cw-surface-solid: #f8fbf7;
+}
+html body.courtyard-studio[data-cw-provider="claude"] {
+    --cw-portrait: url('./portraits/claude.webp');
+    --cw-vendor: #FB9966;
+    --cw-tone: #FB9966;
+    --cw-accent: #964327;
+    --cw-pair: #606DA1;
+    --cw-pair-ink: #394673;
+    --cw-ink: #402f2a;
+    --cw-muted: #71594f;
+    --cw-quote: #475487;
+    --cw-surface-solid: #fffbf7;
+}
+html body.courtyard-studio {
+    --cw-tone-light: color-mix(in srgb, var(--cw-tone) 12%, white);
+    --cw-tone-ink: color-mix(in srgb, var(--cw-accent) 65%, var(--cw-ink));
+    --cw-pair-light: color-mix(in srgb, var(--cw-pair) 22%, white);
+    --cw-pair-pale: color-mix(in srgb, var(--cw-pair) 34%, white);
+    --cw-tint: color-mix(in srgb, var(--cw-tone) 7%, white);
+    --cw-hairline: color-mix(in srgb, var(--cw-tone) 34%, transparent);
+    --cw-page-silk:
+        radial-gradient(ellipse 68% 80% at 89% 7%, var(--cw-pair), transparent 84%),
+        radial-gradient(ellipse 90% 78% at 4% 110%, var(--cw-pair), transparent 92%),
+        linear-gradient(136deg, var(--cw-tone), color-mix(in srgb, var(--cw-tone) 25%, white) 52%, var(--cw-tone));
+}
+/* Two complementary soft masks expose a narrow band of the new palette.
+   Keep portraits in the same snapshot so they pass under the same light. */
+html.cw-theme-changing::view-transition { pointer-events: none; }
+html.cw-theme-changing::view-transition-group(root) { animation: none; }
+html.cw-theme-changing::view-transition-image-pair(root) {
+    background: linear-gradient(120deg, var(--cw-sweep, #fbfbff), white 58%, var(--cw-sweep, #fbfbff));
+}
+html.cw-theme-changing::view-transition-new(root),
+html.cw-theme-changing::view-transition-old(root) {
+    mix-blend-mode: normal;
+    mask-size: 100% 260%;
+    mask-repeat: no-repeat;
+    mask-image: linear-gradient(174deg, #000 39%, transparent 54%);
+    animation: cw-theme-pass 690ms cubic-bezier(.42,0,.24,1) both;
+}
+html.cw-theme-changing::view-transition-old(root) {
+    z-index: 1;
+    mask-image: linear-gradient(174deg, transparent 46%, #000 61%);
+}
+@keyframes cw-theme-pass {
+    from { mask-position: 50% 100%; }
+    to { mask-position: 50% 0%; }
+}

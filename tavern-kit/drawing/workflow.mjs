@@ -1,99 +1,10 @@
 import { randomInt } from 'node:crypto';
 
-export const MOSSYUME_MODEL = 'MossYume_v01_int8_convrot.safetensors';
-export const MOSS_ENCODER = 'qwen3.5_9b_bf16.safetensors';
-export const MOSS_VAE = 'flux2-vae.safetensors';
-
-export const ANIMA_38B_MODEL = 'Anima-3.8B-v1.1.safetensors';
-export const ANIMA_38B_ENCODER = 'qwen35_4b.safetensors';
-
-export const ANIMA_MODELS = {
-  aesthetic: 'anima-aesthetic-v1.1.safetensors',
-  turbo: 'anima-turbo-v1.1.safetensors',
-};
-export const ANIMA_ENCODER = 'qwen_3_06b_base.safetensors';
-export const ANIMA_VAE = 'qwen_image_vae.safetensors';
-
-// Anti-Western-oil, anti-flat-cel, anti-plastic-skin quality-only negative for MossYume 5B (zero R18 bans, allows glossy/vinyl/metallic outfits)
-export const MOSSYUME_DEFAULT_NEGATIVE =
-  'lowres, bad anatomy, bad hands, deformed hands, extra fingers, missing fingers, distorted face, western comic, western realism, heavy masculine jaw, aged face, oil painting pores, generic flat cel shading, heavy uniform black outlines, oversized moe anime eyes, airbrushed glossy plastic skin, crushed pitch-black shadows, muddy dark shadows, muddy oversaturated orange tint, lazy blurred bokeh background, 3d render, CGI, watermark, logo, signature, jpeg artifacts';
-
-// Verified D/G painterly concept art quality-only negative for Anima 3.8B & 2B (zero R18 bans, blocks white cutout & letterbox bars, allows glossy/vinyl outfits)
-export const ANIMA_DEFAULT_NEGATIVE =
-  'score_1, score_2, score_3, worst quality, low quality, white background, simple background, letterboxed, pillarboxed, black borders, flat cel shading, heavy black outline, glossy plastic skin, 3d render, blurry background, bad anatomy, deformed hands, extra fingers, missing fingers, watermark, signature, jpeg artifacts';
-
-export const DEFAULT_QUALITY_NEGATIVE = MOSSYUME_DEFAULT_NEGATIVE;
-
-export const DRAWING_ENGINES = {
-  mossyume: {
-    label: 'MossYume 5B 精绘',
-    family: 'moss',
-    model: MOSSYUME_MODEL,
-    encoder: MOSS_ENCODER,
-    device: 'cpu',
-    vae: MOSS_VAE,
-    steps: 30,
-    cfg: 4,
-    sampler: 'er_sde',
-    scheduler: 'beta',
-    negativePrompt: MOSSYUME_DEFAULT_NEGATIVE,
-  },
-  'anima-3.8b': {
-    label: 'Anima 3.8B 精绘',
-    family: 'anima-3.8b',
-    model: ANIMA_38B_MODEL,
-    encoder: ANIMA_38B_ENCODER,
-    nativeEncoder: ANIMA_ENCODER,
-    device: 'default',
-    vae: ANIMA_VAE,
-    steps: 32,
-    cfg: 4,
-    sampler: 'er_sde',
-    scheduler: 'beta',
-    negativePrompt: ANIMA_DEFAULT_NEGATIVE,
-  },
-  'anima-aesthetic': {
-    label: 'Anima 2B 精画',
-    family: 'anima',
-    model: ANIMA_MODELS.aesthetic,
-    encoder: ANIMA_ENCODER,
-    device: 'default',
-    vae: ANIMA_VAE,
-    steps: 32,
-    cfg: 4,
-    sampler: 'er_sde',
-    scheduler: 'beta',
-    negativePrompt: ANIMA_DEFAULT_NEGATIVE,
-  },
-  'anima-turbo': {
-    label: 'Anima 2B 快速',
-    family: 'anima',
-    model: ANIMA_MODELS.turbo,
-    encoder: ANIMA_ENCODER,
-    device: 'default',
-    vae: ANIMA_VAE,
-    steps: 10,
-    cfg: 1,
-    sampler: 'euler',
-    scheduler: 'simple',
-    negativePrompt: '',
-  },
-};
-
-export const DRAWING_DEFAULTS = {
-  engine: 'mossyume',
-  width: 832,
-  height: 1216,
-  ...DRAWING_ENGINES.mossyume,
-  loras: [],
-  hiresFix: false,
-  hiresScale: 1.35,
-  hiresDenoise: 0.28,
-  hiresSteps: 14,
-};
-
-export const ALLOWED_SAMPLERS = ['er_sde', 'res_multistep', 'euler_ancestral', 'euler', 'dpmpp_2m', 'dpmpp_2m_sde_gpu'];
-export const ALLOWED_SCHEDULERS = ['simple', 'beta', 'normal', 'sgm_uniform', 'linear_quadratic'];
+import {
+  ANIMA_ENCODER, ANIMA_VAE, DRAWING_ENGINES, DRAWING_DEFAULTS, ALLOWED_SAMPLERS,
+  ALLOWED_SCHEDULERS
+} from '../../extensions/courtyard-workspace/drawing-catalog.js';
+export * from '../../extensions/courtyard-workspace/drawing-catalog.js';
 
 export const referenceId = id => typeof id === 'string' && /^[a-f0-9]{64}\.(?:png|jpg|webp)$/.test(id);
 
@@ -139,6 +50,34 @@ export function compatibleAnimaModel(name) {
   const file = name.split(/[\\/]/).at(-1);
   return /^anima(?:[_ .-][a-z0-9_. -]+)?\.safetensors$/i.test(file) &&
     !/3\.?8b/i.test(file);
+}
+
+export function compatibleKrea2Model(name) {
+  if (!safeModelPath(name)) return false;
+  const file = name.split(/[\\/]/).at(-1);
+  return /^krea[_ -]?2(?:[_ .-][a-z0-9_. -]+)?\.safetensors$/i.test(file) &&
+    !/(?:^|[_ .-])(?:lora|style_reference|darkbrush|dotmatrix|kidsdrawing|neondrip|rainywindow|retroanime|softwatercolor|sunsetblur|vintagetarot)(?:[_ .-]|$)/i.test(file);
+}
+
+// Only the basename describes the checkpoint. Folders can contain other model names.
+export function krea2Variant(name) {
+  const file = name.split(/[\\/]/).at(-1);
+  const turbo = /(?:^|[_. -])turbo(?=$|[_. -]|\d)/i.test(file);
+  const raw = /(?:^|[_. -])raw(?=$|[_. -]|\d)/i.test(file);
+  if (turbo && raw) return 'ambiguous';
+  return turbo ? 'krea2-turbo' : raw ? 'krea2-raw' : null;
+}
+
+export function compatibleKrea2Encoder(name) {
+  if (!safeModelPath(name)) return false;
+  const file = name.split(/[\\/]/).at(-1);
+  return /^qwen3[_ -]?vl[_ -]?4b.*\.safetensors$/i.test(file);
+}
+
+export function compatibleKrea2Vae(name) {
+  if (!safeModelPath(name)) return false;
+  const file = name.split(/[\\/]/).at(-1);
+  return /^qwen[_ -]?image[_ -]?vae.*\.safetensors$/i.test(file);
 }
 
 function normalizeLoras(value) {
@@ -224,6 +163,12 @@ export function drawingParameters(value = {}) {
     if (!compatibleAnima38BEncoder(encoder)) throw Error('请选择已安装的 Qwen3.5-4B 文本编码器权重（qwen35_4b.safetensors）。');
     device = 'default';
     vae = ANIMA_VAE;
+  } else if (spec.family === 'krea2') {
+    if (!compatibleKrea2Model(model)) throw Error('请选择兼容 Krea 2 的绘图权重（krea2_turbo_* 或 krea2_raw_*）。');
+    const variant = krea2Variant(model);
+    if (variant && variant !== engine) throw Error('Krea 2 权重与当前档位不匹配，请在模型详情里重新选择。');
+    if (!compatibleKrea2Encoder(encoder)) throw Error('请选择已安装的 Qwen3-VL-4B 文本编码器权重（qwen3vl_4b_*.safetensors）。');
+    if (!compatibleKrea2Vae(vae)) throw Error('请选择兼容 Krea 2 的 VAE 权重（qwen_image_vae.safetensors）。');
   } else {
     if (!compatibleAnimaModel(model)) throw Error('请选择兼容 Anima 2B 的绘图权重。');
     encoder = ANIMA_ENCODER;
@@ -233,7 +178,7 @@ export function drawingParameters(value = {}) {
 
   const loras = normalizeLoras(value);
 
-  const hiresFix = value.hiresFix === true && engine !== 'anima-turbo';
+  const hiresFix = value.hiresFix === true && engine !== 'anima-turbo' && engine !== 'krea2-turbo';
   const hiresScale = Number(value.hiresScale ?? DRAWING_DEFAULTS.hiresScale);
   if (hiresFix && (!Number.isFinite(hiresScale) || hiresScale < 1.1 || hiresScale > 1.6)) {
     throw Error('高清精修放大倍率范围为 1.1–1.6（8 GB 显存推荐 1.35）。');
@@ -248,7 +193,10 @@ export function drawingParameters(value = {}) {
   }
 
   const rawPrompt = value.prompt;
-  if (typeof rawPrompt !== 'string' || !rawPrompt.trim() || rawPrompt.length > 12000) throw Error('请输入 1–12000 字的正向提示词。');
+  const maxPromptChars = spec.family === 'krea2' ? 24000 : 12000;
+  if (typeof rawPrompt !== 'string' || !rawPrompt.trim() || rawPrompt.length > maxPromptChars) {
+    throw Error(`请输入 1–${maxPromptChars} 字的正向提示词。`);
+  }
   const prompt = injectLoraTriggers(rawPrompt.trim(), loras, spec.family);
   const negativePrompt = typeof value.negativePrompt === 'string'
     ? value.negativePrompt.slice(0, 4000)
@@ -369,6 +317,39 @@ export function drawingWorkflow(params) {
         inputs: { clip: ['453', 0], text: cfg > 1 ? negativePrompt : '' },
       },
       456: { class_type: 'EmptySD3LatentImage', inputs: { width, height, batch_size: 1 } },
+      458: {
+        class_type: 'KSampler',
+        inputs: {
+          model: ['451', 0], positive: ['452', 0], negative: ['459', 0], latent_image: ['456', 0],
+          seed, steps, cfg, sampler_name: sampler, scheduler, denoise: 1,
+        },
+      },
+      457: { class_type: 'VAEDecode', inputs: { samples: ['458', 0], vae: ['454', 0] } },
+      461: { class_type: 'PreviewImage', inputs: { images: ['457', 0] } },
+    };
+    const modelRef = attachLoras(graph, ['451', 0], loras);
+    graph[458].inputs.model = modelRef;
+    if (hiresFix) {
+      attachHiresPass(graph, {
+        modelRef, positiveRef: ['452', 0], negativeRef: ['459', 0], vaeRef: ['454', 0], decodedRef: ['457', 0],
+        seed, cfg, sampler, scheduler, hiresScale, hiresDenoise, hiresSteps,
+      });
+    }
+    return graph;
+  }
+
+  if (family === 'krea2') {
+    // Native ComfyUI Krea 2 (12.9B SingleStreamDiT + Qwen3-VL-4B 12-layer tap + Qwen-Image/Wan21 VAE)
+    // Turbo (cfg <= 1) uses ConditioningZeroOut to skip redundant second encoding of 1500+ word prompts.
+    const graph = {
+      451: { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
+      453: { class_type: 'CLIPLoader', inputs: { clip_name: encoder, type: 'krea2', device } },
+      454: { class_type: 'VAELoader', inputs: { vae_name: vae } },
+      452: { class_type: 'CLIPTextEncode', inputs: { clip: ['453', 0], text: prompt } },
+      459: cfg > 1
+        ? { class_type: 'CLIPTextEncode', inputs: { clip: ['453', 0], text: negativePrompt } }
+        : { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['452', 0] } },
+      456: { class_type: 'EmptyLatentImage', inputs: { width, height, batch_size: 1 } },
       458: {
         class_type: 'KSampler',
         inputs: {

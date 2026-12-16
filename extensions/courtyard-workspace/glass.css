@@ -58,14 +58,11 @@ html body.courtyard-ui :is(.cw-secondary, #cw-reasoning) {
     box-shadow: none;
     border-color: var(--courtyard-control-line);
 }
-/* Keep the native dropdown arrow above the glass, and every native option legible. */
+/* Native and base-select arrows are owned by choices.css. */
 html body.courtyard-ui #cw-reasoning {
-    background-image: url('/img/down-arrow.svg');
-    background-position: right 10px center;
-    background-size: 8px 5px;
-    background-repeat: no-repeat;
-    color: #2e2a3d;
-    -webkit-text-fill-color: #2e2a3d;
+    background-image: none;
+    color: var(--cw-ink);
+    -webkit-text-fill-color: var(--cw-ink);
 }
 html body.courtyard-ui #cw-reasoning option {
     background: #faf9fc !important;

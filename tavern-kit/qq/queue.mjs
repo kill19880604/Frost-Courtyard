@@ -77,7 +77,7 @@ export function createSendPacer({
       const minGap = job.kind === 'group' ? groupMinGapMs : privateMinGapMs;
       if (list.length) {
         const sinceLast = t - list[list.length - 1];
-        if (sinceLast < minGap) waitMs = Math.max(waitMs, jitter(minGap - sinceLast));
+        if (sinceLast < minGap) waitMs = Math.max(waitMs, minGap - sinceLast, jitter(minGap - sinceLast));
       }
       if (job.kind === 'group' && list.length >= maxPerMinuteGroup) {
         waitMs = Math.max(waitMs, Math.max(1000, list[0] + 60_000 - t + jitter(1200)));
@@ -87,11 +87,8 @@ export function createSendPacer({
       }
       return waitMs;
     },
-    nextSegmentDelay(item, job) {
-      const isMedia = item?.type === 'image' || item?.type === 'audio';
-      const base = isMedia ? 2400 : Math.min(4600, 1600 + Array.from(String(item?.text || '')).length * 14);
-      const groupBoost = job?.kind === 'group' ? 500 : 0;
-      return jitter(base + groupBoost);
+    nextSegmentDelay(item) {
+      return item?.type === 'text' ? segmentDelay(item.text) : Math.min(3000, jitter(2400));
     },
     recordSent(job) {
       const t = now();

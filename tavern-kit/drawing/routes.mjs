@@ -93,11 +93,14 @@ export function createDrawingRoutes({
         cat: url.searchParams.get('cat') || '',
         limit: url.searchParams.get('limit'),
       })); return true;
+      case 'POST /api/drawing/k2/assemble': json(res, 200, k2Library.assembleK2Prompt(body || {})); return true;
       case 'GET /api/drawing/loras': json(res, 200, loraCatalog.list()); return true;
       case 'POST /api/drawing/loras/meta': json(res, 200, { lora: loraCatalog.updateMeta(body) }); return true;
       case 'POST /api/drawing/loras/import': json(res, 201, { lora: await loraCatalog.importFromModelScope(body, responseSignal(res)) }); return true;
       case 'POST /api/drawing/loras/chat-binding': json(res, 200, loraCatalog.bindChatCharacter(body)); return true;
       case 'POST /api/drawing/start': json(res, 202, drawing.start(body)); return true;
+      case 'GET /api/drawing/drafts': json(res, 200, drawing.drafts()); return true;
+      case 'POST /api/drawing/discard': json(res, 200, drawing.discard(body.id)); return true;
       case 'POST /api/drawing/save': json(res, 200, await drawing.save(body.id)); return true;
       case 'POST /api/drawing/cancel': json(res, 200, await drawing.cancel(body.id)); return true;
       case 'GET /api/drawing/latest': json(res, 200, drawing.latest()); return true;

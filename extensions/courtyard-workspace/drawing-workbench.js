@@ -1,9 +1,11 @@
+import { migrateDrawingSettings } from './drawing-migration.js';
 import { getContext } from '/scripts/extensions.js';
-import { isChatImageInputSupported } from '/scripts/openai.js';
+import { drawingModelName } from './drawing-model.js';
 import { BRIDGE, bridge, subscribe } from './bridge-client.js';
 import { COMFY_URL } from './endpoints.js';
-import { connectionState } from './connection-state.js';
+import { drawingReady, drawingVision } from './connection-state.js';
 import { countPromptWords, DRAWING_ASPECTS, DRAWING_MOTIFS, getMotif, splitDrawingPromptIssues } from './drawing-motifs.js';
+import { applyConflictQuickFix } from './drawing-conflicts.js';
 import { sceneFromChat, writeDrawingPrompt } from './drawing-prompts.js';
 import { drawingSourceList } from './drawing-references.js';
 import { setupDrawingDiscussion } from './drawing-discussion.js';
@@ -12,162 +14,92 @@ import { setupK2Panels } from './drawing-k2-panel.js';
 import { setupDrawingLoraPanel } from './drawing-lora-panel.js';
 import { captureOrigin } from './media-results.js';
 
-const MOSSYUME_DEFAULT_NEGATIVE =
-    'lowres, bad anatomy, bad hands, deformed hands, extra fingers, missing fingers, distorted face, western comic, western realism, heavy masculine jaw, aged face, oil painting pores, generic flat cel shading, heavy uniform black outlines, oversized moe anime eyes, airbrushed glossy plastic skin, crushed pitch-black shadows, muddy dark shadows, muddy oversaturated orange tint, lazy blurred bokeh background, 3d render, CGI, watermark, logo, signature, jpeg artifacts';
+import { DRAWING_ENGINES, DRAWING_DEFAULTS, ALLOWED_SAMPLERS, ALLOWED_SCHEDULERS } from './drawing-catalog.js';
+import { recipeEngineId } from './media-profiles.js';
 
-const ANIMA_DEFAULT_NEGATIVE =
-    'score_1, score_2, score_3, worst quality, low quality, white background, simple background, letterboxed, pillarboxed, black borders, flat cel shading, heavy black outline, glossy plastic skin, 3d render, blurry background, bad anatomy, deformed hands, extra fingers, missing fingers, watermark, signature, jpeg artifacts';
-
-const ENGINES = {
+const descriptions = {
     mossyume: {
-        label: 'MossYume 5B 精绘',
-        summary: 'MossYume INT8 + 原版 Qwen3.5-9B BF16（CPU 编码）+ Flux.2 VAE · 单阶段 D 图半厚涂基准：30 步 / CFG 4.0 / er_sde + beta',
-        family: 'moss',
-        model: 'MossYume_v01_int8_convrot.safetensors',
-        encoder: 'qwen3.5_9b_bf16.safetensors',
-        vae: 'flux2-vae.safetensors',
-        device: 'cpu',
-        steps: 30,
-        cfg: 4,
-        sampler: 'er_sde',
-        scheduler: 'beta',
+        summary: 'MossYume INT8 + 原版 Qwen3.5-9B BF16（CPU 编码）+ Flux.2 VAE',
         hints: {
             steps: '基准 30（建议 26–36；越高笔触越细，耗时略增）',
             cfg: '基准 4.0（建议 3.5–4.5；调高更听词，>5 易过锐生硬）',
             sampler: '基准 er_sde（半厚涂水粉肌理最佳）；euler 偏干净顺滑',
             scheduler: '基准 beta（光影与细笔触最自然）；simple 对比偏硬',
         },
-        negativePrompt: MOSSYUME_DEFAULT_NEGATIVE,
         promptPlaceholder: '输入或由主模型生成 130–190 词 MossYume 半厚涂画师锚点 + 概念绘景提示词…',
     },
     'anima-3.8b': {
-        label: 'Anima 3.8B 精绘',
-        summary: 'Anima 3.8B v1.1（52 层 DiT + Qwen3.5-4B）· 单阶段基准：32 步 / CFG 4.0 / er_sde + beta（强多角色与结构）',
-        family: 'anima-3.8b',
-        model: 'Anima-3.8B-v1.1.safetensors',
-        encoder: 'qwen35_4b.safetensors',
-        vae: 'qwen_image_vae.safetensors',
-        device: 'default',
-        steps: 32,
-        cfg: 4,
-        sampler: 'er_sde',
-        scheduler: 'beta',
+        summary: 'Anima 3.8B v1.1（52 层 DiT + Qwen3.5-4B）· 多角色与结构',
         hints: {
             steps: '基准 32（建议 28–40；越高材质与背景纵深越完整）',
             cfg: '基准 4.0（建议 3.5–4.5；>5 易发平涂或出白底，调低更松弛）',
             sampler: '基准 er_sde（手绘质感与层次最佳）；euler 线条更工整',
             scheduler: '基准 beta（暗部过渡与空气透视最稳）；normal 次之',
         },
-        negativePrompt: ANIMA_DEFAULT_NEGATIVE,
         promptPlaceholder: '输入或由主模型生成 Anima 3.8B 半厚涂画师标签 + 自然语言提示词…',
     },
     'anima-aesthetic': {
-        label: 'Anima 2B 精画',
-        summary: 'Anima-Aesthetic v1.1 · D 图同款单阶段基准：32 步 / CFG 4.0 / er_sde + beta · ~45 秒（与聊天/QQ 共用）',
-        family: 'anima',
-        model: 'anima-aesthetic-v1.1.safetensors',
-        encoder: 'qwen_3_06b_base.safetensors',
-        vae: 'qwen_image_vae.safetensors',
-        device: 'default',
-        steps: 32,
-        cfg: 4,
-        sampler: 'er_sde',
-        scheduler: 'beta',
+        summary: 'Anima-Aesthetic v1.1',
         hints: {
             steps: '基准 32（建议 28–36；过低易糊，过高提升有限）',
             cfg: '基准 4.0（建议 3.5–4.5；过高易过曝平涂，过低偏灰）',
             sampler: '基准 er_sde（D 图同款水粉肌理）；euler 更轻快',
             scheduler: '基准 beta（光色过渡最柔和自然）',
         },
-        negativePrompt: ANIMA_DEFAULT_NEGATIVE,
         promptPlaceholder: '输入或由主模型生成 Anima 2B 半厚涂画师标签 + 自然语言提示词…',
     },
     'anima-turbo': {
-        label: 'Anima 2B 快速',
-        summary: 'Anima-Turbo v1.1 · 蒸馏极速基准：10 步 / CFG 1.0 / euler + simple · ~15 秒（与聊天/QQ 共用）',
-        family: 'anima',
-        model: 'anima-turbo-v1.1.safetensors',
-        encoder: 'qwen_3_06b_base.safetensors',
-        vae: 'qwen_image_vae.safetensors',
-        device: 'default',
-        steps: 10,
-        cfg: 1,
-        sampler: 'euler',
-        scheduler: 'simple',
+        summary: 'Anima-Turbo v1.1',
         hints: {
             steps: '基准 10（建议 8–12；蒸馏档位无需堆步数）',
             cfg: '基准 1.0（蒸馏模型固定 1.0，不读取负面提示词）',
             sampler: '基准 euler（10 步收敛最稳）',
             scheduler: '基准 simple（匹配蒸馏噪声曲线）',
         },
-        negativePrompt: '',
         promptPlaceholder: '输入或由主模型生成 Anima 快速正向提示词（CFG 1 忽略负词）…',
+    },
+    'krea2-turbo': {
+        summary: 'Krea 2 Turbo 12.9B INT8（内存动态卸载）+ Qwen3-VL-4B（CPU 编码）+ Qwen-Image VAE',
+        hints: {
+            steps: '基准 8（蒸馏极速档建议 6–12；8 步即可完整收敛长文细节）',
+            cfg: '基准 1.0（蒸馏模型固定 1.0，自动零化负向跳过二次编码）',
+            sampler: '基准 euler（Comfy-Org 官方模板默认，最稳最快）',
+            scheduler: '基准 simple（匹配 Krea 2 内置 shift=1.15 Flow Matching）',
+        },
+        promptPlaceholder: '点母题栏「零联网装配长文」直接装入 1,200–2,400 词白垩光长文，或输入纯英文视觉散文（禁 @画师/score_* 标签）…',
+    },
+    'krea2-raw': {
+        summary: 'Krea 2 Raw 12.9B INT8（未蒸馏完整基座 · 内存动态卸载）+ Qwen3-VL-4B（CPU 编码）· 精绘可调',
+        hints: {
+            steps: '基准 28（建议 24–40；未蒸馏基座可塑性与纹理细节更丰富）',
+            cfg: '基准 4.0（建议 3.0–5.0；支持完整负面提示词细调）',
+            sampler: '基准 euler（官方推荐）；er_sde 笔触更具层次',
+            scheduler: '基准 simple（原生 Flow Matching 曲线）；beta 过渡偏柔',
+        },
+        promptPlaceholder: '点母题栏「零联网装配长文」或由主模型生成 Krea 2 纯自然英语视觉散文（支持 24,000 字符超长文）…',
     },
 };
 
+const ENGINES = Object.fromEntries(Object.entries(DRAWING_ENGINES).map(([id, spec]) => [id, { ...spec, ...descriptions[id] }]));
 const active = state => state && ['queued', 'running'].includes(state.status);
 const storedKeys = ['engine', 'motif', 'width', 'height', 'steps', 'cfg', 'sampler', 'scheduler', 'seed', 'device', 'encoder', 'vae', 'model', 'hiresScale', 'hiresDenoise', 'hiresSteps'];
 
 export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     const ctx = getContext(), settings = ctx.extensionSettings.courtyardDrawing ??= {};
-    if (!settings.pipelineRev || settings.pipelineRev < 7) {
-        const prevMossDefault1 = 'generic flat cel shading, heavy uniform black outlines, oversized moe anime eyes, airbrushed glossy plastic skin, shiny vinyl fabric, crushed pitch-black shadows, muddy oversaturated orange tint, lazy blurred bokeh background, 3d render, CGI, bad anatomy, deformed hands, extra fingers, missing fingers, distorted face, watermark, logo, signature, jpeg artifacts';
-        const prevMossDefault2 = 'western comic, western realism, heavy masculine jaw, aged face, oil painting pores, generic flat cel shading, heavy uniform black outlines, oversized moe anime eyes, airbrushed glossy plastic skin, shiny vinyl fabric, crushed pitch-black shadows, muddy dark shadows, muddy oversaturated orange tint, lazy blurred bokeh background, 3d render, CGI, bad anatomy, deformed hands, extra fingers, missing fingers, distorted face, watermark, logo, signature, jpeg artifacts';
-        const prevMossDefault3 = 'lowres, bad anatomy, bad hands, deformed hands, extra fingers, missing fingers, distorted face, western comic, western realism, heavy masculine jaw, aged face, oil painting pores, generic flat cel shading, heavy uniform black outlines, oversized moe anime eyes, airbrushed glossy plastic skin, shiny vinyl fabric, crushed pitch-black shadows, muddy dark shadows, muddy oversaturated orange tint, lazy blurred bokeh background, 3d render, CGI, watermark, logo, signature, jpeg artifacts';
-        const prevAnimaDefault1 = 'score_1, score_2, score_3, flat cel shading, heavy black outline, glossy plastic skin, shiny vinyl, 3d render, blurry background, bad anatomy, deformed hands, extra fingers, missing fingers, watermark, signature, jpeg artifacts';
-        const prevAnimaDefault2 = 'score_1, score_2, score_3, worst quality, low quality, white background, simple background, letterboxed, pillarboxed, black borders, flat cel shading, heavy black outline, glossy plastic skin, shiny vinyl, 3d render, blurry background, bad anatomy, deformed hands, extra fingers, missing fingers, watermark, signature, jpeg artifacts';
-        if (!Object.hasOwn(ENGINES, settings.engine)) {
-            settings.engine = 'mossyume';
-            const spec = ENGINES.mossyume;
-            settings.model = spec.model;
-            settings.encoder = spec.encoder;
-            settings.vae = spec.vae;
-            settings.device = spec.device;
-            settings.steps = spec.steps;
-            settings.cfg = spec.cfg;
-            settings.sampler = spec.sampler;
-            settings.scheduler = spec.scheduler;
-            settings.negativePrompt = spec.negativePrompt;
-        } else {
-            const spec = ENGINES[settings.engine];
-            const curNeg = String(settings.negativePrompt || '').trim();
-            if (!curNeg || /Avoid blurry, low-quality|over-sharpened halo/i.test(curNeg) ||
-                (settings.engine === 'mossyume' && (curNeg === prevMossDefault1 || curNeg === prevMossDefault2 || curNeg === prevMossDefault3)) ||
-                ((settings.engine === 'anima-3.8b' || settings.engine === 'anima-aesthetic') && (curNeg === prevAnimaDefault1 || curNeg === prevAnimaDefault2))) {
-                settings.negativePrompt = spec.negativePrompt;
-            }
-            if (settings.engine === 'mossyume' && (!settings.scheduler || settings.scheduler === 'simple')) {
-                settings.scheduler = 'beta';
-            }
-        }
-        delete settings.painterlyRefine;
-        delete settings.refineDenoise;
-        delete settings.refineSteps;
-        if (settings.hiresDenoise === undefined || settings.hiresDenoise === '' || Number(settings.hiresDenoise) === 0.35) {
-            settings.hiresDenoise = 0.28;
-        }
-        delete settings.shift;
-        delete settings.style;
-        settings.pipelineRev = 7;
-        ctx.saveSettingsDebounced();
-    }
+    if (migrateDrawingSettings(settings, ENGINES)) ctx.saveSettingsDebounced();
 
     page.body.classList.add('cw-drawing-body');
     page.body.innerHTML = `<form class="cw-drawing-editor" id="cw-drawing-editor" novalidate>
-        <section class="cw-drawing-step cw-drawing-engine-block" aria-label="第一步：选择引擎与画幅">
-          <div class="cw-drawing-step-head"><span class="cw-drawing-step-num">1</span><span class="cw-drawing-section-label">引擎与画幅</span></div>
-          <div class="cw-drawing-engines" role="group" aria-label="选择本机绘图模型"></div>
-          <p id="cw-drawing-engine-note" class="cw-drawing-caption"></p>
-          <p id="cw-drawing-connection" role="status"></p>
-          <div class="cw-drawing-aspect-row">
-            <span class="cw-drawing-sub-label">构图画幅</span>
-            <div class="cw-drawing-sizes" role="group" aria-label="推荐画幅"></div>
-          </div>
+        <section class="cw-drawing-step cw-drawing-brief" aria-label="第一步，画面需求">
+          <div class="cw-drawing-step-head"><span class="cw-drawing-step-num">1</span><label for="cw-drawing-brief">画面需求</label></div>
+          <textarea id="cw-drawing-brief" name="description" rows="3" maxlength="6500" placeholder="描述主体、动作、场景和光线，也可以直接在下方填写提示词。"></textarea>
         </section>
-
-        <section class="cw-drawing-step cw-drawing-brief" aria-label="第二步：构思画面与准备素材">
-          <div class="cw-drawing-step-head"><span class="cw-drawing-step-num">2</span><label for="cw-drawing-brief">画面需求与素材</label></div>
-          <textarea id="cw-drawing-brief" name="description" rows="3" maxlength="6500" placeholder="用中文描述主体、着装或体态、动作、场景氛围与镜头。默认采用 GPT Image 2.5 半厚涂概念绘景风格。"></textarea>
+        <section class="cw-drawing-step cw-drawing-engine-block" aria-label="第二步，模型、画幅与素材">
+          <div class="cw-drawing-step-head"><span class="cw-drawing-step-num">2</span><span class="cw-drawing-section-label">模型与画幅</span></div>
+          <div class="cw-drawing-engines" role="group" aria-label="模型家族"></div>
+          <div class="cw-drawing-variants" role="group" aria-label="绘图档位"></div>
+          <div class="cw-drawing-sizes" role="group" aria-label="推荐画幅"></div>
+          <p class="cw-weight-warning" role="status" hidden></p>
           <div class="cw-drawing-motif-row">
             <label>快捷画面母题（一键锁定光色与空间）<select name="motif">${DRAWING_MOTIFS.map(item =>
                 `<option value="${item.id}">${item.label}</option>`).join('')}</select></label>
@@ -204,40 +136,29 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             <span id="cw-drawing-word-count" class="cw-drawing-word-count">0 词 · 建议 130–190 词</span>
           </div>
           <p id="cw-drawing-format" role="status" hidden></p>
-          <textarea id="cw-drawing-prompt" name="prompt" rows="8" maxlength="12000" spellcheck="false" aria-describedby="cw-drawing-format"></textarea>
+          <div id="cw-drawing-conflicts" class="cw-drawing-conflicts" role="region" aria-label="提示词与意图冲突诊断" hidden></div>
+          <textarea id="cw-drawing-prompt" name="prompt" rows="8" maxlength="24000" spellcheck="false" aria-describedby="cw-drawing-format"></textarea>
           <details class="cw-drawing-discussion-sources cw-drawing-draft-sources" hidden><summary>定稿资料与引用档案</summary><div></div></details>
           <details class="cw-drawing-negative">
-            <summary>负面提示词（已自动锁定去平涂质量负词，无内容限制）</summary>
+            <summary>负面提示词 <span id="cw-negative-state"></span></summary>
             <div class="cw-drawing-negative-body">
-              <textarea id="cw-drawing-negative" name="negativePrompt" rows="3" maxlength="4000" spellcheck="false" placeholder="CFG > 1 时生效；仅放去平涂、防塑料感、畸形与模糊排除词。"></textarea>
+              <textarea id="cw-drawing-negative" name="negativePrompt" rows="3" maxlength="4000" spellcheck="false" aria-label="负面提示词" aria-describedby="cw-negative-state" placeholder="填写希望排除的画面元素"></textarea>
               <div class="cw-drawing-discussion-actions cw-drawing-negative-actions"></div>
             </div>
           </details>
         </section>
 
         <section class="cw-drawing-step cw-drawing-sampling-step" aria-label="第四步：采样微调与底模状态">
-          <div class="cw-drawing-step-head"><span class="cw-drawing-step-num">4</span><span class="cw-drawing-section-label">采样参数与高清精修</span></div>
+          <details class="cw-drawing-models"><summary><span class="cw-drawing-step-num">4</span> 模型详情 <span class="cw-parameter-summary"></span></summary>
+          <p id="cw-drawing-engine-note" class="cw-drawing-caption"></p>
           <fieldset class="cw-drawing-parameters">
             <div class="cw-drawing-fields">
               <label>宽度<input type="number" name="width" min="512" max="2048" step="16" required><small class="cw-field-hint">512–2048 的 16 倍数（竖图 832 / 横图 1344）</small></label>
               <label>高度<input type="number" name="height" min="512" max="2048" step="16" required><small class="cw-field-hint">512–2048 的 16 倍数（竖图 1216 / 横图 768）</small></label>
               <label>步数<input type="number" name="steps" min="4" max="60" step="1" required><small class="cw-field-hint" id="cw-hint-steps"></small></label>
               <label>CFG（引导强度）<input type="number" name="cfg" min="1" max="9" step="0.1" required><small class="cw-field-hint" id="cw-hint-cfg"></small></label>
-              <label>采样器<select name="sampler">
-                <option value="er_sde">er_sde（半厚涂质感首选）</option>
-                <option value="res_multistep">res_multistep（Anima 3.8B 备选）</option>
-                <option value="euler">euler（快速 / 干净顺滑）</option>
-                <option value="euler_ancestral">euler_ancestral（偏松弛）</option>
-                <option value="dpmpp_2m_sde_gpu">dpmpp_2m_sde_gpu</option>
-                <option value="dpmpp_2m">dpmpp_2m</option>
-              </select><small class="cw-field-hint" id="cw-hint-sampler"></small></label>
-              <label>调度器<select name="scheduler">
-                <option value="beta">beta（精绘首选 · 笔触光影自然）</option>
-                <option value="simple">simple（快速档位 / 对比略硬）</option>
-                <option value="normal">normal</option>
-                <option value="linear_quadratic">linear_quadratic</option>
-                <option value="sgm_uniform">sgm_uniform</option>
-              </select><small class="cw-field-hint" id="cw-hint-scheduler"></small></label>
+              <label>采样器<select name="sampler"></select><small class="cw-field-hint" id="cw-hint-sampler"></small></label>
+              <label>调度器<select name="scheduler"></select><small class="cw-field-hint" id="cw-hint-scheduler"></small></label>
               <label>种子<input type="number" name="seed" min="0" max="9007199254740991" step="1" placeholder="留空随机"><small class="cw-field-hint">留空每次随机；填固定数字可复现同构图微调</small></label>
             </div>
             <div class="cw-drawing-param-actions"></div>
@@ -254,20 +175,22 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
               </div>
             </div>
           </fieldset>
-          <details class="cw-drawing-models"><summary>底模权重文件与本机连接</summary>
+          <h4>权重与运行设备</h4>
             <label>绘图模型<select name="model"></select></label>
             <label class="cw-drawing-encoder-row"><span class="cw-drawing-encoder-label">文本编码器</span><select name="encoder"></select></label>
-            <label class="cw-drawing-moss-only">编码设备<select name="device"><option value="cpu">CPU 内存编码（8GB 显存必选）</option><option value="default">自动</option></select></label>
-            <label class="cw-drawing-moss-only">VAE（Flux.2）<select name="vae"></select></label>
+            <label class="cw-drawing-device-row">编码设备<select name="device"><option value="cpu">CPU 内存编码（8GB 显存必选）</option><option value="default">自动</option></select></label>
+            <label class="cw-drawing-vae-row"><span class="cw-drawing-vae-label">VAE</span><select name="vae"></select></label>
+            <p class="cw-drawing-caption cw-drawing-krea2-only" hidden>Krea 2 12.9B INT8 走 --lowvram 内存动态卸载，Qwen3-VL-4B 默认驻留内存避免 8GB 显存抖动；共用 qwen_image_vae。</p>
             <p class="cw-drawing-caption cw-drawing-anima38b-only" hidden>Anima 3.8B 自动联动 qwen_3_06b_base 与 qwen_image_vae，编码完成后自动释放显存。</p>
             <p class="cw-drawing-caption cw-drawing-anima-only" hidden>Anima 2B 自动匹配 qwen_3_06b_base 与 qwen_image_vae。</p>
-            <div class="cw-drawing-refresh"></div>
           </details>
         </section>
       </form>
       <section class="cw-drawing-result" aria-labelledby="cw-drawing-preview-title">
         <div class="cw-drawing-result-heading"><h3 id="cw-drawing-preview-title">采样预览</h3><a class="cw-button" href="${COMFY_URL}/" target="_blank" rel="noopener">在 ComfyUI 打开</a></div>
-        <div class="cw-drawing-canvas"><p>按左侧 1 → 4 顺手设好引擎、需求与提示词，再点下方确认生成。</p></div>
+        <div class="cw-drawing-refresh"><p id="cw-drawing-connection" role="status"></p></div>
+        <div class="cw-drawing-drafts" aria-label="待保存的绘图" hidden></div>
+        <div class="cw-drawing-canvas"><p>生成后，采样预览会显示在这里。</p></div>
         <progress id="cw-drawing-progress" aria-label="采样进度" hidden></progress><p id="cw-drawing-status" role="status"></p>
         <div class="cw-drawing-submit"></div>
         <div class="cw-drawing-output" hidden><a class="cw-button" target="_blank" rel="noopener">打开预览</a><span></span></div>
@@ -278,22 +201,62 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         description, motif, prompt, negativePrompt, width, height, steps, cfg, sampler, scheduler, seed,
         encoder, device, vae, model, hiresFix, hiresScale, hiresDenoise, hiresSteps,
     } = fields;
+    const captions = {
+        "er_sde": "er_sde（半厚涂质感首选）",
+        "res_multistep": "res_multistep（Anima 3.8B 备选）",
+        "euler": "euler（快速 / 干净顺滑）",
+        "euler_ancestral": "euler_ancestral（偏松弛）",
+        "beta": "beta（精绘首选 · 笔触光影自然）",
+        "simple": "simple（快速档位 / 对比略硬）"
+    };
+    for (const [field, options] of [[sampler, ALLOWED_SAMPLERS], [scheduler, ALLOWED_SCHEDULERS]]) {
+        for (const id of options) field.add(new Option(captions[id] || id, id));
+    }
 
-    let currentEngine = Object.hasOwn(ENGINES, settings.engine) ? settings.engine : 'mossyume';
+    let currentEngine = Object.hasOwn(ENGINES, settings.engine) ? settings.engine : DRAWING_DEFAULTS.engine;
     let installed = {
         mossModels: null, mossEncoders: null, mossVaes: null,
-        anima38bModels: null, anima38bEncoders: null, animaModels: null, loras: null,
+        anima38bModels: null, anima38bEncoders: null, animaModels: null,
+        krea2Models: null, krea2TurboModels: null, krea2RawModels: null, krea2Encoders: null, krea2Vaes: null,
+        loras: null,
     };
     let archiveRecords = [];
     const pinnedArchiveIds = new Set();
 
-    const engineButtons = Object.entries(ENGINES).map(([id, spec]) => {
-        const control = button(spec.label, '', () => selectEngine(id, true));
-        control.dataset.engine = id;
-        control.setAttribute('aria-pressed', String(id === currentEngine));
-        q('.cw-drawing-engines').append(control);
-        return { id, control };
+    const familyLabels = { moss: 'MossYume 5B', 'anima-3.8b': 'Anima 3.8B', anima: 'Anima 2B', krea2: 'Krea 2' };
+    const families = Map.groupBy(Object.keys(ENGINES), id => ENGINES[id].family);
+    const variantLabels = { 'anima-aesthetic': '精画', 'anima-turbo': '快速', 'krea2-turbo': 'Turbo · 白垩光', 'krea2-raw': 'Raw · 精绘' };
+    const engineButtons = Array.from(families, ([key, ids]) => {
+        const name = familyLabels[key] || ENGINES[ids[0]].label;
+        const family = { ids, last: ids[0] };
+        family.control = button(name, '', () => {
+            if (!ids.includes(currentEngine)) selectEngine(family.last, true);
+        });
+        family.control.dataset.family = ENGINES[ids[0]].family;
+        q('.cw-drawing-engines').append(family.control);
+        return family;
     });
+    function renderEngines() {
+        const variants = q('.cw-drawing-variants');
+        for (const group of engineButtons) {
+            const active = group.ids.includes(currentEngine);
+            group.control.setAttribute('aria-pressed', String(active));
+            if (!active) continue;
+            group.last = currentEngine;
+            variants.hidden = group.ids.length === 1;
+            if (variants.dataset.family !== group.control.dataset.family) {
+                variants.dataset.family = group.control.dataset.family;
+                variants.replaceChildren(...group.ids.map(id => {
+                    const control = button(variantLabels[id] || ENGINES[id].label, '', () => {
+                        if (id !== currentEngine) selectEngine(id, true);
+                    });
+                    control.dataset.engine = id;
+                    return control;
+                }));
+            }
+            for (const child of variants.querySelectorAll('button')) child.setAttribute('aria-pressed', String(child.dataset.engine === currentEngine));
+        }
+    }
 
     const initialSpec = ENGINES[currentEngine];
     for (const [name, fallback] of Object.entries({
@@ -316,7 +279,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             const char = current.groupId ? null : current.characters?.[current.characterId];
             return char?.avatar ? { avatar: char.avatar, name: char.name || char.avatar } : null;
         },
-        onChange: () => { save(); render(); },
+        onChange: () => { save(); if (prompt.value.trim()) showFormat(diagnosePrompt()); render(); },
     });
     if (Array.isArray(settings.loras) && settings.loras.length) {
         loraPanel.setSelected(settings.loras);
@@ -324,20 +287,36 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         loraPanel.setSelected([{ name: settings.lora, strength: Number(settings.strength) || 0.8 }]);
     }
 
-    function populateModelSelectors() {
+    function kreaModels() {
+        const files = currentEngine === 'krea2-turbo' ? installed.krea2TurboModels : installed.krea2RawModels;
+        return files && [...files, ...(installed.krea2CustomModels || [])];
+    }
+
+    function populateModelSelectors(recipeModel) {
         const spec = ENGINES[currentEngine];
         const isMoss = spec.family === 'moss';
         const is38b = spec.family === 'anima-3.8b';
+        const isKrea2 = spec.family === 'krea2';
         const isAnima2b = spec.family === 'anima';
 
-        for (const el of page.body.querySelectorAll('.cw-drawing-moss-only')) el.hidden = !isMoss;
+        for (const el of page.body.querySelectorAll('.cw-drawing-device-row')) el.hidden = !(isMoss || isKrea2);
+        for (const el of page.body.querySelectorAll('.cw-drawing-vae-row')) el.hidden = !(isMoss || isKrea2);
+        for (const el of page.body.querySelectorAll('.cw-drawing-krea2-only')) el.hidden = !isKrea2;
         for (const el of page.body.querySelectorAll('.cw-drawing-anima38b-only')) el.hidden = !is38b;
         for (const el of page.body.querySelectorAll('.cw-drawing-anima-only')) el.hidden = !isAnima2b;
         q('.cw-drawing-encoder-row').hidden = isAnima2b;
 
-        const availModels = isMoss ? installed.mossModels : is38b ? installed.anima38bModels : installed.animaModels;
-        const chosenModel = (availModels?.includes(model.value) ? model.value : '') ||
-            (settings.engine === currentEngine && settings.model ? settings.model : '') || spec.model;
+        const availModels = isMoss
+            ? installed.mossModels
+            : is38b
+                ? installed.anima38bModels
+                : isKrea2
+                    ? kreaModels()
+                    : installed.animaModels;
+        const preferred = (settings.engine === currentEngine && settings.model) || spec.model;
+        const installedDefault = availModels?.find(name => !installed.krea2CustomModels?.includes(name));
+        const chosenModel = recipeModel || (availModels?.includes(model.value) ? model.value
+            : isKrea2 && availModels && !availModels.includes(preferred) ? installedDefault || spec.model : preferred);
         const modelNames = [...new Set([...(availModels?.length ? availModels : [spec.model]), chosenModel])];
         model.replaceChildren(...modelNames.map(name => {
             const missing = availModels && !availModels.includes(name);
@@ -347,9 +326,13 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         }));
         model.value = chosenModel;
 
-        if (isMoss || is38b) {
-            q('.cw-drawing-encoder-label').textContent = isMoss ? '文本编码器（Qwen3.5-9B BF16）' : '语义编码器（Qwen3.5-4B）';
-            const availEnc = isMoss ? installed.mossEncoders : installed.anima38bEncoders;
+        if (isMoss || is38b || isKrea2) {
+            q('.cw-drawing-encoder-label').textContent = isMoss
+                ? '文本编码器（Qwen3.5-9B BF16）'
+                : isKrea2
+                    ? '文本编码器（Qwen3-VL-4B）'
+                    : '语义编码器（Qwen3.5-4B）';
+            const availEnc = isMoss ? installed.mossEncoders : isKrea2 ? installed.krea2Encoders : installed.anima38bEncoders;
             const chosenEncoder = (availEnc?.includes(encoder.value) ? encoder.value : '') ||
                 (settings.engine === currentEngine && settings.encoder ? settings.encoder : '') || spec.encoder;
             const encNames = [...new Set([...(availEnc?.length ? availEnc : [spec.encoder]), chosenEncoder])];
@@ -362,8 +345,9 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             encoder.value = chosenEncoder;
         }
 
-        if (isMoss) {
-            const availVaes = installed.mossVaes;
+        if (isMoss || isKrea2) {
+            q('.cw-drawing-vae-label').textContent = isMoss ? 'VAE（Flux.2）' : 'VAE（Qwen-Image）';
+            const availVaes = isMoss ? installed.mossVaes : installed.krea2Vaes;
             const chosenVae = (availVaes?.includes(vae.value) ? vae.value : '') ||
                 (settings.engine === currentEngine && settings.vae ? settings.vae : '') || spec.vae;
             const vaeNames = [...new Set([...(availVaes?.length ? availVaes : [spec.vae]), chosenVae])];
@@ -385,15 +369,18 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             'anima-3.8b': { text: '建议 110–175 词（上限 190）', cap: 190 },
             'anima-aesthetic': { text: '建议 90–155 词（上限 185）', cap: 185 },
             'anima-turbo': { text: '建议 65–125 词（上限 155）', cap: 155 },
+            'krea2-turbo': { text: '支持白垩光长文（220–2,400 词）', cap: 2600 },
+            'krea2-raw': { text: '支持白垩光长文（240–2,400 词）', cap: 2600 },
         };
         const guide = guideMap[currentEngine] || guideMap.mossyume;
         badge.textContent = `${wc} 词 · ${guide.text}`;
         badge.dataset.over = String(wc > guide.cap);
     }
 
-    function selectEngine(id, applyDefaults = false) {
+    let k2Panels = null;
+
+    function selectEngine(id, applyDefaults = false, recipeModel) {
         if (!Object.hasOwn(ENGINES, id)) return;
-        const previous = ENGINES[currentEngine];
         currentEngine = id;
         const spec = ENGINES[id];
         if (applyDefaults) {
@@ -405,30 +392,32 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             model.value = spec.model;
             encoder.value = spec.encoder;
             vae.value = spec.vae;
-            if (!negativePrompt.value.trim() || negativePrompt.value.trim() === previous.negativePrompt) {
-                negativePrompt.value = spec.negativePrompt;
-            }
+            negativePrompt.value = settings.negativeByEngine?.[id] ?? spec.negativePrompt;
         }
-        q('#cw-drawing-engine-note').textContent = spec.summary;
+        q('#cw-drawing-engine-note').textContent = [spec.summary || spec.label, spec.steps + ' 步', 'CFG ' + spec.cfg, spec.sampler + ' + ' + spec.scheduler].join(' · ');
         if (spec.hints) {
             for (const [k, text] of Object.entries(spec.hints)) {
                 const el = q('#cw-hint-' + k);
                 if (el) el.textContent = text;
             }
         }
+        prompt.maxLength = spec.family === 'krea2' ? 24000 : 12000;
         prompt.placeholder = spec.promptPlaceholder;
-        for (const row of engineButtons) row.control.setAttribute('aria-pressed', String(row.id === currentEngine));
-        populateModelSelectors();
+        renderEngines();
+        model.dataset.recipe = recipeModel || '';
+        populateModelSelectors(recipeModel);
+        updateConnection();
         loraPanel.setEngine(currentEngine);
+        k2Panels?.setEngine(currentEngine);
         updateWordCount();
-        if (prompt.value.trim()) showFormat(splitDrawingPromptIssues(prompt.value, { engine: currentEngine, lettering: draftLettering || [] }));
+        if (prompt.value.trim()) showFormat(diagnosePrompt());
         save();
         render();
     }
 
-    let job, writing, submitting = false, stopping = false, saving = false, origin, shownFrame, sceneContext = '';
-    let delivered, draftLettering = null, hasBlockingIssue = false;
-    const format = q('#cw-drawing-format'), status = q('#cw-drawing-status'), progress = q('progress');
+    let job, writing, assembling = false, submitting = false, stopping = false, saving = false, origin, shownFrame, sceneContext = '';
+    let delivered, draftLettering = null, hasBlockingIssue = false, lastUsedArchive = [], currentConflicts = [];
+    const format = q('#cw-drawing-format'), conflictBox = q('#cw-drawing-conflicts'), status = q('#cw-drawing-status'), progress = q('progress');
     const sourcesPanel = q('.cw-drawing-draft-sources');
     const canvas = q('.cw-drawing-canvas'), preview = document.createElement('img');
     preview.hidden = true;
@@ -441,13 +430,64 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         catch (error) { page.tell(error.message, true); }
         finally { saving = false; render(); }
     }, 'cw-primary cw-ripple-target');
-    output.prepend(saveImage);
+    const strip = q('.cw-drawing-drafts');
+    let draftRequest = 0;
+    async function refreshDrafts() {
+        const seq = ++draftRequest;
+        const entries = await bridge('/api/drawing/drafts');
+        if (seq !== draftRequest) return;
+        strip.hidden = !entries.length;
+        strip.replaceChildren(...entries.map(item => {
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.setAttribute('aria-pressed', String(item.id === job?.id));
+            tile.title = '待保存 · ' + item.engine + ' · 种子 ' + item.seed;
+            const thumb = new Image();
+            thumb.alt = tile.title;
+            thumb.crossOrigin = 'anonymous';
+            thumb.referrerPolicy = 'origin';
+            thumb.loading = 'lazy';
+            thumb.src = item.result.url;
+            tile.append(thumb);
+            tile.onclick = () => {
+                if (saving || submitting || active(job)) return;
+                show(item);
+                for (const control of strip.children) control.setAttribute('aria-pressed', String(control === tile));
+            };
+            return tile;
+        }));
+    }
+    function clearResult() {
+        job = undefined;
+        preview.remove();
+        output.hidden = true;
+        status.textContent = '';
+        render();
+    }
+    const discard = button('舍弃草稿', 'trash', async () => {
+        if (saving || !window.confirm('舍弃这张尚未保存的绘图？')) return;
+        const id = job.id;
+        try {
+            await bridge('/api/drawing/discard', { id });
+            if (job?.id === id) clearResult();
+            await refreshDrafts();
+        } catch (error) { page.tell(error.message, true); }
+    });
+    output.prepend(saveImage, discard);
 
     const draft = button('主模型写提示词', 'wand-sparkles', () => write(), 'cw-ripple-target');
-    const clear = button('清空', 'x', () => { setPrompt(''); render(); prompt.focus(); });
+    const assembleBtn = button('纯本地装配白垩光长文', 'sparkles', () => void assembleK2(k2Panels?.getAssembleDensity() || 'full'), 'cw-ripple-target');
+    const clear = button('清空', 'x', () => {
+        setPrompt('');
+        page.tell('');
+        if (!active(job) && !job?.result) status.textContent = '';
+        render();
+        prompt.focus();
+    });
     clear.setAttribute('aria-label', '清空提示词');
     const resetNegative = button('恢复默认质量负词', 'rotate', () => {
-        negativePrompt.value = ENGINES[currentEngine].negativePrompt || MOSSYUME_DEFAULT_NEGATIVE;
+        negativePrompt.value = ENGINES[currentEngine].negativePrompt ?? '';
+        delete settings.negativeByEngine?.[currentEngine];
         save(); render();
     });
     q('.cw-drawing-negative-actions').append(resetNegative);
@@ -483,22 +523,71 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         return { control, w, h };
     });
 
-    q('.cw-drawing-draft-actions').append(draft);
+    q('.cw-drawing-draft-actions').append(draft, assembleBtn);
     q('.cw-drawing-prompt-heading').append(clear);
     q('.cw-drawing-submit').append(generate, stop);
-    const refreshBtn = button('检查本机连接', 'rotate', () => check(true));
+    const refreshBtn = button('检查绘图', 'rotate', () => check());
+    refreshBtn.title = '重新读取 ComfyUI 节点和本地模型';
     q('.cw-drawing-refresh').append(refreshBtn);
 
     const references = setupDrawingReferences({
         panel: q('.cw-drawing-references'), button, brief: () => description.value.trim(),
         changed: () => render(),
     });
-    const k2Panels = setupK2Panels({
+    async function assembleK2(density = 'full') {
+        if (assembling || discussion.busy || writing || submitting || active(job) || references.busy) return;
+        const selectedMotif = k2Panels?.getSelectedMotif();
+        if (!selectedMotif) {
+            const browser = page.body.querySelector('.cw-k2-motif-browser');
+            if (browser) browser.open = true;
+            return page.tell('请先在上方「本地白垩光母题图鉴」里选定 1 个母题，再一键装配长文。', true);
+        }
+        assembling = true;
+        render();
+        try {
+            const w = Number(width.value) || 832, h = Number(height.value) || 1216;
+            const aspect = w > h ? 'landscape' : w < h ? 'portrait' : 'square';
+            const pinnedK2 = k2Panels.getPinnedCharacters();
+            const customArchive = matchedArchiveCharacters().filter(row => !pinnedK2.some(k => k.id === row.id));
+            const res = await bridge('/api/drawing/k2/assemble', {
+                motifId: selectedMotif.id,
+                characterIds: pinnedK2.map(c => c.id),
+                customCharacters: customArchive,
+                outfitId: k2Panels.getSelectedOutfit()?.id || '',
+                customText: description.value.trim(),
+                aspect,
+                density,
+            });
+            const split = diagnosePrompt(res.prompt, {
+                hasCustomMotif: true,
+                archiveCharacters: [...pinnedK2, ...customArchive],
+            });
+            setPrompt(res.prompt, null, split, [], false, [...pinnedK2, ...customArchive]);
+            status.dataset.error = 'false';
+            const chineseTip = res.hasChineseNote ? ' · 检测到需求栏含中文剧情，如需融合请点「主模型写提示词」' : '';
+            page.tell(`零联网白垩光长文已装配 · 「${selectedMotif.zh}」 · ${res.wordCount} 词${chineseTip}`);
+            if (!page.root.hidden) {
+                prompt.focus();
+                prompt.setSelectionRange(0, 0);
+                prompt.scrollTop = 0;
+            }
+        } catch (error) {
+            page.tell(error.message, true);
+        } finally {
+            assembling = false;
+            render();
+        }
+    }
+
+    k2Panels = setupK2Panels({
         motifHost: q('.cw-k2-motif-host'),
         charHost: q('.cw-k2-char-host'),
         button,
+        getEngine: () => currentEngine,
+        onAssemble: density => void assembleK2(density),
         onChange: () => {
             if (k2Panels.getSelectedMotif() && motif.value !== 'auto') motif.value = 'auto';
+            if (prompt.value.trim()) showFormat(diagnosePrompt());
             render();
         },
         onRecommendAspect: aspect => {
@@ -519,6 +608,9 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         for (const key of storedKeys) if (key !== 'engine' && fields[key]) settings[key] = fields[key].value;
         settings.hiresFix = Boolean(hiresFix.checked);
         settings.negativePrompt = negativePrompt.value;
+        if (negativePrompt.value !== ENGINES[currentEngine].negativePrompt) {
+            (settings.negativeByEngine ??= {})[currentEngine] = negativePrompt.value;
+        } else delete settings.negativeByEngine?.[currentEngine];
         settings.loras = loraPanel.selected();
         ctx.saveSettingsDebounced();
     }
@@ -589,25 +681,39 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
 
     function render() {
         const running = submitting || active(job);
-        const draftBusy = discussion.busy || writing || running || references.busy;
+        const draftBusy = assembling || discussion.busy || writing || running || references.busy;
+        const isKrea2 = ENGINES[currentEngine].family === 'krea2';
+        const isTurbo = currentEngine === 'anima-turbo' || currentEngine === 'krea2-turbo';
         draft.disabled = draftBusy || !description.value.trim();
-        generate.disabled = draftBusy || saving || !prompt.value.trim() || hasBlockingIssue;
-        const hiresTag = hiresFix.checked && currentEngine !== 'anima-turbo' ? ' + 高清精修' : '';
+        assembleBtn.hidden = !isKrea2;
+        assembleBtn.disabled = draftBusy;
+        const missing = isKrea2 && model.selectedOptions[0]?.disabled;
+        const warning = q('.cw-weight-warning');
+        warning.hidden = !missing;
+        warning.textContent = missing ? '当前档位缺少匹配权重，请在模型详情中选择兼容权重或切换档位。' : '';
+        q('#cw-negative-state').textContent = +cfg.value > 1 ? '· 已启用' : '· CFG ≤ 1，不参与采样';
+        q('.cw-parameter-summary').textContent = steps.value + ' 步 · CFG ' + cfg.value;
+        generate.disabled = draftBusy || saving || !prompt.value.trim() || hasBlockingIssue || Boolean(missing);
+        const hiresTag = hiresFix.checked && !isTurbo ? ' + 高清精修' : '';
         generate.querySelector('span').textContent = `确认生成 · ${ENGINES[currentEngine].label}${hiresTag}`;
-        q('.cw-drawing-hires-row').hidden = currentEngine === 'anima-turbo';
-        q('.cw-drawing-hires-fields').hidden = !hiresFix.checked || currentEngine === 'anima-turbo';
+        q('.cw-drawing-hires-row').hidden = isTurbo;
+        q('.cw-drawing-hires-fields').hidden = !hiresFix.checked || isTurbo;
         clear.hidden = !prompt.value;
         clear.disabled = writing || running;
         stop.hidden = !active(job);
         stop.disabled = stopping;
         saveImage.hidden = !job?.result || job.result.saved;
-        saveImage.disabled = saving;
+        discard.hidden = saveImage.hidden;
+        discard.disabled = saveImage.disabled = saving;
         saveImage.querySelector('span').textContent = saving ? '正在保存…' : '确认保存';
-        description.readOnly = Boolean(writing || discussion.busy);
-        prompt.readOnly = Boolean(writing);
+        generate.classList.toggle('cw-primary', saveImage.hidden);
+        description.readOnly = Boolean(assembling || writing || discussion.busy);
+        prompt.readOnly = Boolean(assembling || writing);
         const activeK2Motif = k2Panels.getSelectedMotif();
         q('#cw-drawing-motif-hint').textContent = activeK2Motif
-            ? `当前已锁定本地母题「${activeK2Motif.zh}」（${activeK2Motif.styleModeZh || '兼容 D 图半厚涂画风'}）· 写词将完整提取该母题的镜头构图、主景、光影与配色（若已写明具体地点绝不串场）。`
+            ? (isKrea2
+                ? `当前已锁定白垩光母题「${activeK2Motif.zh}」· 可直接点「零联网装配长文」0 Token 装入完整长文，或结合中文需求由主模型融合定稿。`
+                : `当前已锁定本地母题「${activeK2Motif.zh}」（${activeK2Motif.styleModeZh || '兼容 D 图半厚涂画风'}）· 写词将完整提取该母题的镜头构图、主景、光影与配色（若已写明具体地点绝不串场）。`)
             : getMotif(motif.value).hint;
         const activeLorasCount = loraPanel.selected().length;
         const loraCountEl = q('.cw-drawing-lora-count');
@@ -616,27 +722,173 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         const refSummaryEl = q('.cw-drawing-ref-summary');
         if (refSummaryEl) refSummaryEl.textContent = refCount ? ` · 已选 ${refCount} 张` : '';
         for (const { control, w, h } of sizes) control.setAttribute('aria-pressed', String(+width.value === w && +height.value === h));
-        for (const { control } of engineButtons) control.disabled = draftBusy;
+        for (const { control } of engineButtons) control.disabled = Boolean(draftBusy);
+        for (const control of q('.cw-drawing-variants').querySelectorAll('button')) control.disabled = Boolean(draftBusy);
         updateCanvasAspect();
         updateWordCount();
         references.setLocked(writing || running || discussion.busy);
         discussion.render();
     }
 
+    function activeArchiveForConflicts() {
+        const seen = new Set();
+        return [...(k2Panels?.getPinnedCharacters() || []), ...matchedArchiveCharacters(), ...lastUsedArchive].filter(row => {
+            const key = (row?.booruTag || row?.name || '').toLowerCase();
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        }).slice(0, 4);
+    }
+
+    function diagnosePrompt(text = prompt.value, extra = {}) {
+        const raw = String(text || '').trim();
+        if (!raw) return { blocking: [], warnings: [], conflicts: [] };
+        const selectedMotif = k2Panels?.getSelectedMotif() || null;
+        return splitDrawingPromptIssues(raw, {
+            engine: currentEngine,
+            lettering: draftLettering || [],
+            selectedOutfit: k2Panels?.getSelectedOutfit() || null,
+            customMotif: selectedMotif,
+            hasCustomMotif: Boolean(selectedMotif),
+            userText: [description.value, sceneContext].filter(Boolean).join('\n'),
+            negativePrompt: negativePrompt.value,
+            activeLoras: loraPanel.selected(),
+            archiveCharacters: activeArchiveForConflicts(),
+            width: Number(width.value) || 0,
+            height: Number(height.value) || 0,
+            steps: Number(steps.value) || 0,
+            cfg: Number(cfg.value) || 0,
+            ...extra,
+        });
+    }
+
+    function handleConflictAction(conflict, action) {
+        if (action.id === 'rewrite-conflicts') {
+            const notes = currentConflicts
+                .filter(item => item.severity !== 'info')
+                .map(item => `${item.title}：${item.detail}`)
+                .join('；');
+            void write({ existingPrompt: prompt.value, conflictFixNotes: notes || `${conflict.title}：${conflict.detail}` });
+            return;
+        }
+        if (action.id === 'switch-to-mossyume') {
+            selectEngine('mossyume', true);
+            page.tell('已切换至 MossYume 5B，建议点击「主模型写提示词」按 MossYume 规则重新定稿。');
+            return;
+        }
+        if (action.id === 'switch-to-non-turbo') {
+            const target = currentEngine === 'krea2-turbo' ? 'krea2-raw' : 'anima-aesthetic';
+            selectEngine(target, true);
+            page.tell(`已切换至 ${ENGINES[target].label}（支持完整负面提示词细调）。`);
+            return;
+        }
+        if (action.id === 'reset-engine-params') {
+            const spec = ENGINES[currentEngine];
+            steps.value = spec.steps;
+            cfg.value = spec.cfg;
+            sampler.value = spec.sampler;
+            scheduler.value = spec.scheduler;
+            save();
+            showFormat(diagnosePrompt());
+            render();
+            page.tell(`已恢复 ${spec.label} 基准参数（${spec.steps} 步 / CFG ${spec.cfg}）。`);
+            return;
+        }
+        if (action.id === 'swap-aspect') {
+            const curW = Number(width.value) || 832, curH = Number(height.value) || 1216;
+            if (curH >= curW) { width.value = 1344; height.value = 768; }
+            else { width.value = 832; height.value = 1216; }
+            save();
+            showFormat(diagnosePrompt());
+            render();
+            page.tell(`已切换画幅为 ${width.value}×${height.value}。`);
+            return;
+        }
+        if (action.id === 'lower-char-lora') {
+            const next = loraPanel.selected().map(item =>
+                item.kind === 'character' && Number(item.strength) > 0.72 ? { ...item, strength: 0.65 } : item);
+            loraPanel.setSelected(next);
+            save();
+            showFormat(diagnosePrompt());
+            render();
+            page.tell('已将高权重角色 LoRA 临时降至 0.65，减轻原设服装锁定。');
+            return;
+        }
+        const applied = applyConflictQuickFix({
+            prompt: prompt.value,
+            negativePrompt: negativePrompt.value,
+            conflict,
+            action,
+            engine: currentEngine,
+        });
+        if (!applied.changed) return;
+        prompt.value = applied.prompt;
+        negativePrompt.value = applied.negativePrompt;
+        save();
+        showFormat(diagnosePrompt());
+        updateWordCount();
+        render();
+        if (applied.summary) page.tell(applied.summary);
+    }
+
+    function renderConflicts(conflicts = []) {
+        currentConflicts = Array.isArray(conflicts) ? conflicts : [];
+        if (!conflictBox) return;
+        conflictBox.replaceChildren();
+        conflictBox.hidden = !currentConflicts.length;
+        if (!currentConflicts.length) return;
+        const severityLabel = { error: '阻断', warn: '冲突', info: '建议' };
+        for (const conflict of currentConflicts) {
+            const card = document.createElement('div');
+            card.className = 'cw-drawing-conflict-item';
+            card.dataset.severity = conflict.severity || 'warn';
+            card.dataset.kind = conflict.kind || '';
+            const head = document.createElement('div');
+            head.className = 'cw-drawing-conflict-head';
+            const badge = document.createElement('span');
+            badge.className = 'cw-drawing-conflict-badge';
+            badge.textContent = severityLabel[conflict.severity] || '提示';
+            const title = document.createElement('strong');
+            title.textContent = conflict.title || '提示词冲突';
+            head.append(badge, title);
+            const detail = document.createElement('p');
+            detail.className = 'cw-drawing-conflict-detail';
+            detail.textContent = conflict.detail || '';
+            card.append(head, detail);
+            if (Array.isArray(conflict.actions) && conflict.actions.length) {
+                const bar = document.createElement('div');
+                bar.className = 'cw-drawing-conflict-actions';
+                for (const action of conflict.actions) {
+                    const btn = button(action.label, '', () => handleConflictAction(conflict, action), 'cw-drawing-conflict-btn');
+                    btn.dataset.action = action.id;
+                    bar.append(btn);
+                }
+                card.append(bar);
+            }
+            conflictBox.append(card);
+        }
+    }
+
     function showFormat(input) {
         const blocking = Array.isArray(input) ? [] : (input?.blocking || []);
         const warnings = Array.isArray(input) ? input : (input?.warnings || []);
-        const combined = [...blocking, ...warnings];
+        const conflicts = Array.isArray(input) ? [] : (input?.conflicts || []);
+        renderConflicts(conflicts);
+        const conflictLines = new Set(conflicts.map(c => `${c.title}：${c.detail}`));
+        const restBlocking = blocking.filter(msg => !conflictLines.has(msg));
+        const restWarnings = warnings.filter(msg => !conflictLines.has(msg));
+        const combined = [...restBlocking, ...restWarnings];
         hasBlockingIssue = blocking.length > 0;
-        format.dataset.level = hasBlockingIssue ? 'error' : 'warn';
+        format.dataset.level = restBlocking.length > 0 ? 'error' : 'warn';
         format.textContent = combined.join(' ');
         format.hidden = !combined.length;
         prompt.setAttribute('aria-invalid', String(hasBlockingIssue));
     }
 
-    function setPrompt(text, lettering = null, issues = { blocking: [], warnings: [] }, sources = [], image = false, usedArchive = []) {
+    function setPrompt(text, lettering = null, issues = { blocking: [], warnings: [], conflicts: [] }, sources = [], image = false, usedArchive = []) {
         prompt.value = text;
         draftLettering = lettering;
+        lastUsedArchive = Array.isArray(usedArchive) ? usedArchive : [];
         showFormat(issues);
         updateWordCount();
         sourcesPanel.hidden = !(sources.length || image || usedArchive.length);
@@ -668,11 +920,13 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             : value.phase + (value.step && sampling ? ` · ${value.step} / ${value.total}` : '…'));
         if (status.textContent !== info) status.textContent = info;
         if (value.result) {
-            preview.removeAttribute('crossorigin');
+            if (value.result.saved) preview.removeAttribute('crossorigin');
+            else preview.crossOrigin = 'anonymous';
             if (preview.src !== value.result.url) preview.src = value.result.url;
             preview.alt = '绘图生成结果';
             if (!preview.isConnected) canvas.prepend(preview);
             const link = output.querySelector('a');
+            link.referrerPolicy = 'origin';
             link.href = value.result.url;
             link.textContent = value.result.saved ? '打开 PNG' : '打开预览';
             output.querySelector(':scope > span').textContent = value.result.file || '';
@@ -695,50 +949,59 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     }
     preview.addEventListener('load', () => { preview.hidden = false; });
 
-    async function check(manual = false) {
+    let checkRequest;
+    function check() {
+        return checkRequest ??= checkModels().finally(() => { checkRequest = null; });
+    }
+    async function checkModels() {
         const note = q('#cw-drawing-connection');
         note.textContent = '正在检查本机连接…';
-        if (manual) {
-            refreshBtn.disabled = true;
-            page.tell('正在检查本机连接…');
-        }
-        const current = getContext();
-        const states = [connectionState(current).ready ? '主模型 · ' + current.getChatCompletionModel() : '主模型待连接'];
-        let hasError = false;
+        note.dataset.error = 'false';
+        refreshBtn.disabled = true;
+        refreshBtn.setAttribute('aria-busy', 'true');
         try {
-            const data = await bridge('/api/drawing/encoders');
-            installed = data;
-            populateModelSelectors();
-            if (!data.connected) {
-                hasError = true;
-                states.push('ComfyUI 缺少核心绘图节点');
-            } else {
-                const family = ENGINES[currentEngine].family;
-                const missing = family === 'moss' ? data.missingMoss : family === 'anima-3.8b' ? data.missingAnima38b : data.missingAnima;
-                if (missing?.length) {
-                    hasError = true;
-                    states.push('当前引擎缺少 ' + missing.join('、'));
-                } else {
-                    states.push('ComfyUI 已就绪');
-                }
-                if (data.staleDisk) states.push('后端代码已更新，重启酒馆后生效');
-            }
-        } catch (error) { hasError = true; states.push(error.message); }
-        finally { if (manual) refreshBtn.disabled = false; }
-        const summary = states.join(' · ');
-        note.textContent = summary;
-        if (manual) page.tell('连接检查完成：' + summary, hasError);
-        save();
+            installed = await bridge('/api/drawing/encoders', undefined, AbortSignal.timeout(30000));
+            populateModelSelectors(model.dataset.recipe);
+            updateConnection();
+            save();
+            render();
+        } catch (error) {
+            installed.connected = undefined;
+            const current = getContext();
+            const writer = drawingReady(current) ? '主模型 · ' + drawingModelName(current) : '主模型待连接';
+            note.dataset.error = 'true';
+            note.textContent = writer + ' · ' + (/Failed to fetch/i.test(error.message) ? '本机工作台未连接' : /fetch failed|ECONNREFUSED/i.test(error.message) ? 'ComfyUI 未连接' : error.message);
+        } finally {
+            refreshBtn.disabled = false;
+            refreshBtn.removeAttribute('aria-busy');
+        }
     }
 
-    async function write({ advice, revisions, sources } = {}) {
-        if (discussion.busy || writing || submitting || active(job) || references.busy) return;
-        if (!advice && !description.value.trim()) { description.focus(); return; }
+    function updateConnection() {
+        if (installed.connected === undefined) return;
         const current = getContext();
-        if (!connectionState(current).ready) return page.tell('主模型未连接。打开左侧「连接」检查。', true);
+        const note = q('#cw-drawing-connection');
+        const key = { moss: 'missingMoss', 'anima-3.8b': 'missingAnima38b', anima: 'missingAnima',
+            krea2: currentEngine === 'krea2-raw' ? 'missingKrea2Raw' : 'missingKrea2Turbo' }[ENGINES[currentEngine].family];
+        const missing = (installed[key] || []).filter(item =>
+            !(item === ENGINES[currentEngine].model && installed.krea2CustomModels?.includes(model.value)));
+        const states = [drawingReady(current) ? '主模型 · ' + drawingModelName(current) : '主模型待连接'];
+        states.push(!installed.connected ? 'ComfyUI 缺少核心绘图节点'
+            : missing.length ? '当前引擎缺少 ' + missing.join('、') : 'ComfyUI 已就绪');
+        if (installed.staleDisk) states.push('后端代码已更新，重启酒馆后生效');
+        note.dataset.error = String(!installed.connected || missing.length > 0);
+        const summary = states.join(' · ');
+        if (note.textContent !== summary) note.textContent = summary;
+    }
+
+    async function write({ advice, revisions, sources, existingPrompt, conflictFixNotes } = {}) {
+        if (discussion.busy || writing || submitting || active(job) || references.busy) return;
+        if (!advice && !conflictFixNotes && !description.value.trim()) { description.focus(); return; }
+        const current = getContext();
+        if (!drawingReady(current)) return page.tell('主模型未连接。打开左侧「连接」检查。', true);
         const controller = writing = new AbortController();
         render();
-        page.tell('主模型正在按半厚涂概念绘景规则写词…');
+        page.tell(ENGINES[currentEngine].family === 'krea2' ? '主模型正在按 Krea 2 纯自然英语视觉散文规则写词…' : '主模型正在按半厚涂概念绘景规则写词…');
         try {
             const referenceImages = await references.readForModel(controller.signal);
             const matchQuery = [description.value, sceneContext].filter(Boolean).join(' ').slice(0, 320);
@@ -764,12 +1027,15 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
                 advice,
                 revisions,
                 sources,
+                existingPrompt,
+                conflictFixNotes,
+                negativePrompt: negativePrompt.value,
                 archiveCharacters: usedArchive,
                 referenceImages,
                 aspect: width.value + '×' + height.value,
                 signal: controller.signal,
                 search: (request, signal) => bridge('/api/search', { ...request, fallbackToChrome: request.provider !== 'exa' }, AbortSignal.any([signal, AbortSignal.timeout(185000)])),
-                findImages: isChatImageInputSupported() ? async (query, signal) => {
+                findImages: drawingVision(current) ? async (query, signal) => {
                     const refFold = q('.cw-drawing-ref-fold');
                     if (refFold) refFold.open = true;
                     await references.suggest(current, query, signal);
@@ -777,10 +1043,18 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
                 } : undefined,
                 onStage: message => page.tell(message),
             });
-            setPrompt(result.text, result.lettering, { blocking: result.blockingIssues || [], warnings: result.warnings || [] }, result.sources, Boolean(result.imageCount), usedArchive);
+            setPrompt(result.text, result.lettering, {
+                blocking: result.blockingIssues || [],
+                warnings: result.warnings || [],
+                conflicts: result.conflicts || [],
+            }, result.sources, Boolean(result.imageCount), usedArchive);
             status.dataset.error = 'false';
             page.tell((result.blockingIssues || []).length ? '' : `提示词已生成 · ${ENGINES[currentEngine].label} · ${countPromptWords(result.text)} 词 · ${(result.elapsedMs / 1000).toFixed(1)} 秒`);
-            if (!page.root.hidden) prompt.focus();
+            if (!page.root.hidden) {
+                prompt.focus();
+                prompt.setSelectionRange(0, 0);
+                prompt.scrollTop = 0;
+            }
         } catch (error) { page.tell(controller.signal.aborted ? controller.signal.reason.message : error.message, true); }
         finally { writing = null; render(); }
     }
@@ -792,24 +1066,38 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     form.addEventListener('input', event => {
         if (event.target === prompt) {
             if (!prompt.value.trim()) draftLettering = null;
-            showFormat(prompt.value.trim() ? splitDrawingPromptIssues(prompt.value, { engine: currentEngine, lettering: draftLettering || [], selectedOutfit: k2Panels.getSelectedOutfit() }) : { blocking: [], warnings: [] });
+            showFormat(prompt.value.trim() ? diagnosePrompt() : { blocking: [], warnings: [], conflicts: [] });
         }
-        if (event.target === description) loraPanel.render();
+        if (event.target === description) {
+            loraPanel.render();
+            if (prompt.value.trim()) showFormat(diagnosePrompt());
+        }
+        if (event.target === negativePrompt && prompt.value.trim()) {
+            showFormat(diagnosePrompt());
+        }
         render();
     });
     form.addEventListener('change', event => {
+        if (event.target === model) {
+            delete model.dataset.recipe;
+            updateConnection();
+        }
         if (event.target === motif && motif.value !== 'auto') k2Panels.clearMotif();
-        if (event.target === hiresFix || storedKeys.includes(event.target.name) || event.target === negativePrompt) save();
+        if (event.target === hiresFix || storedKeys.includes(event.target.name) || event.target === negativePrompt) {
+            save();
+            if (prompt.value.trim()) showFormat(diagnosePrompt());
+        }
         render();
     });
 
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (writing || submitting || saving || active(job) || discussion.busy || references.busy || hasBlockingIssue) return;
+        if (generate.disabled) return;
         const spec = ENGINES[currentEngine];
         const isMoss = spec.family === 'moss';
         const is38b = spec.family === 'anima-3.8b';
-        if (model.selectedOptions[0]?.disabled || ((isMoss || is38b) && encoder.selectedOptions[0]?.disabled) || (isMoss && vae.selectedOptions[0]?.disabled)) {
+        const isKrea2 = spec.family === 'krea2';
+        if (model.selectedOptions[0]?.disabled || ((isMoss || is38b || isKrea2) && encoder.selectedOptions[0]?.disabled) || ((isMoss || isKrea2) && vae.selectedOptions[0]?.disabled)) {
             return page.tell('当前引擎所需权重尚未安装完成，请先补齐或切换已就绪引擎。', true);
         }
         submitting = true; render();
@@ -824,11 +1112,11 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             scheduler: scheduler.value,
             seed: seed.value,
             model: model.value,
-            encoder: (isMoss || is38b) ? encoder.value : spec.encoder,
-            device: isMoss ? device.value : 'default',
-            vae: isMoss ? vae.value : spec.vae,
+            encoder: (isMoss || is38b || isKrea2) ? encoder.value : spec.encoder,
+            device: (isMoss || isKrea2) ? device.value : 'default',
+            vae: (isMoss || isKrea2) ? vae.value : spec.vae,
             loras: activeLoras.map(({ name, strength, trigger }) => ({ name, strength, trigger: trigger || '' })),
-            hiresFix: Boolean(hiresFix.checked) && currentEngine !== 'anima-turbo',
+            hiresFix: Boolean(hiresFix.checked) && currentEngine !== 'anima-turbo' && currentEngine !== 'krea2-turbo',
             hiresScale: +hiresScale.value || 1.35,
             hiresDenoise: +hiresDenoise.value || 0.28,
             hiresSteps: +hiresSteps.value || 14,
@@ -846,8 +1134,24 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         finally { submitting = false; render(); }
     });
 
-    subscribe('drawing', value => { if (value.id === job?.id) show(value); });
+    subscribe('drawing', value => {
+        if (value.id === job?.id) {
+            if (value.status === 'discarded') clearResult();
+            else show(value);
+        }
+        if (value.status === 'discarded' || value.result) void refreshDrafts().catch(error => page.tell(error.message, true));
+    });
+    document.addEventListener('cw:connection-changed', () => {
+        writing?.abort(Error('主模型已切换，请重新写提示词。'));
+        updateConnection();
+    });
+    const { eventSource, eventTypes } = getContext();
+    eventSource.on(eventTypes.ONLINE_STATUS_CHANGED, updateConnection);
+    document.addEventListener('cw:comfy-ready', () => {
+        if (!page.root.hidden && installed.connected !== true) void check();
+    });
     document.addEventListener('cw:bridge-connected', async () => {
+        if (!page.root.hidden) void check();
         if (!active(job)) return;
         try { show(await bridge('/api/drawing/status?id=' + job.id)); }
         catch (error) { job = null; render(); page.tell(error.message, true); }
@@ -864,7 +1168,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             const current = await bridge('/api/drawing/latest');
             if (current && !current.result?.saved) show(current);
         }
-        await Promise.all([check(), loadArchive(), k2Panels.loadMeta(), loraPanel.load()]);
+        await Promise.all([refreshDrafts(), check(), loadArchive(), k2Panels.loadMeta(), loraPanel.load()]);
     };
     page.nav.addEventListener('click', event => {
         if (event.isTrusted && page.root.hidden && !submitting && !active(job) && !writing) {
@@ -898,13 +1202,8 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             if (writing || submitting || active(job)) return;
             origin = captureOrigin();
             sceneContext = '';
-            const targetEngine = Object.hasOwn(ENGINES, recipe.engine)
-                ? recipe.engine
-                : recipe.workflow === 'anima-3.8b' ? 'anima-3.8b'
-                    : recipe.workflow === 'anima-aesthetic' || recipe.mode === 'quality' ? 'anima-aesthetic'
-                        : recipe.workflow === 'anima-turbo' || recipe.mode === 'preview' ? 'anima-turbo'
-                            : 'mossyume';
-            selectEngine(targetEngine, false);
+            const targetEngine = recipeEngineId(recipe) || DRAWING_DEFAULTS.engine;
+            selectEngine(targetEngine, true, recipe.model);
             references.reset(recipe.references || []);
             k2Panels.clearMotif();
             for (const key of ['width', 'height', 'steps', 'cfg', 'sampler', 'scheduler', 'seed', 'device', 'encoder', 'vae', 'negativePrompt', 'hiresScale', 'hiresDenoise', 'hiresSteps']) {
@@ -914,13 +1213,12 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             if (Array.isArray(recipe.loras)) loraPanel.setSelected(recipe.loras);
             else if (recipe.lora) loraPanel.setSelected([{ name: recipe.lora, strength: recipe.strength ?? 0.8 }]);
             else loraPanel.setSelected([]);
-            if (recipe.model) {
-                if (![...model.options].some(option => option.value === recipe.model)) model.add(new Option(recipe.model, recipe.model));
-                model.value = recipe.model;
-            }
+            save();
             setPrompt(recipe.prompt || '');
             discussion.reset();
-            page.tell('已载入原配方提示词与参数。');
+            const legacy = ['painterlyRefine', 'refineSteps', 'refineDenoise', 'shift', 'style'].some(key => Object.hasOwn(recipe, key))
+                || (recipe.engine && !Object.hasOwn(ENGINES, recipe.engine));
+            page.tell(legacy ? '旧版配方已载入兼容参数。请核对引擎和高清精修设置。' : '已载入原配方提示词与参数。');
             render();
         },
     };

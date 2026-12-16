@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import fs from 'node:fs';
 import { SearchBroker, cleanResults } from '../../search/broker.mjs';
 import { readGoogleSearch } from '../../search/chrome-extension/google-reader.js';
-import { parseSearchPlan, searchPrompt } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/search-core.js';
+import { parseSearchPlan, searchPrompt } from '../../../extensions/courtyard-workspace/search-core.js';
 import { validateBinding } from '../core.mjs';
 
 class Browser extends EventEmitter {

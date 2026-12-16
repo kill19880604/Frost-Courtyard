@@ -43,7 +43,7 @@ step('2/5 Syntax check all backend .mjs and frontend .js files', () => {
 step('3/5 PowerShell AST syntax check (Start/Stop-Services.ps1)', () => {
   if (process.platform !== 'win32') return;
   const psScript = `
-    foreach ($f in @('Start-Services.ps1', 'Stop-Services.ps1')) {
+    foreach ($f in @('Start-Services.ps1', 'Stop-Services.ps1', 'tavern-kit/Run-Desktop.ps1', 'Repair-TavernIcon.ps1')) {
       $p = Join-Path '${root.replace(/'/g, "''")}' $f
       $t = $null; $e = $null
       [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$t, [ref]$e) | Out-Null

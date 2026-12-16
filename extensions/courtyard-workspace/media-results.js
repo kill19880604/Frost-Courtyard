@@ -1,3 +1,5 @@
+import { chatImageMode } from './media-profiles.js';
+import { WORKER_PORT } from './endpoints.js';
 import { getContext } from '/scripts/extensions.js';
 import { isGenerating, saveSettings } from '/script.js';
 import { bridge } from './bridge-client.js';
@@ -11,11 +13,11 @@ export async function withImageRecipe(recipe, run) {
     try { return await run(); } finally { Object.assign(sd, original); }
 }
 
-export async function registerMedia(origin, message, messageIndex = null, channel = location.port === '8001' ? 'qq' : 'web') {
+export async function registerMedia(origin, message, messageIndex = null, channel = location.port === WORKER_PORT ? 'qq' : 'web') {
     const ctx = getContext(), sd = ctx.extensionSettings.sd || {}, voice = ctx.extensionSettings.courtyardVoice || {};
     for (const media of message.extra?.media || []) {
         if (!['image', 'audio'].includes(media.type)) continue;
-        const recipe = message.extra.cw_recipe || (media.type === 'image' ? { workflow: sd.comfy_workflow, width: sd.width, height: sd.height, steps: sd.steps, seed: sd.seed, scale: sd.scale, prompt: media.title || '', mode: sd.comfy_workflow === 'anima-quality.json' ? 'quality' : 'preview' } : { text: media.title || '', mode: voice.mode || 'preview', speed: voice.speed || 1, voice: '艾维文娜' });
+        const recipe = message.extra.cw_recipe || (media.type === 'image' ? { workflow: sd.comfy_workflow, width: sd.width, height: sd.height, steps: sd.steps, seed: sd.seed, scale: sd.scale, prompt: media.title || '', mode: chatImageMode(sd.comfy_workflow) || 'preview' } : { text: media.title || '', mode: voice.mode || 'preview', speed: voice.speed || 1 });
         message.extra.cw_recipe = recipe;
         await bridge('/api/library', { channel, origin, url: media.url, type: media.type, title: media.title || message.mes, recipe, messageIndex }).catch(error => console.warn('[霜庭素材]', error.message));
     }
@@ -116,8 +118,15 @@ export function setupMediaResults(button) {
         popup = new ctx.Popup(list, ctx.POPUP_TYPE.TEXT, '', { okButton: '关闭' });
         await popup.show();
     }
+    const isBootNetworkError = error => /Failed to fetch|NetworkError|Load failed|AbortError/i.test(String(error?.message || error || ''));
     const ctx = getContext();
-    ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, () => deliver().catch(error => window.toastr.error(error.message)));
+    ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, () => deliver().catch(error => {
+        if (isBootNetworkError(error)) {
+            document.addEventListener('cw:bridge-connected', () => { void deliver().catch(() => {}); }, { once: true });
+            return;
+        }
+        window.toastr.error(error.message);
+    }));
     document.addEventListener('cw:media-removed', () => clearDeleted().catch(error => window.toastr.error(error.message)));
     update();
     return async (origin, message) => {

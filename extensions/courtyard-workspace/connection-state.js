@@ -1,13 +1,17 @@
+import { GATEWAY_URL } from './endpoints.js';
 import { t } from '/scripts/i18n.js';
-import { model_list } from '/scripts/openai.js';
+import { model_list, isChatImageInputSupported } from '/scripts/openai.js';
 
 export function isPlanBridge(ctx) {
     if (ctx.mainApi !== 'openai' || ctx.chatCompletionSettings.chat_completion_source !== 'custom') return false;
     try {
         const url = new URL(ctx.chatCompletionSettings.custom_url);
-        return ['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === '9090';
+        return ['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === new URL(GATEWAY_URL).port;
     } catch { return false; }
 }
+
+export const drawingReady = ctx => Boolean(ctx.extensionSettings?.courtyardWorkspace?.agyModel) || connectionState(ctx).ready;
+export const drawingVision = ctx => Boolean(ctx.extensionSettings?.courtyardWorkspace?.agyModel) || isChatImageInputSupported();
 
 export function connectionState(ctx) {
     const status = ctx.onlineStatus;

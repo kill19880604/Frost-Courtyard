@@ -37,3 +37,10 @@ tavern-kit/qq/*.log
 *.bak
 *.corrupt-*
 默认头像.png
+
+tavern-kit/data/voice/
+tavern-kit/voice/reference.json
+tavern-kit/data/agy-summaries/
+tavern-kit/data/drawing-drafts/
+extensions/courtyard-workspace/runtime.json
+tavern-kit/search/chrome-extension/runtime.json

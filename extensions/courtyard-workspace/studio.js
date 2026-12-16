@@ -2,6 +2,12 @@ import { createIcon } from './icons.js';
 import { closeCurrentChat } from '/script.js';
 import { getContext } from '/scripts/extensions.js';
 import { connectionState } from './connection-state.js';
+import { agySelection } from './model-catalog.js';
+
+function homeStatus(ctx) {
+    const model = ctx.extensionSettings.courtyardWorkspace?.agyModel;
+    return model ? 'Antigravity · ' + agySelection(model).name : connectionState(ctx).text;
+}
 import { setupRecentRail } from './recent-rail.js';
 
 function improveWelcome(root) {
@@ -25,19 +31,39 @@ function improveWelcome(root) {
         const recents = document.createElement('section');
         recents.className = 'cw-home-recents';
         recents.append(...[...panel.children]);
+        const resources = document.createElement('details');
+        resources.className = 'cw-resources';
+        const summary = document.createElement('summary');
+        summary.textContent = '帮助与版本';
+        resources.append(summary, ...recents.querySelectorAll('.welcomeHeaderVersionDisplay, .welcomeShortcuts a'));
+        recents.querySelector('.welcomeShortcutsSeparator')?.remove();
+        const titleTools = recents.querySelector('.welcomeHeaderTitle');
+        if (titleTools) recents.querySelector('.welcomeHeader')?.append(titleTools);
+        for (const action of recents.querySelectorAll('.welcomeHeaderTitle .mes_button')) {
+            action.tabIndex = 0;
+            action.setAttribute('role', 'button');
+            action.setAttribute('aria-label', action.title);
+            action.addEventListener('keydown', event => {
+                if (!['Enter', ' '].includes(event.key)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                action.click();
+            });
+        }
         const shortcuts = document.createElement('div');
         shortcuts.className = 'cw-home-keys';
         shortcuts.setAttribute('aria-label', '键盘快捷操作');
         shortcuts.innerHTML = '<span><kbd>Enter</kbd>发送</span><span><kbd>Shift + Enter</kbd>换行</span><span><kbd>Esc</kbd>收起工具</span>';
+        shortcuts.append(resources);
         recents.append(shortcuts);
         const guide = document.createElement('aside');
         guide.className = 'cw-home-guide';
         guide.setAttribute('aria-label', '创作指引');
-        guide.innerHTML = '<h2>创作快捷操作</h2><p class="cw-home-connection" role="status"></p><dl><div><dt>配图</dt><dd>在聊天里说「给这一幕配图」。</dd></div><div><dt>语音</dt><dd>在聊天里说「把上一条回复念出来」。</dd></div></dl>';
-        guide.querySelector('dt').prepend(createIcon('image'));
-        guide.querySelectorAll('dt')[1].prepend(createIcon('volume-2'));
+        guide.innerHTML = '<h2>常用操作</h2><button type="button" class="cw-home-connection" title="连接与模型"></button>';
         panel.replaceChildren(intro, recents, guide);
-        guide.querySelector('.cw-home-connection').textContent = connectionState(getContext()).text;
+        const connection = guide.querySelector('.cw-home-connection');
+        connection.textContent = homeStatus(getContext());
+        connection.addEventListener('click', () => document.querySelector('#API-status-top').click());
         document.dispatchEvent(new CustomEvent('cw:recent-chats-rendered', { detail: panel }));
     }
 }
@@ -92,6 +118,7 @@ export function setupStudio({ button, closePanel }) {
     brand.append(name);
     nav.prepend(brand);
     const chat = button('聊天', 'book-open', () => {
+        nav.scrollTop = 0;
         closePanel(undefined, false);
         document.dispatchEvent(new CustomEvent('cw:panel-open', { detail: 'chat' }));
         update();
@@ -159,7 +186,7 @@ export function setupStudio({ button, closePanel }) {
         document.body.classList.toggle('cw-home', isHome && Boolean(q('.welcomePanel')));
         const status = q('.cw-home-connection');
         if (status) {
-            const nextText = connectionState(ctx).text;
+            const nextText = homeStatus(ctx);
             if (status.textContent !== nextText) status.textContent = nextText;
         }
     };

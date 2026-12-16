@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createGateway } from '../../gateway/server.mjs';
-import { configureAgentRequest } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/agent-protocol.js';
+import { configureAgentRequest } from '../../../extensions/courtyard-workspace/agent-protocol.js';
 import { isDeepSeekImageModel } from '../../../SillyTavern/public/scripts/vision-input.js';
 import { readQQHistoryImage, saveQQImages } from '../incoming-media.mjs';
 

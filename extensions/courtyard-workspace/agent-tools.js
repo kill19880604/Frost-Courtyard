@@ -1,3 +1,4 @@
+import { chatImageMode } from './media-profiles.js';
 import { getContext } from '/scripts/extensions.js';
 import { saveSettings } from '/script.js';
 import { captureOrigin, sameOrigin } from './media-results.js';
@@ -49,7 +50,7 @@ export async function setupAgentTools({ worker = false, deliver, feedback = () =
         if (!run || run.key !== key || ['regenerate', 'swipe'].includes(type)) {
             if (run?.reference.channel === 'web') void api('/api/agent/session/close', { id: run.reference.id }).catch(() => {});
             const sd = c.extensionSettings.sd || {}, voice = c.extensionSettings.courtyardVoice || {};
-            const config = { imageMode: sd.comfy_workflow === 'anima-quality.json' ? 'quality' : 'preview', voiceMode: voice.mode, voiceSpeed: voice.speed, webSearch: workspace.webSearch === true };
+            const config = { imageMode: chatImageMode(sd.comfy_workflow) || 'preview', voiceMode: voice.mode, voiceSpeed: voice.speed, webSearch: workspace.webSearch === true };
             const session = await api('/api/agent/session', { origin, config });
             await begin({ channel: 'web', id: session.id }, origin, config); run.key = key;
         }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { executeQQJob } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/qq-agent-execute.js';
+import { executeQQJob } from '../../../extensions/courtyard-workspace/qq-agent-execute.js';
 
 function fixture(report = { artifacts: [], missing: [], runs: [] }) {
   const calls = [], context = { characters: [{ avatar: 'test.png' }], characterId: 0, name2: '测试角色', chat: [], async getCharacters() {}, async selectCharacterById() {}, getCurrentChatId: () => 'QQ-account-test', setExtensionPrompt() {}, async saveChat() {}, async generate() { calls.push('generate'); context.chat.push({ is_user: false, mes: '主人，晚上好。' }); } };

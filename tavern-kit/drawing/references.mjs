@@ -29,8 +29,7 @@ function decodeImage(data) {
   return imageInfo(Buffer.from(match[1], 'base64'));
 }
 
-export function createReferenceLibrary({ root, search, fetcher = fetch, sources = createReferenceSources({ search, fetcher }) }) {
-  const directory = path.join(root, DRAWING_REFERENCE_DIR);
+export function createReferenceLibrary({ root, search, directory = path.join(root, DRAWING_REFERENCE_DIR), fetcher = fetch, sources = createReferenceSources({ search, fetcher }) }) {
   const candidates = new Map(), previews = new Map(), recentlyUsed = new Map();
   let cachedSize = 0, browserTail = Promise.resolve();
   function markUsed(id) { recentlyUsed.set(id, Date.now() + 3600000); }

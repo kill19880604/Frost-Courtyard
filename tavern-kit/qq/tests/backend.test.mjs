@@ -35,3 +35,14 @@ test('old upstream selector explicitly maps to external mode, and invalid transp
     assert.throws(() => loadBackend(base, { TAVERN_QQ_BACKEND: 'external', TAVERN_QQ_ONEBOT_URL: value }));
   }
 });
+
+test('third-party adapters do not inherit LLBot control links or disclose the access token', async t => {
+  const backend = loadBackend(fixture(t, { mode: 'external', provider: 'custom', transport: 'reverse' }), {});
+  const control = new AccountControl(backend, 'local-fixture', { online: false }, () => false);
+  const info = await control.request('/api/status');
+  assert.equal(info.webuiUrl, '');
+  assert.equal(info.tokenConfigured, true);
+  assert.equal(info.managedLogin, false);
+  assert.doesNotMatch(JSON.stringify(info), /LLBot|local-fixture|local-…/);
+  await assert.rejects(control.request('/api/login'), /外部 OneBot/);
+});

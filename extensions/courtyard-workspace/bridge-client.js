@@ -15,7 +15,7 @@ export function subscribe(event, callback) {
     if (event === 'media' && queuedMediaKeys.length) callback({ keys: queuedMediaKeys.splice(0) });
     if (!stream) {
         stream = new EventSource(BRIDGE + '/api/events');
-        for (const name of ['qq', 'history', 'tasks', 'memory', 'media', 'drawing']) stream.addEventListener(name, e => {
+        for (const name of ['qq', 'history', 'tasks', 'memory', 'media', 'drawing', 'agy-quota']) stream.addEventListener(name, e => {
             const value = JSON.parse(e.data);
             // The task stream can connect before the chat workspace mounts.
             if (name === 'media' && !listeners.get(name)?.size) queuedMediaKeys.push(...value.keys);
@@ -23,7 +23,7 @@ export function subscribe(event, callback) {
         });
         stream.onopen = () => document.dispatchEvent(new CustomEvent('cw:bridge-connected'));
         stream.onerror = () => document.dispatchEvent(new CustomEvent('cw:bridge-offline'));
-        window.addEventListener('pagehide', () => stream.close(), { once: true });
+        window.addEventListener('pagehide', event => { if (!event.persisted) stream.close(); });
     }
     return () => listeners.get(event)?.delete(callback);
 }

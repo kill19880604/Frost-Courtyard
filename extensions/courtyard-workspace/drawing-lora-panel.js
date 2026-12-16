@@ -5,6 +5,7 @@ const SWAP_OR_R18_RE = /(?:换装|便服|私服|泳装|比基尼|内衣|睡衣|�
 const FAMILY_LABEL = {
     moss: 'MossYume 5B',
     anima: 'Anima 3.8B / 2B',
+    krea2: 'Krea 2 (Turbo / Raw)',
     unknown: '通用/未识别',
 };
 const KIND_LABEL = {
@@ -18,6 +19,7 @@ function loraThumbUrl(name) {
 }
 
 function engineTargetFamily(engine) {
+    if (String(engine || '').startsWith('krea2')) return 'krea2';
     return engine === 'mossyume' ? 'moss' : 'anima';
 }
 
@@ -49,12 +51,13 @@ export function setupDrawingLoraPanel({
           <details class="cw-lora-import">
             <summary>从魔搭直连导入 LoRA（国内直连 · 零代理流量）</summary>
             <div class="cw-lora-import-body">
-              <p class="cw-drawing-caption">仅接收 modelscope.cn 的 .safetensors 直链，或手动放入 <code>loras/moss</code> 与 <code>loras/anima</code> 后点刷新。</p>
+              <p class="cw-drawing-caption">仅接收 modelscope.cn 的 .safetensors 直链，或手动放入 <code>loras/moss</code>、<code>loras/anima</code> 与 <code>loras/krea2</code> 后点刷新。</p>
               <label>魔搭 .safetensors 链接<input type="url" class="cw-lora-url" placeholder="https://modelscope.cn/models/.../resolve/master/xxx.safetensors"></label>
               <div class="cw-drawing-fields cw-lora-import-grid">
                 <label>目标引擎<select class="cw-lora-import-family">
                   <option value="moss">MossYume 5B（loras/moss）</option>
                   <option value="anima">Anima 3.8B / 2B（loras/anima）</option>
+                  <option value="krea2">Krea 2（loras/krea2）</option>
                 </select></label>
                 <label>LoRA 类型<select class="cw-lora-import-kind">
                   <option value="character">角色 LoRA</option>

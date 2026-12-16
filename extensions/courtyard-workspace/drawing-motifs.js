@@ -1,3 +1,9 @@
+import {
+    analyzeDrawingConflicts,
+    classifyOutfitIntent,
+    EXPANDED_CLOTHING_ACCESSORY_RE,
+} from './drawing-conflicts.js';
+
 export const DRAWING_ASPECTS = [
     {
         id: 'portrait',
@@ -119,22 +125,10 @@ export function userHasExplicitScene(text = '') {
     return EXPLICIT_SCENE_RE.test(String(text || ''));
 }
 
-const EXPLICIT_OUTFIT_OVERRIDE_RE = /(?:换装|改穿|穿上|穿着|身穿|身着|只穿|仅穿|脱掉|脱下|脱去|脱衣|半脱|解开|褪下|褪去|裸露|全裸|半裸|上空|下空|真空|没穿|不穿|无衣|泳装|比基尼|死库水|礼服|晚礼服|婚纱|连衣裙|吊带裙|百褶裙|短裙|长裙|牛仔裙|旗袍|和服|浴衣|汉服|女仆装|兔女郎|修女服|护士服|警服|水手服|制服|校服|JK|西装|风衣|大衣|夹克|外套|毛衣|针织衫|开衫|卫衣|连帽衫|衬衫|白衬衫|T恤|短裤|热裤|长裤|牛仔裤|睡衣|居家服|内衣|胸罩|内裤|情趣|胶衣|乳胶|紧身衣|漆皮|皮衣|盔甲|铠甲|战甲|机甲|运动服|体操服|黑丝|白丝|渔网袜|过膝袜|光脚|赤足|\b(?:wearing|dressed in|outfit|costume|alternate costume|swimsuit|bikini|lingerie|underwear|bra|panties|nude|naked|topless|bottomless|undress|dress|gown|skirt|sweater|hoodie|shirt|blouse|jacket|coat|suit|uniform|maid|bunny girl|cheongsam|qipao|kimono|yukata|pajamas|latex|vinyl|bodysuit|plugsuit|armor|barefoot)\b)/i;
-
-const CANON_OUTFIT_KEEP_RE = /(?:原设服装|官方服装|默认服装|原版服装|原本服装|原本的衣服|原设衣着|原皮|官设立绘|穿原设|沿用原设|\b(?:canonical outfit|default outfit|original outfit|official outfit)\b)/i;
-
 const GLOSSY_OUTFIT_MATERIAL_RE = /(?:乳胶|胶衣|漆皮|亮面|反光材质|紧身胶|金属铠甲|亮漆|透明雨衣|透明塑料|PVC|湿身反光|\b(?:latex|vinyl|patent leather|pvc|shiny bodysuit|glossy bodysuit|shiny swimsuit|plugsuit|chrome armor|metallic armor|wet shiny|holographic fabric)\b)/i;
 
-const CLOTHING_ACCESSORY_RE = /\b(?:gloves?|sleeves?|cape|cloak|scarf|collar|jacket|coat|vest|belt|apron|corset|necktie|bowtie|tie|stockings?|thighhighs?|socks?|boots?|shoes?|heels?|dress|skirt|shorts|pants|shirt|blouse|bodysuit|swimsuit|bikini|lingerie|ribbon|bow|shawl|hood|mantle|pauldron|gauntlets?)\b/i;
-
 export function userHasOutfitOverride(text = '', selectedOutfit = null) {
-    if (selectedOutfit && Array.isArray(selectedOutfit.tags) && selectedOutfit.tags.length) return true;
-    const raw = String(text || '');
-    if (!raw.trim()) return false;
-    if (CANON_OUTFIT_KEEP_RE.test(raw) && !/(?:脱|裸|上空|下空|真空|半脱|没穿|不穿|\b(?:nude|naked|topless|bottomless|undress)\b)/i.test(raw)) {
-        return false;
-    }
-    return EXPLICIT_OUTFIT_OVERRIDE_RE.test(raw);
+    return classifyOutfitIntent(text, selectedOutfit).isOverride;
 }
 
 export function outfitConflictsWithMatteDStyle(text = '', selectedOutfit = null) {
@@ -148,8 +142,9 @@ export function outfitConflictsWithMatteDStyle(text = '', selectedOutfit = null)
     return GLOSSY_OUTFIT_MATERIAL_RE.test(blob);
 }
 
-export function formatMotifRule(motifId = 'auto', aspect = '', customMotif = null, userText = '') {
+export function formatMotifRule(motifId = 'auto', aspect = '', customMotif = null, userText = '', engine = 'mossyume') {
     const aspectNote = formatAspectRule(aspect);
+    const isKrea2 = String(engine || '').startsWith('krea2');
     const explicitScene = userHasExplicitScene(userText);
     const sceneOverrideLaw = explicitScene
         ? '【母题场景优先律（铁律）】用户已在画面需求中写明了具体场所/场景——本轮母题仅提供「镜头构图、主体动作参考、单一主光方向、色彩基调与氛围」，严禁将母题自带的无关建筑装置、水池管道、阀门、海报边框或标尺文字塞入用户的场景！背景必须完全忠于用户指定的真实空间。'
@@ -159,11 +154,13 @@ export function formatMotifRule(motifId = 'auto', aspect = '', customMotif = nul
         const label = [customMotif.zh, customMotif.title && customMotif.title !== customMotif.zh ? `(${customMotif.title})` : ''].filter(Boolean).join(' ');
         const meta = [customMotif.branchZh, customMotif.shot, customMotif.aspectZh, customMotif.styleModeZh].filter(Boolean).join(' · ');
         const styleMode = customMotif.styleMode || 'd-compatible';
-        const styleDirective = styleMode === 'override'
-            ? '【母题画风冲突让位】该母题明确要求平面设计/海报/版画/特定媒介风格，与默认 D 图半厚涂存在冲突——本轮以母题原生媒介与视觉风格为准，不要强行叠加 D 图水粉画师串或 muted earthy colors！'
-            : styleMode === 'palette-override'
-                ? '【D 图笔触保留 + 母题配色优先】保持默认 D 图半厚涂的画师笔触与细腻有色线稿（@ask / @lm7 / @liduke），但严格遵循下方母题的色彩基调与明暗对比，不要写入 muted earthy colors 冲淡母题配色！'
-                : '【保持类 D 图半厚涂画风】在严格还原下方母题构图、主景、光影与空间层次的同时，完整保留默认类 D 图半厚涂概念绘景笔触与质感。';
+        const styleDirective = isKrea2
+            ? '【Krea 2 白垩光母题原生展开】当前为 Krea 2 原生长文引擎——请充分展开该母题的核心概念、构图几何、主景建筑、主导材质、色彩比例、三层光影与原生媒介质感，用流畅自然英语成段描述，绝不强行套用 D 图画师串或 Danbooru 标签！'
+            : styleMode === 'override'
+                ? '【母题画风冲突让位】该母题明确要求平面设计/海报/版画/特定媒介风格，与默认 D 图半厚涂存在冲突——本轮以母题原生媒介与视觉风格为准，不要强行叠加 D 图水粉画师串或 muted earthy colors！'
+                : styleMode === 'palette-override'
+                    ? '【D 图笔触保留 + 母题配色优先】保持默认 D 图半厚涂的画师笔触与细腻有色线稿（@ask / @lm7 / @liduke），但严格遵循下方母题的色彩基调与明暗对比，不要写入 muted earthy colors 冲淡母题配色！'
+                    : '【保持类 D 图半厚涂画风】在严格还原下方母题构图、主景、光影与空间层次的同时，完整保留默认类 D 图半厚涂概念绘景笔触与质感。';
 
         const lines = [
             `【已选本地扩展母题：${label}${meta ? `（${meta}）` : ''}】`,
@@ -176,7 +173,7 @@ export function formatMotifRule(motifId = 'auto', aspect = '', customMotif = nul
             customMotif.lighting && `- 光影逻辑（务必对齐）：${customMotif.lighting}`,
             customMotif.palette && `- 色彩基调（务必对齐）：${customMotif.palette}`,
             !explicitScene && customMotif.materials && `- 主导材质：${customMotif.materials}`,
-            styleMode === 'override' && customMotif.medium && `- 母题原生媒介：${customMotif.medium}`,
+            (isKrea2 || styleMode === 'override') && customMotif.medium && `- 母题原生媒介：${customMotif.medium}`,
             !explicitScene && customMotif.closing && `- 画面整体落点：${customMotif.closing}`,
             (!customMotif.camera && !customMotif.lighting && !customMotif.palette && !customMotif.environment && customMotif.digest)
                 && `- 母题完整参考：${customMotif.digest}`,
@@ -255,7 +252,7 @@ function stripClothingAccessories(text = '') {
     return String(text || '')
         .split(',')
         .map(s => s.trim())
-        .filter(item => item && !CLOTHING_ACCESSORY_RE.test(item))
+        .filter(item => item && !EXPANDED_CLOTHING_ACCESSORY_RE.test(item))
         .join(', ');
 }
 
@@ -306,11 +303,27 @@ function featureMatched(bodyNorm, feature) {
     return hits.length >= Math.max(1, Math.ceil(tokens.length * 0.5));
 }
 
-export function splitDrawingPromptIssues(text, { engine = 'mossyume', lettering = [], characters = [], selectedOutfit = null } = {}) {
+export function splitDrawingPromptIssues(text, {
+    engine = 'mossyume',
+    lettering = [],
+    characters = [],
+    selectedOutfit = null,
+    customMotif = null,
+    hasCustomMotif = false,
+    userText = '',
+    negativePrompt = '',
+    activeLoras = [],
+    archiveCharacters = [],
+    width = 0,
+    height = 0,
+    steps = 0,
+    cfg = 0,
+} = {}) {
     const raw = String(text || '').trim();
     const blocking = [];
     const warnings = [];
-    if (!raw) return { blocking: ['提示词不能为空。'], warnings: [] };
+    const isKrea2 = String(engine || '').startsWith('krea2');
+    if (!raw) return { blocking: ['提示词不能为空。'], warnings: [], conflicts: [] };
     if (/^fusal style\./im.test(raw) || /\[TASK:\s*[A-Z_]+\]/i.test(raw) || /^\[(?:Subject|Appearance|Composition|Lighting|Style)\]\s+/m.test(raw)) {
         blocking.push('请使用纯英文自然语言或标签混合提示词，不要残留 fusal style. 或 [Subject] 等旧分栏头。');
     }
@@ -328,23 +341,56 @@ export function splitDrawingPromptIssues(text, { engine = 'mossyume', lettering 
         warnings.push('提醒：检测到“官方服装/原设外观”占位泛称，建议替换为具体的发型、发色、服饰剪裁或体态细节。');
     }
     const wordCount = countPromptWords(raw);
-    if (wordCount > 190) {
+    if (isKrea2) {
+        if (/(?:^|[\s,(])@[a-z0-9_-]{2,}/i.test(proseWithoutQuotes) || /\bscore_\d+\b/i.test(proseWithoutQuotes) || /\([^():\n]{2,50}:\s*\d+(?:\.\d+)?\)/.test(proseWithoutQuotes)) {
+            warnings.push('Krea 2 特化提醒：检测到 @画师 / score_* / 权重括号语法，Krea 2 吃纯自然英语视觉描述，建议改写为自然句以防稀释画质（不会阻止生成）。');
+        }
+        const kreaCap = hasCustomMotif || wordCount > 600 ? 2600 : 900;
+        if (wordCount > kreaCap) {
+            warnings.push(`提醒：当前 Krea 2 提示词约 ${wordCount} 词，已超过 ${kreaCap} 词建议上限，可适当收紧（不会阻止生成）。`);
+        }
+    } else if (wordCount > 190) {
         warnings.push(`提醒：当前提示词约 ${wordCount} 词，已超出 130–190 词建议上限，可适当精简以免稀释面部与笔触质感（不会阻止生成）。`);
     }
+    const conflictReport = analyzeDrawingConflicts({
+        prompt: raw,
+        negativePrompt,
+        userText,
+        selectedOutfit,
+        customMotif,
+        archiveCharacters,
+        activeLoras,
+        lettering,
+        engine,
+        width,
+        height,
+        steps,
+        cfg,
+    });
+    const isOverride = Boolean(conflictReport.intent?.isOverride);
     const bodyNorm = raw.toLowerCase().trim().replace(/[\s_-]+/g, ' ');
     for (const row of characters || []) {
-        const details = [...(row.features || []), ...(row.outfit ? [row.outfit] : [])].filter(Boolean);
+        const details = [...(row.features || []), ...(!isOverride && row.outfit ? [row.outfit] : [])].filter(Boolean);
         const missing = details.filter(feature => !featureMatched(bodyNorm, feature));
         if (missing.length) warnings.push(`参考提醒：角色 ${row.name} 以下细节可按需补充：${missing.join('、')}（换装或改写时可忽略，不会阻止生成）。`);
     }
-    if (selectedOutfit && Array.isArray(selectedOutfit.tags) && selectedOutfit.tags.length) {
+    if (selectedOutfit && Array.isArray(selectedOutfit.tags) && selectedOutfit.tags.length && conflictReport.intent?.mode !== 'nude') {
         const garmentTags = selectedOutfit.tags.filter(t => !/\b(?:crossed legs|messy hair|office lady|loungewear|oversized clothes|tucked in)\b/i.test(t)).slice(0, 4);
         const missingOutfit = garmentTags.filter(tag => !featureMatched(bodyNorm, tag));
         if (missingOutfit.length >= Math.max(2, Math.ceil(garmentTags.length * 0.6))) {
             warnings.push(`服装提醒：已选换装「${selectedOutfit.zh || selectedOutfit.id}」的以下关键单品未出现在提示词中：${missingOutfit.join('、')}，建议补充或重新写词。`);
         }
     }
-    return { blocking: [...new Set(blocking)], warnings: [...new Set(warnings)] };
+    for (const c of conflictReport.conflicts) {
+        if (c.severity === 'error') blocking.push(`${c.title}：${c.detail}`);
+        else if (c.severity === 'warn') warnings.push(`${c.title}：${c.detail}`);
+    }
+    return {
+        blocking: [...new Set(blocking)],
+        warnings: [...new Set(warnings)],
+        conflicts: conflictReport.conflicts,
+        intent: conflictReport.intent,
+    };
 }
 
 export function validateDrawingPrompt(text, options = {}) {

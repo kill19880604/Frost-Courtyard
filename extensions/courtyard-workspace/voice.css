@@ -22,14 +22,21 @@ html body.courtyard-workspace-v2 #courtyard-voice .cw-voice-note {
 }
 
 html body.courtyard-workspace-v2 #courtyard-voice :is(label, summary) {
+  display: block;
   font-size: var(--cw-type-body) !important;
   line-height: 1.5;
+}
+
+html body.courtyard-workspace-v2 #courtyard-voice .cw-voice-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
 }
 
 html body.courtyard-workspace-v2 #courtyard-voice :is(textarea, select, input[type='file']) {
   width: 100%;
   min-width: 0;
-  margin: 8px 0 0;
+  margin: 0;
   font: inherit;
   color: var(--cw-ink);
 }

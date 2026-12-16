@@ -85,7 +85,7 @@ const SECRET_KEYS_BY_SOURCE = {
   fireworks: ['api_key_fireworks'],
 };
 
-export function syncWorkerSecrets(sourceDir = source, dataDir = data, settingsObj = null) {
+export function syncWorkerSecrets(sourceDir = source, dataDir = data, settingsObj = null, bindings = null) {
   const srcFile = path.join(sourceDir, 'secrets.json');
   const dstFile = path.join(dataDir, 'secrets.json');
   if (!fs.existsSync(srcFile)) {
@@ -99,17 +99,14 @@ export function syncWorkerSecrets(sourceDir = source, dataDir = data, settingsOb
     ? JSON.parse(fs.readFileSync(path.join(sourceDir, 'settings.json'), 'utf8'))
     : {});
   const chatSource = String(settings?.oai_settings?.chat_completion_source || '').toLowerCase();
-  const allowedKeys = SECRET_KEYS_BY_SOURCE[chatSource];
+  const needed = bindings === null ? [chatSource] : bindings.map(b => b.source && b.source !== 'inherit' ? b.source : chatSource);
   const scoped = {};
-  if (allowedKeys) {
-    for (const key of allowedKeys) {
-      if (Object.hasOwn(rawSecrets, key)) scoped[key] = rawSecrets[key];
-    }
-  } else if (chatSource && Object.hasOwn(rawSecrets, `api_key_${chatSource}`)) {
-    scoped[`api_key_${chatSource}`] = rawSecrets[`api_key_${chatSource}`];
-  } else {
-    for (const key of ['api_key_custom', 'api_key_openai', 'api_key_deepseek']) {
-      if (Object.hasOwn(rawSecrets, key)) scoped[key] = rawSecrets[key];
+  for (const provider of new Set(needed)) {
+    if (!Object.hasOwn(SECRET_KEYS_BY_SOURCE, provider)) continue;
+    for (const key of SECRET_KEYS_BY_SOURCE[provider]) {
+      const values = rawSecrets[key];
+      if (Array.isArray(values)) scoped[key] = values.filter(entry => entry.active).slice(0, 1);
+      else if (typeof values === 'string' && values) scoped[key] = values;
     }
   }
   const nextText = JSON.stringify(scoped);
@@ -120,10 +117,27 @@ export function syncWorkerSecrets(sourceDir = source, dataDir = data, settingsOb
   return { changed: true, removed: false };
 }
 
+let workerProvider;
+export function authorizeWorker(binding) {
+  const provider = binding.source === 'inherit' ? workerProvider : binding.source;
+  if (!['custom','deepseek'].includes(provider)) throw Error('请在 QQ 会话设置中选择 Work 或 DeepSeek。');
+  syncWorkerSecrets(source, data, {}, [{ source: provider }]);
+  if (provider === 'deepseek') {
+    const file = path.join(data, 'secrets.json');
+    const secret = fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).api_key_deepseek;
+    if (!secret?.length) throw Error('DeepSeek 凭据不可用，请在酒馆连接设置中更新后继续处理。');
+  }
+}
+export function releaseWorker() {
+  fs.rmSync(path.join(data, 'secrets.json'), { force: true });
+}
+
 export async function prepareWorker(bindings, signal) {
   signal?.throwIfAborted();
   const settings = JSON.parse(fs.readFileSync(path.join(source, 'settings.json'), 'utf8'));
-  const secretSync = syncWorkerSecrets(source, data, settings);
+  if (alive('worker-browser') && alive('worker-server')) return;
+  workerProvider = settings.oai_settings?.chat_completion_source;
+  const secretSync = syncWorkerSecrets(source, data, settings, []);
   if (alive('worker-server')) {
     if (!secretSync.changed) { startBrowser(); return; }
     await stop('worker-browser');
@@ -138,7 +152,7 @@ export async function prepareWorker(bindings, signal) {
   ext.courtyardWorkspace = { reasoningByModel: ext.courtyardWorkspace?.reasoningByModel || {} };
   ext.disabledExtensions = [...new Set([...(ext.disabledExtensions || []), 'tts', 'quick-reply', 'vectors', 'memory', 'stable-diffusion'])].filter(x => !x.includes('courtyard-workspace'));
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify(settings));
-  // Only the active connection's secret is synced above via syncWorkerSecrets; never duplicate unrelated service keys.
+  // A provider is authorized only while its QQ job runs.
   for (const folder of ['worlds', 'OpenAI Settings', 'context', 'instruct', 'sysprompt', 'reasoning', 'user/workflows']) {
     if (fs.existsSync(path.join(source, folder))) fs.cpSync(path.join(source, folder), path.join(data, folder), { recursive: true });
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 let serial = 0;
-const sourceUrl = new URL('../../../SillyTavern/data/default-user/extensions/courtyard-workspace/search.js', import.meta.url);
+const sourceUrl = new URL('../../../extensions/courtyard-workspace/search.js', import.meta.url);
 async function harness() {
   const events = new Map(), prompts = new Map();
   let calls = 0, requests = 0;

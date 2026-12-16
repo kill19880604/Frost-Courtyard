@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { AuthStore } from './gateway/auth.mjs';
-import { readMcpResponse } from '../SillyTavern/data/default-user/extensions/courtyard-workspace/mcp-client.js';
+import { readMcpResponse } from '../extensions/courtyard-workspace/mcp-client.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(root, 'SillyTavern/data/default-user');

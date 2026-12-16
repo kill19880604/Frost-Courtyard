@@ -1,3 +1,6 @@
+import { voiceName } from '../voice/profile.mjs';
+import { CHAT_IMAGES } from '../../extensions/courtyard-workspace/media-profiles.js';
+import { resolveTavernPaths } from '../config/paths.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -33,7 +36,7 @@ export function createExecutors({ root, search, loraCatalog, fetcher = fetch }) 
     return response;
   }
   async function save(context, bytes, extension, type, recipe, title) {
-    const directory = path.join(root, context.channel === 'qq' ? 'tavern-kit/qq/runtime/default-user' : 'SillyTavern/data/default-user');
+    const directory = context.channel === 'qq' ? resolveTavernPaths({ root }).qqRuntimeDataDir : resolveTavernPaths({ root }).webDataDir;
     const url = '/user/' + (type === 'image' ? 'images/' : 'files/') + 'agent-' + randomUUID() + extension;
     const file = path.join(directory, url.slice(1));
     await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file + '.tmp', bytes); await fs.rename(file + '.tmp', file);
@@ -58,7 +61,7 @@ export function createExecutors({ root, search, loraCatalog, fetcher = fetch }) 
         if (!refused) throw error;
       }
       const mode = args.mode || context.config.imageMode || 'preview';
-      const template = JSON.parse(await fs.readFile(path.join(root, 'SillyTavern/data/default-user/user/workflows/anima-' + mode + '.json'), 'utf8'));
+      const template = JSON.parse(await fs.readFile(path.join(resolveTavernPaths({ root }).webDataDir, 'user/workflows', CHAT_IMAGES[mode].file), 'utf8'));
       const sd = context.config.image || {}, seed = args.seed !== null && args.seed >= 0 ? args.seed : randomInt(0, 2 ** 32);
       const width = args.width || sd.width || 832, height = args.height || sd.height || 1216;
       if (width * height > 1572864) throw Error('当前 8GB 显存配置请将图片控制在约 150 万像素以内。');
@@ -97,7 +100,7 @@ export function createExecutors({ root, search, loraCatalog, fetcher = fetch }) 
             const bytes = Buffer.from(await (await request(COMFY, '/view?' + query, undefined, signal)).arrayBuffer());
             if (bytes.length < 24 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || !bytes.readUInt32BE(16) || !bytes.readUInt32BE(20)) throw Error('绘图服务返回的图片无效。');
             phase('保存与校验图片');
-            const artifact = await save(context, bytes, '.png', 'image', { mode, prompt: args.prompt, resolvedPrompt: prompt, width, height, seed, steps: sampler?.steps, scale: sampler?.cfg, workflow: 'anima-' + mode + '.json', comfyOutput: { filename: image.filename, subfolder: image.subfolder || '' } }, args.prompt);
+            const artifact = await save(context, bytes, '.png', 'image', { mode, prompt: args.prompt, resolvedPrompt: prompt, width, height, seed, steps: sampler?.steps, scale: sampler?.cfg, workflow: CHAT_IMAGES[mode].file, comfyOutput: { filename: image.filename, subfolder: image.subfolder || '' } }, args.prompt);
             return { artifact, width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), steps: sampler?.steps, cfg: sampler?.cfg };
           }
           await wait(700, undefined, { signal });
@@ -121,7 +124,7 @@ export function createExecutors({ root, search, loraCatalog, fetcher = fetch }) 
         const response = await request(VOICE, '/synthesize', { text: args.text, mode, speed }, signal);
         const bytes = Buffer.from(await response.arrayBuffer()), duration = inspectWav(bytes);
         phase('保存与校验语音');
-        return { artifact: await save(context, bytes, '.wav', 'audio', { text: args.text, mode, speed, voice: '艾维文娜' }, args.text), duration };
+        return { artifact: await save(context, bytes, '.wav', 'audio', { text: args.text, mode, speed, voice: voiceName }, args.text), duration };
       } catch (error) {
         if (signal.aborted) {
           await request(VOICE, '/stop', {}).catch(() => {});

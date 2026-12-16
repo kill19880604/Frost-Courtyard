@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { classifyOutfitIntent, EXPANDED_CLOTHING_ACCESSORY_RE } from '../../extensions/courtyard-workspace/drawing-conflicts.js';
 
 const LEG_SHOE_RE = /\b(?:stockings?|thighhighs?|pantyhose|socks?|tights|leggings|garter|boots?|shoes?|heels?|loafers?|sneakers?|sandals?|slippers?|footwear|barefoot|legwear|anklet)\b/i;
 const LOWER_RE = /\b(?:skirt|miniskirt|pleated skirt|shorts|short shorts|dolphin shorts|pants|trousers|jeans|culottes|hakama|bottoms|bikini bottom|pelvic curtain|hotpants)\b/i;
@@ -71,6 +72,102 @@ function buildCharacterSlots(row, outfitEntry) {
 }
 
 const SKIP_MOTIF_PARA_RE = /^(?:Preserve (?:her|his|the subject'?s) (?:unmistakable|recognizable)|Hatsune Miku is fixed as|Dress (?:Miku|the subject|her|him) in\b|Let (?:Miku|the subject)'?s (?:extremely long )?(?:twin tails|hair)|Exclude every failure mode|No additional readable text|At a phone-message thumbnail size|Print the text as physical matter|Set the exact readable|Integrate a strict typography|Place the exact Japanese title|Render [^\n]{1,40} in warm white against|Use only one typographic interruption|Do not include birds|Do not add random crosses|Add only a few luxury details)/i;
+
+const SKIP_TYPOGRAPHY_PARA_RE = /^(?:Integrate a strict typography|Set the exact readable|Place the exact Japanese title|Print the text as physical matter|Use only one typographic interruption|Typography\b|Render [^\n]{1,40} in warm white against|At a phone-message thumbnail size)/i;
+
+const CANON_DRESS_PARA_RE = /^(?:Dress (?:Miku|the subject|her|him) in\b|Preserve (?:her|his|the subject'?s) (?:unmistakable|recognizable)|Hatsune Miku is fixed as|Let (?:Miku|the subject)'?s (?:extremely long )?(?:twin tails|hair))/i;
+
+const KREA2_NO_TEXT_CLOSING = 'Absolutely no unintended text, typography, letters, words, numbers, logos, watermarks, or captions, pure imagery only.';
+
+function naturalizeTagList(text = '') {
+  return String(text || '')
+    .split(/[,，]/)
+    .map(part => part
+      .trim()
+      .replace(/\\([()])/g, '$1')
+      .replace(/^\(+|\)+$/g, '')
+      .replace(/:\s*\d+(?:\.\d+)?$/g, '')
+      .replace(/_/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim())
+    .filter(part => part && !/^(?:1girl|1boy|1other|solo|masterpiece|best quality|score_\d+|safe|sensitive|nsfw|explicit)$/i.test(part))
+    .join(', ');
+}
+
+function replaceAspectRatioText(text, aspect = '') {
+  const s = String(text || '');
+  if (aspect === 'landscape') {
+    return s
+      .replace(/\b(?:2:3|3:4|4:5|9:16)\s+(?:vertical|portrait)\b/gi, '16:9 horizontal')
+      .replace(/\bvertical\s+(?:2:3|3:4|4:5|9:16)\b/gi, 'horizontal 16:9')
+      .replace(/\bvertical composition\b/gi, 'horizontal widescreen composition');
+  }
+  if (aspect === 'portrait') {
+    return s
+      .replace(/\b(?:16:9|3:2|4:3|21:9)\s+(?:horizontal|landscape|widescreen)\b/gi, '2:3 vertical')
+      .replace(/\b(?:horizontal|landscape|widescreen)\s+(?:16:9|3:2|4:3|21:9)\b/gi, 'vertical 2:3')
+      .replace(/\bhorizontal widescreen composition\b/gi, 'vertical composition');
+  }
+  if (aspect === 'square') {
+    return s
+      .replace(/\b(?:2:3|3:4|16:9|3:2)\s+(?:vertical|portrait|horizontal|landscape)\b/gi, '1:1 square');
+  }
+  return s;
+}
+
+function buildOutfitProse(outfit) {
+  if (!outfit) return '';
+  const f = outfit.fields && typeof outfit.fields === 'object' ? outfit.fields : {};
+  const structured = [f.top, f.bottom, f.socks, f.shoes, f.cloth_color, f.cloth_mat, f.cloth_state_sfw]
+    .map(v => naturalizeTagList(v || ''))
+    .filter(Boolean);
+  const tagText = naturalizeTagList(Array.isArray(outfit.tags) ? outfit.tags.join(', ') : '');
+  const parts = [...new Set([...structured, ...(tagText ? [tagText] : [])])];
+  return parts.join(', ');
+}
+
+function buildCharacterProse(chars = [], outfit = null, { omitCanonOutfit = false, intentMode = 'canon' } = {}) {
+  if (!chars.length && !outfit) return '';
+  const outfitProse = buildOutfitProse(outfit);
+  if (!chars.length) {
+    return `Wardrobe and styling: dress the central subject in ${outfitProse}, letting fabric folds, seams, and material textures respond naturally to the scene's light and posture.`;
+  }
+  const descriptions = chars.map((ch, idx) => {
+    const slots = ch.slots || {};
+    const displayName = ch.englishName || ch.name || 'the subject';
+    const workSuffix = ch.englishWork ? ` from ${ch.englishWork}` : '';
+    const identity = naturalizeTagList(slots.identity);
+    const hairEyes = naturalizeTagList(slots.hairEyes);
+    const rawAccessories = naturalizeTagList(slots.accessories);
+    const accessories = omitCanonOutfit
+      ? rawAccessories.split(/,\s*/).filter(item => item && !EXPANDED_CLOTHING_ACCESSORY_RE.test(item)).join(', ')
+      : rawAccessories;
+    const canonWardrobe = [slots.upper, slots.lower, slots.legsShoes].map(naturalizeTagList).filter(Boolean).join(', ');
+    const wardrobe = (idx === 0 && outfitProse)
+      ? outfitProse
+      : (omitCanonOutfit ? '' : canonWardrobe);
+    const statePhrase = !wardrobe && omitCanonOutfit
+      ? (intentMode === 'nude' ? 'unclothed with natural skin and anatomy' : 'wearing the requested alternate attire rather than her default outfit')
+      : '';
+    const pieces = [
+      `${displayName}${workSuffix}`,
+      identity && `(${identity})`,
+      hairEyes && `with ${hairEyes}`,
+      wardrobe && `wearing ${wardrobe}`,
+      statePhrase,
+      accessories && `accessorized with ${accessories}`,
+    ].filter(Boolean);
+    return pieces.join(' ');
+  });
+  if (descriptions.length === 1) {
+    return `Subject identity and wardrobe: fix the sole central figure as ${descriptions[0]}. Preserve her distinctive facial proportions, hair silhouette, and eye color consistently across the entire frame.`;
+  }
+  return `Featured subjects and wardrobe: feature ${descriptions.length} distinct characters in the frame — ${descriptions.map((d, i) => `subject ${i + 1} is ${d}`).join('; ')}. Keep each character's facial identity, hair, and styling clearly separated without merging features.`;
+}
+
+function countWords(text = '') {
+  return String(text || '').trim().split(/\s+/).filter(Boolean).length;
+}
 
 const MOTIF_STYLE_OVERRIDE_RE = /\b(?:flat graphic design poster|flat spot-colou?r graphic|editorial design plate|screen ?print|risograph|silkscreen|halftone|vector contours|blueprint|technical drawing|schematic plate|pixel art|8-bit|monochrome ink wash|sumi-e|woodblock print|ukiyo-e|stained glass|photorealistic photograph|35mm film photograph|polaroid photo|cel-shaded 90s anime)\b/i;
 
@@ -511,5 +608,178 @@ export function createK2Library({ dir }) {
     return null;
   }
 
-  return { meta, searchMotifs, getMotif, searchCharacters, getCharacter, matchText, searchOutfits, thumbFile };
+  function assembleK2Prompt({
+    motifId = '',
+    characterIds = [],
+    customCharacters = [],
+    outfitId = '',
+    customText = '',
+    aspect = '',
+    lettering = [],
+    keepMotifTypography = false,
+    density = 'full',
+  } = {}) {
+    ensureLoaded();
+    const row = motifById.get(String(motifId || ''));
+    if (!row) throw Error('找不到指定的白垩光母题。');
+    const seed = seedById.get(row.id);
+    if (!seed) throw Error('该母题缺少完整长文数据。');
+
+    const safeDensity = ['full', 'editorial', 'compact'].includes(density) ? density : 'full';
+    const isPoster = row.series === 'poster' || row.branch === 'poster';
+    const literalList = (Array.isArray(lettering) ? lettering : [])
+      .map(v => clean(v, 100))
+      .filter(Boolean);
+    const allowTypography = Boolean(literalList.length || isPoster || keepMotifTypography);
+
+    const resolvedChars = [];
+    const seenChar = new Set();
+    for (const cid of (Array.isArray(characterIds) ? characterIds : []).slice(0, 3)) {
+      const hit = characterById.get(String(cid || ''));
+      if (hit && !seenChar.has(hit.id)) {
+        seenChar.add(hit.id);
+        resolvedChars.push(hit);
+      }
+    }
+    for (const custom of (Array.isArray(customCharacters) ? customCharacters : []).slice(0, 3)) {
+      if (custom && typeof custom === 'object' && (custom.name || custom.englishName)) {
+        const key = String(custom.id || custom.englishName || custom.name);
+        if (!seenChar.has(key)) {
+          seenChar.add(key);
+          resolvedChars.push(custom);
+        }
+      }
+    }
+
+    const outfit = outfitId ? outfits.find(item => item.id === String(outfitId)) || null : null;
+    const extraClean = String(customText || '').trim();
+    const outfitIntent = classifyOutfitIntent(extraClean, outfit);
+    const primaryLabel = resolvedChars.length
+      ? (resolvedChars[0].englishName || resolvedChars[0].name || 'the subject')
+      : 'the central subject';
+    const placeholderName = seed.character || row.character || '';
+    const hasCustomSubject = Boolean(resolvedChars.length || outfit || outfitIntent.isOverride);
+
+    const adaptText = (text, { stripTitle = !allowTypography } = {}) => {
+      let out = hasCustomSubject
+        ? scrubPlaceholderCharacter(text, placeholderName, { stripTitle })
+        : String(text || '').replace(/\s+/g, ' ').trim();
+      if (outfitIntent.isOverride) {
+        out = out
+          .replace(/\bno nudity,?\s*/gi, '')
+          .replace(/\bmodest(?:ly)? (?:dressed|attire|covered),?\s*/gi, '')
+          .replace(/\bfully clothed,?\s*/gi, '');
+      }
+      if (stripTitle && !hasCustomSubject) {
+        out = out.replace(/\s*titled\s+[“"][^”"\n]{1,80}[”"]\s*,?/gi, ',');
+      }
+      if (resolvedChars.length === 1) {
+        out = out
+          .replace(/\bthe subject's\b/gi, `${primaryLabel}'s`)
+          .replace(/\bthe subject\b/gi, primaryLabel);
+      }
+      if (literalList.length) {
+        out = out.replace(/[“"][^”"\n]{1,80}[”"]/, `"${literalList[0]}"`);
+      }
+      return replaceAspectRatioText(out, aspect).replace(/\s*,\s*,+/g, ', ').replace(/\s+/g, ' ').trim();
+    };
+
+    const charProse = buildCharacterProse(resolvedChars, outfit, {
+      omitCanonOutfit: outfitIntent.isOverride,
+      intentMode: outfitIntent.mode,
+    });
+    const hasChineseNote = /[\p{Script=Han}]/u.test(extraClean);
+    const englishExtra = !hasChineseNote && extraClean ? extraClean.slice(0, 1200) : '';
+
+    const sections = seed.sections && typeof seed.sections === 'object' ? seed.sections : {};
+    const sectionOrder = [
+      's01_concept', 's14_graphics', 's03_action', 's04_motif', 's11_costume',
+      's05_material', 's20_type', 's21_light', 's22_layers', 's23_medium', 's24_constraint', 's25_closing',
+    ];
+    const paragraphs = [];
+
+    if (Object.keys(sections).length) {
+      const compactSkip = new Set(['s05_material', 's22_layers', 's24_constraint']);
+      for (const key of sectionOrder) {
+        if (!sections[key]) continue;
+        if (key === 's20_type' && !allowTypography) continue;
+        if (safeDensity === 'compact' && compactSkip.has(key)) continue;
+        if (key === 's11_costume' && charProse) {
+          paragraphs.push(charProse);
+          continue;
+        }
+        const limit = safeDensity === 'compact' ? 280 : (safeDensity === 'editorial' ? 480 : 1800);
+        const adapted = clipSentences(adaptText(sections[key]), limit);
+        if (adapted) paragraphs.push(adapted);
+        if (key === 's01_concept' && charProse && !sections.s11_costume) {
+          paragraphs.push(charProse);
+        }
+      }
+    } else {
+      const rawParas = String(seed.raw || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+      let injectedChar = false;
+      rawParas.forEach((rawPara, idx) => {
+        if (!allowTypography && SKIP_TYPOGRAPHY_PARA_RE.test(rawPara)) return;
+        if (hasCustomSubject && CANON_DRESS_PARA_RE.test(rawPara)) {
+          if (charProse && !injectedChar) {
+            paragraphs.push(charProse);
+            injectedChar = true;
+          }
+          return;
+        }
+        const adapted = adaptText(rawPara);
+        if (!adapted || adapted.length < 16) return;
+        paragraphs.push(adapted);
+        if (idx === 0 && charProse && !injectedChar) {
+          paragraphs.push(charProse);
+          injectedChar = true;
+        }
+      });
+      if (charProse && !injectedChar) {
+        paragraphs.splice(Math.min(1, paragraphs.length), 0, charProse);
+      }
+      if (safeDensity === 'editorial' || safeDensity === 'compact') {
+        const wordBudget = safeDensity === 'compact' ? 380 : 880;
+        const selected = [];
+        let acc = 0;
+        const lastPara = paragraphs.length > 2 ? paragraphs.at(-1) : '';
+        const bodyList = lastPara ? paragraphs.slice(0, -1) : paragraphs;
+        const reserve = lastPara ? Math.min(120, countWords(lastPara)) : 0;
+        for (const p of bodyList) {
+          const w = countWords(p);
+          if (acc + w <= wordBudget - reserve || selected.length < 2) {
+            selected.push(p);
+            acc += w;
+          }
+        }
+        if (lastPara) selected.push(clipSentences(lastPara, safeDensity === 'compact' ? 320 : 600));
+        paragraphs.length = 0;
+        paragraphs.push(...selected);
+      }
+    }
+
+    if (englishExtra) {
+      paragraphs.splice(Math.min(2, paragraphs.length), 0, `Additional scene direction: ${englishExtra}`);
+    }
+    if (literalList.length) {
+      paragraphs.push(`Exact rendered text: render the exact text ${literalList.map(t => `"${t}"`).join(' and ')} crisply integrated into the physical scene surface, with no other random letters.`);
+    } else if (!allowTypography) {
+      paragraphs.push(KREA2_NO_TEXT_CLOSING);
+    }
+
+    const prompt = paragraphs.join('\n\n').slice(0, 22500).trim();
+    return {
+      prompt,
+      wordCount: countWords(prompt),
+      charCount: prompt.length,
+      density: safeDensity,
+      motif: publicMotif(row),
+      characters: resolvedChars.map(c => ({ id: c.id || '', name: c.name || c.englishName || '' })),
+      outfit: outfit ? { id: outfit.id, zh: outfit.zh } : null,
+      hasChineseNote,
+      outfitIntent: { mode: outfitIntent.mode, isR18: outfitIntent.isR18, isOverride: outfitIntent.isOverride },
+    };
+  }
+
+  return { meta, searchMotifs, getMotif, searchCharacters, getCharacter, matchText, searchOutfits, thumbFile, assembleK2Prompt };
 }

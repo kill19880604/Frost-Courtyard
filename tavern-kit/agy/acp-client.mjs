@@ -5,6 +5,7 @@ import { resolveAgyBinary } from './quota.mjs';
 // Keeping protocol details confined to this single file ensures long-term maintainability across CLI updates.
 export class AgyAcpClient {
   proc = null;
+  generation = 0;
   readyPromise = null;
   nextId = 1;
   pending = new Map();
@@ -46,34 +47,38 @@ export class AgyAcpClient {
       windowsHide: true,
     });
     this.proc = proc;
+    this.generation++;
+    this.availableModels = [];
+    this.configOptions = [];
     this.buffer = '';
     this.lastError = '';
 
     proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', chunk => this.#onStdout(chunk));
+    proc.stdout.on('data', chunk => { if (this.proc === proc) this.#onStdout(chunk); });
     proc.stderr.setEncoding('utf8');
     proc.stderr.on('data', chunk => {
+      if (this.proc !== proc) return;
       const text = String(chunk || '').trim();
       if (text) this.lastError = text.slice(-400);
     });
-    proc.once('error', error => {
-      this.lastError = `启动官方 agy acp 失败：${error.message}`;
-      this.#rejectAll(Error(this.lastError));
-      if (this.proc === proc) this.proc = null;
-    });
-    proc.once('exit', (code, signal) => {
-      if (this.proc === proc) {
-        this.proc = null;
-        this.agentInfo = null;
-      }
-      this.#rejectAll(Error(`官方 agy acp 进程已退出（code=${code ?? 'null'}, signal=${signal ?? 'none'}）。`));
-    });
+    const disconnect = message => {
+      if (this.proc !== proc) return;
+      this.lastError = message;
+      this.close(message);
+    };
+    proc.once('error', error => disconnect('启动官方 agy acp 失败：' + error.message));
+    proc.stdin.on('error', error => disconnect('AGY 通信中断：' + error.message));
+    proc.once('exit', (code, signal) => disconnect('官方 agy acp 进程已退出（' + (signal || code) + '）。'));
 
     const result = await this.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: {},
       clientInfo: { name: 'courtyard-tavern-acp', version: '1.0.0' },
-    }, this.initTimeoutMs);
+    }, this.initTimeoutMs).catch(error => {
+      disconnect(error.message);
+      throw error;
+    });
+    if (this.proc !== proc) throw Error('AGY 初始化时连接已关闭。');
     this.agentInfo = result?.agentInfo || { name: 'Antigravity ACP Server', version: 'unknown' };
     this.agentCapabilities = result?.agentCapabilities || {};
     return this.agentInfo;
@@ -132,11 +137,11 @@ export class AgyAcpClient {
       const policy = this.sessionPolicies.get(sid) || 'tavern_only';
       const options = Array.isArray(msg.params?.options) ? msg.params.options : [];
       const title = String(msg.params?.toolCall?.title || msg.params?.toolCall?.name || '').toLowerCase();
-      const isTavernMcp = title.includes('tavern_') || title.includes('tavern-mcp');
+      const isTavernMcp =  /^(?:(?:mcp__)?tavern-mcp(?:__|[. :/]+))?tavern_(?:memory_(?:list|recall|save)|plan|image|speech|search)$/i.test(title.trim());
       const allow = policy === 'allow_all' || (policy === 'tavern_only' && isTavernMcp);
       const chosen = allow
-        ? options.find(o => /allow_once|allow_always|allow/i.test(o.kind || o.optionId || '')) || options[0]
-        : options.find(o => /reject_once|reject|deny/i.test(o.kind || o.optionId || '')) || options.at(-1);
+        ? options.find(o => /^(allow_once|allow)$/i.test(o.kind || o.optionId || ''))
+        : options.find(o => /^(reject_once|reject|deny)$/i.test(o.kind || o.optionId || ''));
       const result = chosen
         ? { outcome: { outcome: 'selected', optionId: chosen.optionId } }
         : { outcome: { outcome: 'cancelled' } };
@@ -214,46 +219,41 @@ export class AgyAcpClient {
     this.sessionPolicies.set(sessionId, permissionPolicy);
 
     if (modelId) {
-      await this.setModel(sessionId, modelId, thoughtLevel).catch(() => {});
+      try { await this.setModel(sessionId, modelId, thoughtLevel); }
+      catch (error) { await this.closeSession(sessionId); throw error; }
     }
     return {
       sessionId,
-      currentModelId: result?.models?.currentModelId || '',
-      availableModels: this.availableModels,
+      currentModelId: modelId || result?.models?.currentModelId || '',
+      availableModels: result.models?.availableModels || [],
       configOptions: this.configOptions,
     };
   }
 
   async setModel(sessionId, modelId, thoughtLevel = '') {
     if (!sessionId || !modelId) return;
-    // Try direct model selection first (for full modelId like gemini-4-neon-high)
-    const matchFull = this.availableModels.some(m => m.modelId === modelId);
-    if (matchFull) {
+    const suffix = /-(low|medium|high|xhigh)$/i.exec(modelId)?.[1];
+    const explicit = thoughtLevel && thoughtLevel !== 'auto';
+    if (this.availableModels.some(m => m.modelId === modelId)) {
       try {
         await this.request('session/set_model', { sessionId, modelId }, 15_000);
-        return;
-      } catch {
-        // Fall back to config option below if set_model isn't supported for this model
+      } catch (error) {
+        if (!/unsupported|not supported|method not found|-32601/i.test(error.message)) throw error;
+        return this.configureModel(sessionId, modelId, thoughtLevel, suffix);
       }
+      if (explicit && thoughtLevel !== suffix) {
+        await this.request('session/set_config_option', { sessionId, configId: 'thought_level', value: thoughtLevel }, 15_000);
+      }
+      return;
     }
-    // Strip trailing effort suffix if setting base model via config option
-    const effortMatch = /-(low|medium|high|xhigh)$/i.exec(modelId);
-    const baseModel = effortMatch ? modelId.slice(0, -effortMatch[0].length) : modelId;
-    const resolvedThought = thoughtLevel && thoughtLevel !== 'auto'
-      ? thoughtLevel
-      : effortMatch ? effortMatch[1].toLowerCase() : '';
-    await this.request('session/set_config_option', {
-      sessionId,
-      configId: 'model',
-      value: baseModel,
-    }, 15_000).catch(() => {});
-    if (resolvedThought) {
-      await this.request('session/set_config_option', {
-        sessionId,
-        configId: 'thought_level',
-        value: resolvedThought,
-      }, 15_000).catch(() => {});
-    }
+    await this.configureModel(sessionId, modelId, thoughtLevel, suffix);
+  }
+
+  async configureModel(sessionId, modelId, thoughtLevel, suffix) {
+    const set = (configId, value) => this.request('session/set_config_option', { sessionId, configId, value }, 15_000);
+    await set('model', suffix ? modelId.slice(0, -suffix.length - 1) : modelId);
+    const effort = thoughtLevel && thoughtLevel !== 'auto' ? thoughtLevel : suffix;
+    if (effort) await set('thought_level', effort);
   }
 
   async prompt(sessionId, blocks, { onChunk, onThought, onUsage, onTool, signal } = {}) {
@@ -318,8 +318,8 @@ export class AgyAcpClient {
     await this.request('session/close', { sessionId }, 10_000).catch(() => {});
   }
 
-  close() {
-    this.#rejectAll(Error('AGY ACP 客户端已关闭。'));
+  close(message = 'AGY ACP 客户端已关闭。') {
+    this.#rejectAll(Error(message));
     this.sessionListeners.clear();
     this.sessionPolicies.clear();
     const proc = this.proc;

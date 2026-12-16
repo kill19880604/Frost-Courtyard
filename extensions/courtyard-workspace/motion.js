@@ -11,7 +11,7 @@ function motionTokens() {
     const style = getComputedStyle(document.body);
     const read = name => style.getPropertyValue('--cw-motion-' + name).trim();
     return tokens = {
-        duration: Object.fromEntries(['nav', 'panel', 'swap', 'popup', 'notice', 'message', 'ripple', 'exit', 'control'].map(name => [name, parseFloat(read(name)) || 0])),
+        duration: Object.fromEntries(['portrait', 'nav', 'panel', 'swap', 'popup', 'notice', 'message', 'ripple', 'exit', 'control'].map(name => [name, parseFloat(read(name)) || 0])),
         ease: read('out') || 'ease-out',
         spring: read('spring') || read('out') || 'ease-out',
         panel: read('panel-offset') || '14px',
@@ -37,7 +37,7 @@ export function enterMotion(element, type) {
     entrances.get(element)?.cancel();
     if (motionDisabled()) return;
     const { panel, step } = motionTokens();
-    const from = { opacity: type === 'message' ? .46 : .58 };
+    const from = { opacity: type === 'portrait' ? .15 : type === 'message' ? .46 : .58 };
     if (type === 'panel') { from.translate = panel + ' 0'; from.scale = '.99'; }
     if (['notice', 'message', 'swap', 'popup'].includes(type)) {
         from.translate = '0 ' + step;
@@ -45,6 +45,13 @@ export function enterMotion(element, type) {
     }
     const animation = play(element, [from, { opacity: 1, translate: 'none', scale: '1' }], type);
     if (animation) entrances.set(element, animation);
+}
+
+export function portraitActivity(busy, saved = false) {
+    const emblem = document.querySelector('.cw-brand-emblem');
+    if (!emblem) return;
+    emblem.classList.toggle('cw-responding', Boolean(busy));
+    if (saved) play(emblem, [{ translate: '0' }, { translate: '0 2px' }, { translate: '0' }], 'message');
 }
 
 function enableRipple(button, event) {
@@ -112,15 +119,18 @@ function trackPill(container, selector, { className = 'cw-pill-indicator', attri
         const active = container.querySelector(selector);
         if (active === pill.parentElement) return;
         const before = pill.isConnected ? pill.getBoundingClientRect() : null;
+        const after = active?.getBoundingClientRect();
         animation?.cancel();
         if (!active) { pill.remove(); return; }
         active.prepend(pill);
+        pill.dispatchEvent(new Event('cw:pill-mounted', { bubbles: true }));
         if (motionDisabled() || !before || !before.width || !before.height) return;
-        const after = pill.getBoundingClientRect();
         if (!after.width || !after.height) return;
         const x = before.x - after.x, y = before.y - after.y;
+        const length = Math.min(16, Math.abs(y) * .16);
         animation = play(pill, [
-            { transform: `translate(${x}px, ${y}px) scale(${before.width / after.width}, ${before.height / after.height})`, opacity: .85 },
+            { transform: `translate(${x}px, ${y}px) scale(${before.width / after.width}, ${before.height / after.height})` },
+            { offset: .5, transform: `translate(${x / 2}px, ${(y - length) / 2}px) scale(1.015, ${1 + length / after.height})`, opacity: .7 },
             { transform: 'none', opacity: 1 },
         ], duration, undefined, { spring: true });
     }
@@ -134,26 +144,78 @@ function attachDynamicPills() {
     trackPill(document.querySelector('#top-settings-holder'), '.cw-nav-entry[aria-current="page"], .drawer-icon.cw-nav-entry[aria-expanded="true"]', {
         className: 'cw-nav-selection', attributes: ['aria-current', 'aria-expanded'], duration: 'nav',
     });
-    trackPill(document.querySelector('.cw-inspector-actions'), '.cw-button[aria-expanded="true"]', {
-        className: 'cw-pill-indicator cw-pill-tinted', attributes: ['aria-expanded'], duration: 'control',
-    });
     for (const nav of document.querySelectorAll('.cw-settings-nav')) {
         trackPill(nav, '.cw-subtab[aria-selected="true"]', {
             className: 'cw-pill-indicator', attributes: ['aria-selected'], duration: 'control',
         });
     }
-    trackPill(document.querySelector('.cw-qq-filters'), '.cw-qq-filter[aria-pressed="true"]', {
-        className: 'cw-pill-indicator', attributes: ['aria-pressed'], duration: 'control',
-    });
-    trackPill(document.querySelector('.cw-drawing-engines'), 'button[aria-pressed="true"]', {
-        className: 'cw-pill-indicator', attributes: ['aria-pressed'], duration: 'control',
-    });
-    trackPill(document.querySelector('.cw-drawing-sizes'), 'button[aria-pressed="true"]', {
-        className: 'cw-pill-indicator', attributes: ['aria-pressed'], duration: 'control',
+}
+
+// Only a horizontal drag commits here. A tap or Space keeps the label's native
+// activation, so QQ and search persist one change through the existing handler.
+function bindSwitches() {
+    document.addEventListener('pointerdown', e => {
+        const track = e.target.closest('.cw-switch-track');
+        const input = track?.previousElementSibling;
+        if (!input || input.disabled || !e.isPrimary || e.button !== 0) return;
+        const box = track.getBoundingClientRect();
+        let ratio;
+        const events = new AbortController();
+        const move = event => {
+            if (event.pointerId !== e.pointerId || Math.abs(event.clientX - e.clientX) < 4 && ratio === undefined) return;
+            if (ratio === undefined) track.setPointerCapture(e.pointerId);
+            ratio = Math.min(1, Math.max(0, (event.clientX - box.left - 15) / (box.width - 30)));
+            track.dataset.drag = '';
+            track.style.setProperty('--cw-thumb', (box.width - 30) * ratio + 'px');
+        };
+        const finish = event => {
+            if (event.pointerId != null && event.pointerId !== e.pointerId) return;
+            events.abort();
+            track.removeAttribute('data-drag');
+            track.style.removeProperty('--cw-thumb');
+            if (ratio === undefined || event.type !== 'pointerup') return;
+            const cancelTap = click => { if (click.pointerId === e.pointerId) click.preventDefault(); };
+            track.addEventListener('click', cancelTap);
+            setTimeout(() => track.removeEventListener('click', cancelTap), 0);
+            const inside = event.clientX >= box.left - 16 && event.clientX <= box.right + 16
+                && Math.abs(event.clientY - box.top - box.height / 2) < box.height;
+            if (inside && input.checked !== (ratio >= .5)) input.click();
+        };
+        window.addEventListener('pointermove', move, { signal: events.signal });
+        for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, finish, { signal: events.signal });
     });
 }
 
+// Keep native range semantics. The single CSS fraction is presentation only.
+// Number fields and presets also update sliders through SillyTavern's jQuery events.
+function bindRanges() {
+    const ranges = 'input[type="range"]';
+    function sync(input) {
+        const min = Number(input.min || 0), max = Number(input.max || 100);
+        const ratio = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
+        input.style.setProperty('--cw-fraction', String(Math.min(1, Math.max(0, ratio))));
+    }
+    let frame;
+    function collect() {
+        frame = undefined;
+        document.querySelectorAll(ranges).forEach(sync);
+    }
+    function schedule() { frame ??= requestAnimationFrame(collect); }
+    collect();
+    const controls = window.jQuery(document);
+    controls.on('input.cwRange change.cwRange', ranges, function () { sync(this); });
+    controls.on('change.cwRange', 'select,input[type=number]', schedule);
+    for (const type of ['cw:panel-open', 'reset', 'toggle']) document.addEventListener(type, schedule, true);
+}
+
 export function initializeMotion(context) {
+    bindSwitches();
+    bindRanges();
+    // Keep shader compilation out of the critical startup path and QQ worker.
+    requestIdleCallback(() => {
+        import('./liquid-controls.js').then(m => m.setupLiquidControls())
+            .catch(error => console.warn('[霜庭] 玻璃控件使用 CSS', error));
+    }, { timeout: 900 });
     const chat = document.querySelector('#chat');
     attachDynamicPills();
     queueMicrotask(attachDynamicPills);
@@ -173,7 +235,7 @@ export function initializeMotion(context) {
         if (event.button !== 0) return;
         if (event.detail > 0) setModality('pointer');
         const target = event.target.closest(targets);
-        if (target?.matches(rippleHosts) && target.getClientRects().length) {
+        if (target?.matches(rippleHosts) && !target.hasAttribute('data-liquid') && target.getClientRects().length) {
             enableRipple(target, event.detail === 0 ? null : event);
         }
     }, true);

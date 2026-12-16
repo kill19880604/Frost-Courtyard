@@ -9,7 +9,7 @@ html body.courtyard-studio {
 html body.courtyard-studio #top-bar:not(:has(*)) { display: none; }
 html body.courtyard-studio #top-settings-holder {
     position: fixed !important; inset: var(--cw-gutter) auto var(--cw-gutter) var(--cw-gutter) !important;
-    display: flex; flex-direction: column; gap: 20px; width: var(--cw-rail-width); height: auto !important;
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 20px; width: var(--cw-rail-width); height: auto !important;
     padding: 18px 10px; min-height: 0; margin: 0; overflow-y: auto; overflow-x: visible;
     border: 0; border-radius: 20px; transform: none !important; backdrop-filter: none !important;
     filter: none !important; box-shadow: 0 8px 32px rgb(76 49 94 / 5%);
@@ -18,7 +18,7 @@ html body.courtyard-studio .cw-brand { display: flex; align-items: center; gap: 
 html body.courtyard-studio .cw-brand > .cw-icon { width: 30px; height: 38px; color: var(--cw-accent); }
 html body.courtyard-studio .cw-brand strong { display: block; font-size: var(--cw-type-title) !important; font-weight: 600; line-height: 1.4; }
 html body.courtyard-studio .cw-brand span { display: block; font-size: var(--cw-type-note) !important; line-height: 1.5; color: var(--cw-muted); white-space: nowrap; }
-html body.courtyard-studio .cw-nav-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+html body.courtyard-studio .cw-nav-group { display: flex; flex-direction: column; flex: none; gap: 4px; min-width: 0; }
 html body.courtyard-studio .cw-nav-group:last-child { margin-top: auto; }
 html body.courtyard-studio .cw-nav-group-label { padding: 0 12px 5px; color: var(--cw-muted); font-size: var(--cw-type-note) !important; line-height: 1.5; }
 html body.courtyard-studio #top-settings-holder .cw-nav-secondary { display: block; }
@@ -63,12 +63,11 @@ html body.courtyard-studio .cw-inspector-actions { display: flex; gap: 4px; padd
 html body.courtyard-studio :is(#cw-active-model, #cw-back-home, #cw-chat-welcome, .cw-inspector-actions)[hidden] { display: none !important; }
 html body.courtyard-studio .cw-inspector-actions .cw-button[aria-expanded='true'] { background: var(--courtyard-selected); color: var(--courtyard-accent-pressed); }
 html body.courtyard-studio .cw-back-home { flex: 0 0 auto; min-height: 44px; padding: 8px 10px; background: transparent; border: 0; }
-html body.courtyard-studio :is(.cw-back-home, .cw-panel-close) > .cw-icon { transform: rotate(180deg); }
+html body.courtyard-studio :is(.cw-back-home, .cw-panel-close) > .cw-icon { rotate: 180deg; }
 html body.courtyard-studio #cw-chat-model { width: 210px; max-width: 100%; min-height: 36px; height: auto; margin: 0; padding: 5px 26px 5px 10px; color: var(--cw-ink); background-color: var(--cw-surface); border: 1px solid var(--cw-line); border-radius: 10px; font-size: var(--cw-type-note) !important; }
 html body.courtyard-studio .cw-connection-shortcuts { max-width: 720px; margin-bottom: 28px; }
 html body.courtyard-studio .cw-connection-shortcuts h3 { font-size: var(--cw-type-subtitle) !important; margin: 0 0 12px; }
 html body.courtyard-studio .cw-connection-shortcuts p { line-height: 1.7; margin: 8px 0 18px; color: var(--cw-muted); }
-html body.courtyard-studio #cw-connection-model { width: 100%; min-height: 44px; margin-top: 8px; }
 html body.courtyard-studio .cw-connection-state { font-size: var(--cw-type-note) !important; }
 html body.courtyard-studio .cw-native-connection { border-top: 1px solid var(--cw-line); padding-top: 16px; }
 html body.courtyard-studio .cw-native-connection > summary { cursor: pointer; min-height: 44px; padding: 10px 0; margin-bottom: 16px; }
@@ -128,7 +127,7 @@ html body.courtyard-studio.courtyard-focus #cw-main-stage { inset-inline-start: 
 html body.courtyard-studio.courtyard-focus #cw-jump-latest { right: 28px; }
 
 /* Quiet ornament and useful context occupy the home screen, never the message column. */
-html body.courtyard-studio #chat .cw-home-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 26px; width: 100%; max-width: 1240px; margin: 0 auto; }
+html body.courtyard-studio #chat .cw-home-layout { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 26px; width: 100%; max-width: 1240px; margin: 0 auto; }
 html body.courtyard-studio #chat .cw-home-layout > * { min-width: 0; }
 html body.courtyard-studio .cw-home-intro { position: relative; grid-column: 1 / -1; display: flex; align-items: center; min-height: 168px; padding: 22px 26px; overflow: hidden; isolation: isolate; border-radius: 16px; background: linear-gradient(115deg, #efedf7, #faf8fc 56%, #fbf1e2); }
 html body.courtyard-studio .cw-home-intro h1 { margin: 0 0 10px; font-size: var(--cw-type-title) !important; line-height: 1.4; color: var(--cw-ink); font-weight: 600; }
@@ -142,7 +141,7 @@ html body.courtyard-studio .cw-home-emblem::before, html body.courtyard-studio .
 html body.courtyard-studio .cw-home-emblem::after { inset: 24px; border-color: rgb(248 208 157 / 60%); }
 html body.courtyard-studio .cw-home-emblem > span { inset: 48px; background: radial-gradient(circle, rgb(248 208 157 / 24%), rgb(255 255 255 / 32%)); border-color: rgb(143 130 188 / 22%); }
 html body.courtyard-studio .cw-home-emblem > .cw-icon { position: relative; width: 62px; height: 76px; stroke-width: 1; }
-html body.courtyard-studio .cw-home-emblem > .cw-neko-emblem { width: 128px; height: 128px; filter: drop-shadow(0 6px 14px rgb(118 88 180 / 26%)); }
+html body.courtyard-studio .cw-home-emblem > .cw-portrait { width: 158px; height: 158px; filter: drop-shadow(0 6px 14px rgb(118 88 180 / 26%)); }
 html body.courtyard-studio .cw-home-recents { display: flex; flex-direction: column; align-self: start; gap: 12px; }
 html body.courtyard-studio .cw-home-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 14px 0; border-top: 1px solid var(--cw-line); color: var(--cw-muted); font-size: var(--cw-type-note) !important; }
 html body.courtyard-studio .cw-home-keys > span { display: inline-flex; align-items: center; gap: 8px; }
@@ -158,13 +157,13 @@ html body.courtyard-studio #chat .cw-home-recents .chatNameContainer { flex-wrap
 html body.courtyard-studio #chat .cw-home-recents .chatName { min-width: 120px; }
 html body.courtyard-studio #chat .cw-home-recents .chatActions { margin-left: auto; }
 html body.courtyard-studio #chat .cw-home-recents .chatMessageContainer { margin-top: 10px; }
-html body.courtyard-studio .cw-home-guide { padding: 22px; align-self: stretch; border-radius: 16px; background: #f7f1fa; }
-html body.courtyard-studio .cw-home-guide h2 { margin: 0 0 14px; font-size: var(--cw-type-subtitle) !important; line-height: 1.5; font-weight: 600; }
-html body.courtyard-studio .cw-home-connection { margin: 0 0 24px; padding-bottom: 16px; border-bottom: 1px solid var(--cw-line); color: var(--cw-muted); font-size: var(--cw-type-note) !important; line-height: 1.6; }
-html body.courtyard-studio .cw-home-guide dl { margin: 0; }
-html body.courtyard-studio .cw-home-guide dl > div + div { margin-top: 26px; }
-html body.courtyard-studio .cw-home-guide dt { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--cw-ink); font-weight: 600; }
-html body.courtyard-studio .cw-home-guide dd { margin: 0; color: var(--cw-muted); line-height: 1.8; font-size: var(--cw-type-note) !important; }
+html body.courtyard-studio .cw-home-guide { padding: 14px 16px; align-self: start; border-radius: 16px; }
+html body.courtyard-studio .cw-home-guide h2 { margin: 0 0 3px; font-size: var(--cw-type-subtitle) !important; line-height: 1.5; font-weight: 650; }
+html body.courtyard-studio .cw-home-connection { margin: 0 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--cw-line); color: var(--cw-muted); font-size: var(--cw-type-note) !important; overflow-wrap: anywhere; }
+.cw-home-tools { display: grid; gap: 2px; }
+html body.courtyard-studio .cw-home-tools .cw-button { justify-content: flex-start; min-height: 39px; padding: 6px 8px; gap: 10px; }
+.cw-home-tools .cw-button::after { content: ''; margin-left: auto; width: 6px; height: 6px; rotate: 45deg; border: solid var(--cw-muted); border-width: 1.5px 1.5px 0 0; }
+.cw-home-tools .cw-icon { color: var(--cw-accent); }
 html body.courtyard-studio.cw-home #chat > .mes[type='welcome_prompt'], html body.courtyard-studio.cw-home #chat > .mes[type='assistant_message'][ch_name='Assistant'] { display: none; }
 html body.courtyard-studio.cw-home .cw-conversation-actions { display: none; }
 
@@ -203,6 +202,9 @@ html body.courtyard-studio :is(#right-nav-panel, #PersonaManagement) .pagination
 }
 
 @media (max-width: 1100px) {
+    html body.courtyard-studio #chat .cw-home-layout { grid-template-columns: minmax(0, 1fr) 215px; }
+}
+@media (max-width: 960px) {
     html body.courtyard-studio #chat .cw-home-layout { grid-template-columns: minmax(0, 1fr); }
     html body.courtyard-studio .cw-home-guide { display: none; }
 }

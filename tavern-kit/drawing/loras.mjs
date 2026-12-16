@@ -77,6 +77,18 @@ function readSidecarMeta(filePath) {
   return null;
 }
 
+const KREA2_OFFICIAL_LORA_TRIGGERS = {
+  krea2_darkbrush: 'monochrome ink wash style',
+  krea2_dotmatrix: 'monochrome stippling style',
+  krea2_kidsdrawing: 'naive expressive sketch style',
+  krea2_neondrip: 'textured abstract style',
+  krea2_rainywindow: 'rainy window style',
+  krea2_retroanime: 'purple retro anime style',
+  krea2_softwatercolor: 'art deco watercolor style',
+  krea2_sunsetblur: 'ethereal motion blur style',
+  krea2_vintagetarot: 'vintage tarot style',
+};
+
 function detectFamily(relativeName, header, sidecar) {
   const rel = relativeName.replaceAll('\\', '/').toLowerCase();
   const metaBlob = [
@@ -89,15 +101,21 @@ function detectFamily(relativeName, header, sidecar) {
   ].join(' ').toLowerCase();
   const keyBlob = (header?.keys || []).join(' ').toLowerCase();
 
+  if (rel.startsWith('krea2/') || /\bkrea[_ -]?2\b/.test(metaBlob)) return 'krea2';
   if (rel.startsWith('moss/') || /\bmoss[_ -]?image\b|\bmossyume\b/.test(metaBlob)) return 'moss';
   if (rel.startsWith('anima/') || /\banima\b|\bcosmos\b/.test(metaBlob)) return 'anima';
+  if (/layerwise_blocks|txtfusion|\.qknorm\.|single_stream_dit/.test(keyBlob)) return 'krea2';
   if (/shared_block_modulation|ffn_up_gate|text_embedder/.test(keyBlob)) return 'moss';
   if (/net\.blocks\.\d+\.cross_attn|adaln_modulation_cross/.test(keyBlob)) return 'anima';
   return 'unknown';
 }
 
-function extractTriggerWords(header, sidecar) {
+function extractTriggerWords(header, sidecar, relativeName = '') {
   const candidates = [];
+  const stem = path.basename(String(relativeName || ''), '.safetensors').toLowerCase();
+  if (Object.hasOwn(KREA2_OFFICIAL_LORA_TRIGGERS, stem)) {
+    candidates.push(KREA2_OFFICIAL_LORA_TRIGGERS[stem]);
+  }
   if (sidecar?.triggers?.length) candidates.push(...sidecar.triggers);
   const specTrigger = clean(header?.metadata?.['modelspec.trigger_phrase'] || '', 160);
   if (specTrigger) candidates.push(specTrigger);
@@ -185,7 +203,7 @@ export function createLoraCatalog({ root, storeFile }) {
   }
 
   function ensureFolders() {
-    for (const sub of ['moss', 'anima']) {
+    for (const sub of ['moss', 'anima', 'krea2']) {
       fs.mkdirSync(path.join(loraRoot, sub), { recursive: true });
     }
   }
@@ -212,7 +230,7 @@ export function createLoraCatalog({ root, storeFile }) {
       const sidecar = readSidecarMeta(full);
       parsed = {
         detectedFamily: detectFamily(rel, header, sidecar),
-        autoTrigger: extractTriggerWords(header, sidecar),
+        autoTrigger: extractTriggerWords(header, sidecar, rel),
         previewPath: findPreviewFile(full),
         sizeMB: Number((stat.size / (1024 * 1024)).toFixed(1)),
       };
@@ -221,13 +239,17 @@ export function createLoraCatalog({ root, storeFile }) {
     }
     const comfyName = rel.replaceAll('/', path.sep);
     const override = store.overrides[rel] || store.overrides[comfyName] || {};
-    const family = ['moss', 'anima', 'unknown'].includes(override.family)
+    const stem = path.basename(rel, '.safetensors').toLowerCase();
+    const isOfficialKrea2Style = Object.hasOwn(KREA2_OFFICIAL_LORA_TRIGGERS, stem);
+    const family = ['moss', 'anima', 'krea2', 'unknown'].includes(override.family)
       ? override.family
       : parsed.detectedFamily;
-    const kind = ['character', 'style', 'concept'].includes(override.kind) ? override.kind : 'character';
+    const kind = ['character', 'style', 'concept'].includes(override.kind)
+      ? override.kind
+      : (isOfficialKrea2Style ? 'style' : 'character');
     const defaultStrength = Number.isFinite(Number(override.defaultStrength))
       ? Number(override.defaultStrength)
-      : (kind === 'style' ? 0.55 : 0.85);
+      : (isOfficialKrea2Style ? 1.0 : (kind === 'style' ? 0.55 : 0.85));
     return {
       name: comfyName,
       key: rel,
@@ -249,7 +271,7 @@ export function createLoraCatalog({ root, storeFile }) {
     return {
       loras: files.map(({ full, rel }) => inspectFile(full, rel)).sort((a, b) => a.alias.localeCompare(b.alias, 'zh-CN')),
       chatBindings: store.chatBindings,
-      folders: { moss: path.join(loraRoot, 'moss'), anima: path.join(loraRoot, 'anima') },
+      folders: { moss: path.join(loraRoot, 'moss'), anima: path.join(loraRoot, 'anima'), krea2: path.join(loraRoot, 'krea2') },
     };
   }
 
@@ -272,7 +294,7 @@ export function createLoraCatalog({ root, storeFile }) {
       ...current,
       ...(body.alias !== undefined && { alias: clean(body.alias, 80) }),
       ...(body.kind !== undefined && ['character', 'style', 'concept'].includes(body.kind) && { kind: body.kind }),
-      ...(body.family !== undefined && ['moss', 'anima', 'unknown'].includes(body.family) && { family: body.family }),
+      ...(body.family !== undefined && ['moss', 'anima', 'krea2', 'unknown'].includes(body.family) && { family: body.family }),
       ...(body.trigger !== undefined && { trigger: clean(body.trigger, 200) }),
       ...(body.defaultStrength !== undefined && Number.isFinite(Number(body.defaultStrength)) && {
         defaultStrength: Math.max(0.05, Math.min(2, Number(body.defaultStrength))),
@@ -335,7 +357,7 @@ export function createLoraCatalog({ root, storeFile }) {
   async function importFromModelScope({ url, family = 'moss', alias = '', kind = 'character', trigger = '', overwrite = false } = {}, signal) {
     ensureFolders();
     const { downloadUrl, filename } = normalizeModelScopeUrl(url);
-    const subfolder = family === 'anima' ? 'anima' : 'moss';
+    const subfolder = family === 'anima' ? 'anima' : (family === 'krea2' ? 'krea2' : 'moss');
     const rel = `${subfolder}/${filename}`;
     const dest = path.resolve(loraRoot, rel);
     if (!dest.startsWith(path.resolve(loraRoot) + path.sep)) throw Error('目标路径无效。');

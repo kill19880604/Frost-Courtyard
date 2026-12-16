@@ -5,7 +5,25 @@ import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { tools, catalog, steps, validatePlan } from './catalog.mjs';
 import { createExecutors } from './executors.mjs';
-import { ANIMA_PROMPT_RULES, SCENE_RULES } from '../../SillyTavern/data/default-user/extensions/courtyard-workspace/drawing-prompts.js';
+import { ANIMA_PROMPT_RULES, SCENE_RULES } from '../../extensions/courtyard-workspace/drawing-prompts.js';
+import { classifyOutfitIntent, EXPANDED_CLOTHING_ACCESSORY_RE } from '../../extensions/courtyard-workspace/drawing-conflicts.js';
+
+function sanitizeArchiveCharacterForIntent(row, intent) {
+  const slots = row.slots && typeof row.slots === 'object' ? { ...row.slots } : {};
+  if (intent.isOverride) {
+    delete slots.upper;
+    delete slots.lower;
+    delete slots.legsShoes;
+    if (slots.accessories) {
+      slots.accessories = String(slots.accessories)
+        .split(',')
+        .map(s => s.trim())
+        .filter(item => item && !EXPANDED_CLOTHING_ACCESSORY_RE.test(item))
+        .join(', ');
+    }
+  }
+  return { name: row.name, englishName: row.englishName, work: row.work, booruTag: row.booruTag, slots, worldHint: row.worldHint };
+}
 
 export function createAgentService({ root, tasks, workspace, search, characterArchive, loraCatalog, resolveContext, changed = () => {}, executors = createExecutors({ root, search, loraCatalog }) }) {
   const pending = new Map();
@@ -19,6 +37,7 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
     const completed = required.filter(step => runs.some(run => run.tool === steps[step] && run.status === 'done'));
     return { required, completed, missing: required.filter(step => !completed.includes(step)), artifacts: runs.filter(run => run.status === 'done' && run.result?.artifact).map(run => run.result.artifact), runs: runs.map(({ id, tool, status, phase, started, finished, error }) => ({ id, tool, status, phase, started, finished, error })) };
   };
+  const shutdown = new AbortController();
   async function invoke(context, tool, args, id, clientSignal) {
     if (context.state.cancelled) throw Error('本轮工具已停止，请重新发送请求。');
     const hash = createHash('sha256').update(JSON.stringify([tool, args])).digest('hex'), runs = context.state.runs ??= [];
@@ -34,7 +53,7 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
     const execute = async () => {
       let task, timer, ownsGpu = false;
       const controller = new AbortController();
-      const signal = AbortSignal.any([controller.signal, clientSignal || new AbortController().signal, AbortSignal.timeout(600000)]);
+      const signal = AbortSignal.any([shutdown.signal, controller.signal, clientSignal || new AbortController().signal, AbortSignal.timeout(600000)]);
       try {
         if (tool === 'tavern_plan') {
           if (context.state.plan) throw Error('本轮计划已建立，请完成当前计划。');
@@ -43,13 +62,15 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
           run.result = { ...args, searchEnabled: context.config.webSearch === true, skills: skills.filter(skill => args.steps.some(step => skillNames[step] === skill.name)) };
           if (args.steps.includes('image')) {
             const matched = characterArchive?.matchText?.([args.goal, context.origin?.name].filter(Boolean).join(' ')) || [];
+            const outfitIntent = classifyOutfitIntent(args.goal || '');
             const avatarKey = context.origin?.characterAvatar || context.origin?.avatar;
             const boundLora = (avatarKey ? loraCatalog?.getChatBinding?.(avatarKey) : null)
               || (context.origin?.avatar && context.origin.avatar !== avatarKey ? loraCatalog?.getChatBinding?.(context.origin.avatar) : null);
             run.result.image = {
               defaultMode: context.config.imageMode || 'preview',
               positivePrefix: context.config.image?.prefix || '',
-              ...(matched.length ? { archiveCharacters: matched.map(({ name, englishName, work, booruTag, slots, worldHint }) => ({ name, englishName, work, booruTag, slots, worldHint })) } : {}),
+              ...(outfitIntent.isOverride ? { outfitOverride: true, intentMode: outfitIntent.mode } : {}),
+              ...(matched.length ? { archiveCharacters: matched.map(row => sanitizeArchiveCharacterForIntent(row, outfitIntent)) } : {}),
               ...(boundLora ? { boundLora: { name: boundLora.name, strength: boundLora.strength, trigger: boundLora.trigger } } : {}),
             };
           }
@@ -96,5 +117,5 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
     for (const skill of skills) server.registerResource(skill.name, 'tavern://skills/' + skill.name, { mimeType: 'text/markdown' }, async uri => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: skill.text }] }));
     return server;
   }, { maxRequestBodySize: 200000 });
-  return { catalog: () => ({ tools: catalog(), policy, skills }), handle: toNodeHandler(handler), close: () => handler.close(), invoke, report };
+  return { catalog: () => ({ tools: catalog(), policy, skills }), handle: toNodeHandler(handler), close: async () => { shutdown.abort(); await Promise.allSettled(pending.values()); await handler.close(); }, invoke, report };
 }

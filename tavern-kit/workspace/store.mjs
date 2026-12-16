@@ -1,3 +1,4 @@
+import { voiceName } from '../voice/profile.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -18,7 +19,7 @@ export function normalizePreset(input) {
   if (!String(input.name || '').trim() || !input.character) throw Error('请填写预设名称并选择角色。');
   if (!['inherit', 'custom', 'deepseek', 'agy'].includes(input.source)) throw Error('预设模型连接无效。');
   if (!['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(input.effort || 'auto')) throw Error('预设思考强度无效。');
-  return { id: input.id || randomUUID(), name: String(input.name).trim().slice(0, 80), character: String(input.character).slice(0, 200), source: input.source, model: String(input.model || '').slice(0, 120), effort: String(input.effort || 'auto').slice(0, 16), imageMode: input.imageMode === 'quality' ? 'quality' : 'preview', voiceMode: input.voiceMode === 'quality' ? 'quality' : 'preview', voiceName: '艾维文娜', voiceSpeed: Math.max(.5, Math.min(2, Number(input.voiceSpeed) || 1)), webSearch: input.webSearch === true, contextK: Math.max(8, Math.min(2048, Number(input.contextK) || 256)) };
+  return { id: input.id || randomUUID(), name: String(input.name).trim().slice(0, 80), character: String(input.character).slice(0, 200), source: input.source, model: String(input.model || '').slice(0, 120), effort: String(input.effort || 'auto').slice(0, 16), imageMode: input.imageMode === 'quality' ? 'quality' : 'preview', voiceMode: input.voiceMode === 'quality' ? 'quality' : 'preview', voiceName, voiceSpeed: Math.max(.5, Math.min(2, Number(input.voiceSpeed) || 1)), webSearch: input.webSearch === true, contextK: Math.max(8, Math.min(2048, Number(input.contextK) || 256)) };
 }
 export class WorkspaceStore {
   constructor(file) {

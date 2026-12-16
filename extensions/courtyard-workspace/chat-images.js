@@ -1,3 +1,4 @@
+import { isAgyActive } from './agy-chat.js';
 import { getContext } from '/scripts/extensions.js';
 import { isGenerating } from '/script.js';
 import { isChatImageInputSupported } from '/scripts/openai.js';
@@ -13,7 +14,7 @@ export function setupChatImages(button) {
 
     const action = button('发图片', 'image', () => {
         if (!context.getCurrentChatId()) return window.toastr.info('先打开要发送图片的聊天。');
-        if (!isChatImageInputSupported()) return window.toastr.warning('当前模型不支持识图，请切换到支持图片输入的模型。');
+        if (!isAgyActive() && !isChatImageInputSupported()) return window.toastr.warning('当前模型不支持识图，请切换到支持图片输入的模型。');
         if (!isGenerating()) chooser.click();
     }, 'cw-chat-image-action');
     action.id = 'cw-send-image';
@@ -59,6 +60,7 @@ export function setupChatImages(button) {
             document.querySelector('#send_textarea').focus({ preventScroll: true });
         } catch (error) { if (request === selection) window.toastr.warning(error.message); }
     });
+    staged.addEventListener('change', render);
     window.jQuery(form).on('reset', () => { selection++; queueMicrotask(render); });
     context.eventSource.on(context.eventTypes.CHAT_CHANGED, () => { selection++; staged.value = ''; render(); });
 }

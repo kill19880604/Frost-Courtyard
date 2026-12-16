@@ -52,6 +52,17 @@ html body.courtyard-ui #cw-qq-page h2 { font-size: var(--cw-type-title) !importa
     .cw-qq-conversation > header > div:first-child { flex-basis: 100%; }
     #cw-qq-chat-actions { margin-inline-start: auto; }
 }
+.cw-qq-start {
+    min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 18px;
+    text-align: center; color: var(--cw-ink);
+}
+.cw-qq-start strong { line-height: 1.55; font-size: var(--cw-type-subtitle); }
+.cw-qq-start::before {
+    content: ''; width: 72px; height: 56px; border-radius: 22px 22px 22px 6px;
+    background: radial-gradient(circle, var(--cw-accent) 3px, transparent 3.5px) center / 16px 100% padding-box,
+        linear-gradient(135deg,var(--cw-tone-light),var(--cw-pair-light)); border-inline: 12px solid transparent;
+    box-sizing: border-box; box-shadow: 11px -9px 0 -2px var(--cw-pair);
+}
 #cw-qq-history { flex: 1; min-height: 160px; overflow: auto; padding: 20px 28px; }
 .cw-qq-empty { max-width: 42ch; padding: 28px 8px; color: var(--cw-muted); line-height: 1.8; }
 .cw-qq-message { padding: 16px 0; border-bottom: 1px solid var(--cw-line); overflow-wrap: anywhere; }

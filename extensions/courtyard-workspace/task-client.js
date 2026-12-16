@@ -1,3 +1,4 @@
+import { WORKER_PORT } from './endpoints.js';
 import { getContext } from '/scripts/extensions.js';
 import { bridge, subscribe } from './bridge-client.js';
 
@@ -13,7 +14,7 @@ subscribe('tasks', tasks => {
 export async function startTask(kind, { label, scope, phase = '准备中', cancel } = {}) {
     const ctx = getContext();
     const info = taskContext(), origin = info.origin || { chatId: ctx.getCurrentChatId(), avatar: ctx.characters[ctx.characterId]?.avatar, groupId: ctx.groupId || null, name: ctx.name2 };
-    const task = await bridge('/api/tasks', { kind, label: label || info.label || ctx.name2 || '当前会话', scope: scope || info.scope || ctx.getCurrentChatId() || '', origin, phase, channel: location.port === '8001' ? 'qq' : 'web', cancellable: !!cancel });
+    const task = await bridge('/api/tasks', { kind, label: label || info.label || ctx.name2 || '当前会话', scope: scope || info.scope || ctx.getCurrentChatId() || '', origin, phase, channel: location.port === WORKER_PORT ? 'qq' : 'web', cancellable: !!cancel });
     if (cancel) cancellations.set(task.id, cancel);
     let done = false;
     const timer = setInterval(() => bridge('/api/tasks/update', { id: task.id }).catch(() => {}), 20000);

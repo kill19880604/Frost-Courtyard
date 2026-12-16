@@ -1,6 +1,8 @@
+import { completeDrawing, drawingModelId } from './drawing-model.js';
+import { classifyOutfitIntent } from './drawing-conflicts.js';
 import {
     formatActiveLoras, formatArchiveCharacters, formatMotifRule, formatOutfitSelection,
-    requestedLettering, splitDrawingPromptIssues, userHasOutfitOverride,
+    requestedLettering, splitDrawingPromptIssues,
 } from './drawing-motifs.js';
 import {
     DRAWING_LOOKUP_RULES, DRAWING_REPORT_RULES, DRAWING_SEARCH_PROTOCOL, FULL_BODY_DESIGN_RULE, FIND_DRAWING_IMAGES,
@@ -8,7 +10,7 @@ import {
 } from './drawing-references.js';
 
 export const SCENE_RULES = `以用户最后明确的要求为准，保留没被改动的人数、角色、外观、服装颜色、动作、道具、镜头、绘画风格和指定文字。画面中的角色均为成年人；用户要求亲密、裸露或 R18 内容时，客观准确地保留指定的着装、裸露、体态、表情与亲密互动细节，不擅自加衣、遮挡或淡化。已采纳的方案用来补充可见细节，最近对话、角色资料、场景设定与已查证的世界观信息用来锚定环境。
-【默认画风基调：类 D 图 · GPT Image 2.5 半厚涂概念绘景（除非与母题/服饰冲突，否则严禁跑偏）】整套系统默认锁定「偏写实比例的精致动漫五官 + 细腻有色线稿 + 干笔水粉半厚涂肌理 + 低饱和自然大地色 + 抬起暗部的冷暖光学层次 + 靠空气透视拉开的可读三层绘景」，严禁滑向塑料油光、均匀死黑粗线或糊成一片的无意义光斑背景。仅在以下三种明确冲突时让位：① 用户明确指定其他画风或挂载画风 LoRA；② 所选母题图鉴明确要求平面海报/版画/特定媒介（全让位）或特定高对比/冷黑/霓虹配色（保留 D 图笔触线稿，仅让位大地色）；③ 服装明确包含胶衣/漆皮/亮面/金属铠甲等反光材质（仅服装按真实反光质感刻画，人物五官与场景保持类 D 图半厚涂）。
+【默认画风基调：类 D 图 · GPT Image 2.5 半厚涂概念绘景（除非为 Krea 2 引擎或与母题/服饰冲突，否则严禁跑偏）】整套系统在 MossYume / Anima 引擎下默认锁定「偏写实比例的精致动漫五官 + 细腻有色线稿 + 干笔水粉半厚涂肌理 + 低饱和自然大地色 + 抬起暗部的冷暖光学层次 + 靠空气透视拉开的可读三层绘景」，严禁滑向塑料油光、均匀死黑粗线或糊成一片的无意义光斑背景。仅在以下四种明确情形让位：① 当前引擎为 Krea 2（遵循 Krea 2 原生编辑级美学与白垩光母题媒介，绝不强加 D 图水粉画师串）；② 用户明确指定其他画风或挂载画风 LoRA；③ 所选母题图鉴明确要求平面海报/版画/特定媒介（全让位）或特定高对比/冷黑/霓虹配色（保留 D 图笔触线稿，仅让位大地色）；④ 服装明确包含胶衣/漆皮/亮面/金属铠甲等反光材质（仅服装按真实反光质感刻画，人物五官与场景保持类 D 图半厚涂）。
 【单母题统筹与空间物理】为整张画面确立唯一一套自洽的视觉母题：统一色彩基调、单一主导光源方向、2 至 3 种主导材质反差与清晰的景别构图，保持单一画面的物理与空间逻辑。已选本地母题时，必须优先把该母题的镜头构图、主景结构、光影方向与配色完整落进正文。景别与机位严格匹配用户意图及当前画幅比例（竖图 832×1216 侧重纵向人物张力与层次，横图 1344×768 侧重宽幅叙事与环境纵深），不擅自套用呆板立绘姿势。除用户明确要求纯色背景、纯白底或极简设定表外，把场景构筑成贴合角色背景且有明确用途与生活痕迹的具体空间，通过前景、中景、远景或室内纵深出口拉开层次，在人物头肩后方保留相对安静的色调衬出轮廓，并写出人物与环境的接触关系（接触阴影、扶靠承托、衣摆搭落或风动）及同源光影。
 【六槽角色锚定、服装前置与冲突让位】还原已有角色时按身份体态(identity)、发型五官(hairEyes)、上装(upper)、下装(lower)、腿部鞋袜(legsShoes)、标志配饰(accessories)拆解可见细节，用具体结构取代“原设外观”“官方服装”等占位泛称。**服装防失效铁律**：无论还原原设还是换装，都必须紧跟在角色身份、发色与瞳色之后**第一时间**写出具体的服装款式、颜色、剪裁、面料与鞋袜（不要埋到段尾导致扩散模型忽略）；一旦用户选择了本地换装或要求自定义服装、半脱、R18 裸露，必须彻底舍弃冲突的原设衣物并在 Anima 系加入 \`alternate costume\`，绝不让原设服饰回流到画面里。多人场景使用稳定外观称呼，把服装、动作、画面左右（frame left / frame right）与各自左右手准确分配给对应的人。非画内台词省略，指定画内文字用英文双引号逐字保留。`;
 
@@ -52,6 +54,26 @@ export const ANIMA_TURBO_PROMPT_RULES = `为 Anima 2B 快速（Anima-Turbo v1.1�
 
 export const ANIMA_PROMPT_RULES = ANIMA_AESTHETIC_PROMPT_RULES;
 
+export const KREA2_TURBO_PROMPT_RULES = `为 Krea 2 Turbo（12.9B Single-Stream DiT + Qwen3-VL-4B 12-layer tap 视觉语言编码器，8 步蒸馏 / CFG 1.0 / euler + simple，不读取负面提示词）撰写**100% 纯自然英语视觉散文**正向提示词。
+【严禁语法污染（铁律）】Krea 2 不是 Danbooru 标签模型，严禁出现任何 \`@artist\` 画师语法（如 \`@ask\`、\`@lm7\`、\`@liduke\`）、\`score_1..9\`、\`masterpiece, best quality\`、\`1girl, solo\` 裸标签堆或 \`(word:1.2)\` 权重括号！所有角色特征、发型、服装与材质必须全部自然改写为流畅、具体的英文视觉描写句子。
+【篇幅弹性】Krea 2 原生擅长长文结构化视觉描述：未选本地白垩光母题时推荐 **220 至 500 词**；已选本地白垩光母题时推荐 **450 至 1,600 词**（充分展开母题的空间架构、材质对比与三层光影，不要暴力压缩成干瘪短句）。
+【美学基调】严格尊重用户指定媒介（高定杂志编辑摄影、电影静帧、精致二次元/半厚涂插画、平面设计海报、水彩/版画等）；若已选白垩光母题，优先忠实落地该母题的原生白垩光编辑媒介、构图几何、配色比例与光影层次，绝不擅自套用不相关的 D 图水粉词。
+
+按「视觉建筑 8 要素」自然成段展开（不输出任何小标题、编号、Markdown 或解释）：
+1. 媒介与画幅定调：开篇明确画面媒介、画幅比例感、机位视角与镜头焦段/景别。
+2. 主体身份与服装前置：立刻写清人物年龄感（成年人）、精致自然的面部比例与神态、发型发色与瞳色，并**第一时间**完整写出具体的着装剪裁、面料、配色、鞋袜与配饰落位（换装、半脱或 R18 严格舍弃冲突原设衣物，不回流）。
+3. 唯一核心动作与接触物理：给出清晰单一的重心姿势、双手各自动作及人物与环境之间的承托、扶靠、衣摆搭落和接触阴影。
+4. 单一视觉母题与三层空间：围绕唯一视觉主景展开前景触感锚点、中景可读主体结构与远景空气透视纵深，人物头肩后方保持相对安静的色调承托轮廓。
+5. 主导材质与三层光影：交代 2–3 种真实物理材质反差（如哑光织物、冷冽石材、磨砂玻璃、金属拉丝或细腻肌肤），写清单一主光方向、环境反光与克制的色彩面积比例。
+6. CFG 1.0 正向防崩与防意外文字铁律：由于 Turbo 档不读负面提示词，末尾用一句自然英文收束整体完成度与解剖干净度（不要堆 \`worst quality, bad hands\` 等旧标签）。**若用户未明确要求画内文字且非海报母题**，正文严禁提及 signage / logo / caption / typography 等诱导词，并在最末附上一句：\`Absolutely no unintended text, typography, letters, words, logos, watermarks, or captions, pure imagery only.\`；**若用户明确指定了画内文字**，用英文半角双引号逐字嵌入并交代其物理载体与排版位置。`;
+
+export const KREA2_RAW_PROMPT_RULES = `为 Krea 2 Raw（12.9B 未蒸馏完整基座 + Qwen3-VL-4B 12-layer tap 编码器，28 步 / CFG 4.0 / euler + simple，支持独立负面提示词）撰写**100% 纯自然英语视觉散文**正向提示词。
+【严禁语法污染（铁律）】严禁出现任何 \`@artist\` 画师语法、\`score_1..9\`、\`masterpiece, best quality\`、\`1girl, solo\` 裸标签堆或 \`(word:1.2)\` 权重括号，所有角色外貌与服装标签必须转化为自然精准的英文视觉描述。
+【篇幅弹性】未选本地白垩光母题时推荐 **240 至 550 词**；已选本地白垩光母题时推荐 **500 至 1,800 词**，充分利用未蒸馏基座的高可塑性与细节层次。
+【美学与防文字规范】严格尊重用户指定媒介或已选白垩光母题的原生媒介、色彩比例、建筑构图与三层光影，不强加 D 图水粉画师串；角色身份、发色瞳色与服装/体态紧跟前置，明确人物与环境的物理接触关系与前中远三层空间纵深。**未要求画内文字且非海报母题时**，严禁诱导文字词并在段尾附 \`Absolutely no unintended text, typography, letters, words, logos, watermarks, or captions, pure imagery only.\`；指定文字时用英文半角双引号逐字保留。
+
+直接输出纯英文正向正文，省略标题、Markdown、解释、负面词列表或出图参数。`;
+
 function sceneLettering(description, revisions) {
     for (const text of revisions.toReversed()) {
         const lettering = requestedLettering(text);
@@ -75,6 +97,12 @@ export function sceneFromChat(chat = [], character) {
 
 function resolveEngineMode(mode, engine) {
     const key = engine || mode || 'mossyume';
+    if (key === 'krea2-turbo') {
+        return { key: 'krea2-turbo', rules: KREA2_TURBO_PROMPT_RULES, title: 'Krea 2 Turbo · 12.9B INT8 + Qwen3-VL-4B（白垩光长文）' };
+    }
+    if (key === 'krea2-raw') {
+        return { key: 'krea2-raw', rules: KREA2_RAW_PROMPT_RULES, title: 'Krea 2 Raw · 12.9B INT8 精绘 + Qwen3-VL-4B' };
+    }
     if (key === 'mossyume' || key === 'moss') {
         return { key: 'mossyume', rules: MOSSYUME_PROMPT_RULES, title: 'MossYume 5B · INT8 + Qwen3.5-9B BF16' };
     }
@@ -89,19 +117,36 @@ function resolveEngineMode(mode, engine) {
 
 export async function writeDrawingPrompt(ctx, {
     mode, engine, motif = 'auto', customMotif = null, selectedOutfit = null, activeLoras = [], description = '', background = '', advice = '', revisions = [], prefix = '', aspect = '',
-    archiveCharacters = [], search, sources = [], referenceImage, referenceImages = [], findImages, onStage = () => {}, signal,
+    archiveCharacters = [], search, sources = [], referenceImage, referenceImages = [], findImages, negativePrompt = '', existingPrompt = '', conflictFixNotes = [], onStage = () => {}, signal,
 }) {
     const resolved = resolveEngineMode(mode, engine);
     const userText = [description, ...revisions].join('\n');
+    const outfitCheckText = [description, ...revisions, advice].filter(Boolean).join('\n');
+    const outfitIntent = classifyOutfitIntent(outfitCheckText, selectedOutfit);
     const lettering = sceneLettering(description, revisions);
     const literalGuide = lettering.length ? '\n逐字保留的画内文字：' + lettering.map(text => '"' + text + '"').join('、') : '';
-    const motifGuide = formatMotifRule(motif, aspect, customMotif, userText);
-    const omitCanonOutfit = userHasOutfitOverride(userText, selectedOutfit);
-    const outfitGuide = formatOutfitSelection(selectedOutfit, userText);
+    const motifGuide = formatMotifRule(motif, aspect, customMotif, outfitCheckText, resolved.key);
+    const omitCanonOutfit = outfitIntent.isOverride;
+    const outfitGuide = formatOutfitSelection(selectedOutfit, outfitCheckText);
     const loraGuide = formatActiveLoras(activeLoras);
     const archiveGuide = formatArchiveCharacters(archiveCharacters, { omitCanonOutfit });
+    const overrideIsolationRule = omitCanonOutfit
+        ? [
+            '【服装/尺度强隔离围栏（最高优先级 · 严禁原皮回流）】',
+            '1. 检测到本轮属于换装、半脱或成人 R18 需求：参考图（含官方立绘）、联网资料与对话历史中的原设服装**全部作废**，仅可用于核对角色的五官、发色发型、瞳色与非衣物身体特征（角/耳/尾/印记），**严禁把参考图或角色卡里的任何原设衣物抄进最终英文提示词**！',
+            '2. 请把本轮实际指定的着装、半脱或裸露体态紧跟在角色身份、发色与瞳色之后**第一时间**明确写出；Anima 系请加入 `alternate costume`（全裸请写 `nude, completely nude, no clothes`，半脱请写 `undressing / topless / bare breasts` 等精确可视描述）。',
+            (outfitIntent.isR18 || outfitIntent.mode === 'nude' || outfitIntent.mode === 'partial')
+                ? '3. 严禁擅自加衣、遮挡或偷换成 `safe`、`modest`、`fully clothed`、`tastefully covered` 等保守词汇；角色均为成年人，请准确客观地输出对应的英文视觉描述（Anima 系使用 `nsfw, explicit` 或 `sensitive`，绝不写 `safe`）。'
+                : '',
+        ].filter(Boolean).join('\n')
+        : '';
+    const conflictRepairGuide = Array.isArray(conflictFixNotes) && conflictFixNotes.length && existingPrompt
+        ? `【定点冲突纠偏模式】请直接基于下方「当前提示词」做局部外科手术修正：保留原本良好的构图、场景与光影，逐条彻底解决以下检测到的冲突，输出修正后的完整英文提示词：\n- ${conflictFixNotes.join('\n- ')}`
+        : '';
     const base = [
         SCENE_RULES,
+        overrideIsolationRule,
+        conflictRepairGuide,
         motifGuide,
         outfitGuide,
         loraGuide,
@@ -111,8 +156,9 @@ export async function writeDrawingPrompt(ctx, {
     const request = {
         当前工作流: resolved.title, 画面需求: description, 后续要求: revisions, 已选画面方案: advice,
         对话背景: background, 画幅参考: aspect, 已有正向前缀: prefix,
+        ...(existingPrompt && conflictRepairGuide ? { 当前提示词: existingPrompt } : {}),
     };
-    const api = ctx.mainApi, model = ctx.getChatCompletionModel();
+    const model = drawingModelId(ctx);
     const started = Date.now();
     const fullBody = /全身|主视图|正视图|三视图|\bfull[- ]body\b|\bturnaround\b/i.test(userText);
     const canSearch = Boolean(search) && !/(?:不要|请勿|不用|无需|禁止|别)(?:再)?\s*(?:联网|上网|搜索|查资料)|\b(?:do not|don't) (?:search|browse)\b/i.test(userText);
@@ -139,9 +185,9 @@ export async function writeDrawingPrompt(ctx, {
             { type: 'text', text: payload },
             ...images.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } })),
         ] : payload;
-        const data = await ctx.generateRawData({ api, systemPrompt: rules.join('\n\n'), prompt: [{ role: 'user', content }], signal });
+        if (drawingModelId(ctx) !== model) throw Error('主模型已切换，请重新写提示词。');
+        const reply = await completeDrawing(ctx, { systemPrompt: rules.join('\n\n'), prompt: [{ role: 'user', content }], signal });
         signal?.throwIfAborted();
-        const reply = ctx.extractMessageFromData(data, api);
         if (typeof reply !== 'string' || !reply.trim()) throw Error('主模型没有返回绘图提示词。');
         const imagePlan = canFindImages && drawingImageQuery(reply);
         if (imagePlan) {
@@ -188,7 +234,17 @@ export async function writeDrawingPrompt(ctx, {
                 continue;
             }
         }
-        const split = splitDrawingPromptIssues(report.text, { engine: resolved.key, lettering, characters: report.characters, selectedOutfit });
+        const split = splitDrawingPromptIssues(report.text, {
+            engine: resolved.key,
+            lettering,
+            characters: report.characters,
+            archiveCharacters,
+            selectedOutfit,
+            hasCustomMotif: Boolean(customMotif),
+            userText: outfitCheckText,
+            negativePrompt,
+            activeLoras,
+        });
         return {
             ...report,
             engine: resolved.key,
@@ -199,6 +255,8 @@ export async function writeDrawingPrompt(ctx, {
             issues: [...split.blocking, ...split.warnings],
             blockingIssues: split.blocking,
             warnings: split.warnings,
+            conflicts: split.conflicts || [],
+            intent: split.intent || outfitIntent,
         };
     }
 }

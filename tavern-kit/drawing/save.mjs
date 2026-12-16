@@ -30,7 +30,7 @@ export async function saveDrawingImage({ root, source, id, png, origin, recipe, 
   const target = path.join(root, 'ComfyUI_windows_portable', 'ComfyUI', 'output', localOutput.subfolder, filename);
   const attachment = path.join(source, 'user', 'images', filename);
   const family = DRAWING_ENGINES[recipe.engine]?.family;
-  const title = family === 'moss' ? 'MossYume 配图' : family === 'anima-3.8b' ? 'Anima 3.8B 配图' : 'Anima 配图';
+  const title = family === 'moss' ? 'MossYume 配图' : family === 'anima-3.8b' ? 'Anima 3.8B 配图' : family === 'krea2' ? 'Krea 2 配图' : 'Anima 配图';
 
   const hadTarget = await fileExists(target);
   const hadAttachment = await fileExists(attachment);

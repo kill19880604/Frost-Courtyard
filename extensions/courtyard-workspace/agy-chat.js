@@ -1,13 +1,17 @@
+import { CHAT_IMAGE_PICKER_ID, CHAT_IMAGE_QUESTION } from '/scripts/vision-input.js';
+import { searchEnabled } from './search.js';
+import { captureOrigin, sameOrigin } from './media-results.js';
 import { getContext } from '/scripts/extensions.js';
 import { addOneMessage, sendMessageAsUser } from '/script.js';
 import { bridge, subscribe } from './bridge-client.js';
 import { memoryScope } from './memory.js';
 import { BRIDGE_URL } from './endpoints.js';
 
+import { agyEffort } from './model-catalog.js';
+
 const API = BRIDGE_URL;
 const SETTINGS_KEY = 'courtyardWorkspace';
 
-let cachedModels = [];
 let cachedQuota = null;
 let activeAbort = null;
 let agyGenerating = false;
@@ -27,16 +31,10 @@ export function onAgyQuotaChange(fn) {
 }
 
 export function isAgyActive() {
-  const ctx = getContext();
-  const saved = ctx?.extensionSettings?.[SETTINGS_KEY]?.agyModel;
-  const select = document.querySelector('#cw-chat-model');
-  const current = select?.value || (saved ? `agy|${saved}` : '');
-  return current.startsWith('agy|');
+  return Boolean(getContext()?.extensionSettings?.[SETTINGS_KEY]?.agyModel);
 }
 
 export function activeAgyModel() {
-  const select = document.querySelector('#cw-chat-model');
-  if (select?.value?.startsWith('agy|')) return select.value.slice(4);
   return getContext()?.extensionSettings?.[SETTINGS_KEY]?.agyModel || 'gemini-4-neon-high';
 }
 
@@ -46,19 +44,23 @@ export function isAgyGenerating() {
 
 export async function fetchAgyModels(force = false) {
   try {
-    const res = await bridge(`/api/agy/models${force ? '?refresh=1' : ''}`);
-    if (Array.isArray(res?.models) && res.models.length) cachedModels = res.models;
-  } catch {}
-  return cachedModels;
+    const res = await bridge(`/api/agy/models${force ? '?refresh=1' : ''}`, undefined, AbortSignal.timeout(65000));
+    return Array.isArray(res?.models) ? res : {};
+  } catch { return {}; }
 }
 
-export async function fetchAgyQuota(force = false) {
+let quotaRequest, forcedQuota;
+export function fetchAgyQuota(force = false) {
+  if (force) return forcedQuota ??= Promise.resolve(quotaRequest).then(() => readQuota(true)).finally(() => { forcedQuota = null; });
+  return forcedQuota || (quotaRequest ??= readQuota(false).finally(() => { quotaRequest = null; }));
+}
+async function readQuota(force) {
   try {
-    const res = await bridge(`/api/agy/quota${force ? '?refresh=1' : ''}`);
+    const res = await bridge(`/api/agy/quota${force ? '?refresh=1' : ''}`, undefined, AbortSignal.timeout(25000));
     notifyQuota(res);
     return res;
   } catch {
-    return cachedQuota;
+    return force ? null : cachedQuota;
   }
 }
 
@@ -86,7 +88,7 @@ export function mountAgyQuotaCard(container) {
   card.innerHTML = `
     <div class="cw-agy-quota-head">
       <strong>反重力（AGY）额度与双重熔断</strong>
-      <button type="button" class="cw-button cw-agy-refresh">刷新</button>
+      <button type="button" class="cw-button cw-agy-refresh">刷新额度</button>
     </div>
     <p class="cw-agy-quota-status" role="status">正在读取官方 5h / 周额度…</p>
     <div class="cw-agy-quota-bars">
@@ -117,9 +119,17 @@ export function mountAgyQuotaCard(container) {
   const minWkInput = card.querySelector('.cw-agy-wk-min');
   const refreshBtn = card.querySelector('.cw-agy-refresh');
 
+  let group = 'gemini';
+  card.setModel = id => {
+    const next = /claude|gpt|^3p-/i.test(id) ? 'thirdParty' : 'gemini';
+    if (next === group) return;
+    group = next;
+    render(cachedQuota);
+  };
   function render(snap) {
     if (!snap) return;
-    const g = snap.gemini || {};
+    const g = snap[group] || {};
+    const label = group === 'gemini' ? 'Gemini' : 'Claude / GPT';
     const cfg = snap.config || {};
     const p5 = g.fiveHourPct ?? 0;
     const pW = g.weeklyPct ?? 0;
@@ -133,11 +143,9 @@ export function mountAgyQuotaCard(container) {
     if (document.activeElement !== min5hInput) min5hInput.value = String(cfg.fiveHourMinRemainingPct ?? 10);
     if (document.activeElement !== minWkInput) minWkInput.value = String(cfg.weeklyMinRemainingPct ?? 15);
     card.dataset.tripped = String(Boolean(g.tripped));
-    statusEl.textContent = g.tripped
-      ? g.summary
-      : snap.lastError
-        ? `额度读取提示：${snap.lastError}`
-        : `Gemini 组正常（5h ${Math.round(p5)}% / 周 ${Math.round(pW)}%）`;
+    const message = g.tripped ? g.summary : snap.lastError ||
+      (g.fiveHourPct == null || g.weeklyPct == null ? '额度数据暂缺' : '额度正常');
+    statusEl.textContent = label + ' · ' + message;
   }
 
   const commit = async patch => {
@@ -152,15 +160,32 @@ export function mountAgyQuotaCard(container) {
   minWkInput.addEventListener('change', () => void commit({ weeklyMinRemainingPct: Number(minWkInput.value) }));
   refreshBtn.addEventListener('click', async () => {
     refreshBtn.disabled = true;
-    try { await fetchAgyQuota(true); } finally { refreshBtn.disabled = false; }
+    statusEl.textContent = '正在刷新额度…';
+    try {
+      if (!await fetchAgyQuota(true)) statusEl.textContent = '刷新失败，当前显示上次记录';
+    } finally { refreshBtn.disabled = false; }
   });
 
   onAgyQuotaChange(render);
-  void fetchAgyQuota(false);
+  const visible = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    visible.disconnect();
+    if (!cachedQuota) void fetchAgyQuota().then(s => { if (!s) statusEl.textContent = '读取失败，请点击刷新。'; });
+  });
+  visible.observe(card);
   return card;
 }
 
-async function sendViaAgy(text) {
+function imageBlock(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve({ mimeType: file.type, data: reader.result.split(',')[1] });
+    reader.readAsDataURL(file);
+  });
+}
+
+async function sendViaAgy(text, files, textarea) {
   const ctx = getContext();
   if (ctx.characterId === undefined && !ctx.groupId) {
     window.toastr?.warning('请先选择一个角色再发送消息。');
@@ -171,18 +196,34 @@ async function sendViaAgy(text) {
   const sessionKey = `web:${character?.avatar || ctx.groupId || 'chat'}:${chatId}`;
   const modelId = activeAgyModel();
   const scope = memoryScope();
+  const origin = captureOrigin(ctx);
+  const draft = textarea.value;
+  const history = ctx.chat.slice(-32).filter(m => !m.is_system).map(m => (m.is_user ? 'user' : 'assistant') + ' ' + m.mes).join('\n').slice(-12000);
+  let assistantMsg, bubble, frameId, assembled = '', completed = false, saved = false;
+  const paint = () => {
+    frameId = 0;
+    if (bubble?.isConnected && sameOrigin(origin)) bubble.textContent = assistantMsg.mes;
+  };
 
   agyGenerating = true;
+  document.dispatchEvent(new CustomEvent('cw:agy-state', { detail: { busy: true } }));
   document.body.classList.add('cw-agy-streaming');
   activeAbort = new AbortController();
   const stopBtn = document.querySelector('#mes_stop');
   if (stopBtn) stopBtn.style.display = '';
 
   try {
+    const images = await Promise.all(files.map(imageBlock));
+    if (!sameOrigin(origin) || activeAbort.signal.aborted) return;
     await sendMessageAsUser(text, '');
+    if (!sameOrigin(origin)) return;
     await ctx.saveChat();
-
-    const assistantMsg = {
+    if (!sameOrigin(origin)) return;
+    if (textarea.value === draft) {
+      textarea.value = '';
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    assistantMsg = {
       name: ctx.name2 || character?.name || '霜庭角色',
       is_user: false,
       is_system: false,
@@ -193,15 +234,17 @@ async function sendViaAgy(text) {
     ctx.chat.push(assistantMsg);
     const msgIndex = ctx.chat.length - 1;
     addOneMessage(assistantMsg, { scroll: true });
-    const bubble = document.querySelector(`#chat .mes[mesid="${msgIndex}"] .mes_text`);
+    bubble = document.querySelector(`#chat .mes[mesid="${msgIndex}"] .mes_text`);
 
     const response = await fetch(`${API}/api/agy/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sessionKey,
+        sessionKey, chatId, history, images, webSearch: searchEnabled(),
+        contextK: ctx.extensionSettings[SETTINGS_KEY]?.compactionK || 256,
         text,
         modelId,
+        effort: agyEffort(modelId),
         characterFile: character?.avatar || '',
         scope,
         allowOwner: true,
@@ -218,7 +261,6 @@ async function sendViaAgy(text) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let sseBuf = '';
-    let assembled = '';
     let streamError = '';
 
     while (true) {
@@ -240,33 +282,52 @@ async function sendViaAgy(text) {
         if (eventName === 'chunk' && payload.delta) {
           assembled += payload.delta;
           assistantMsg.mes = assembled;
-          if (bubble) bubble.textContent = assembled;
-        } else if (eventName === 'done' && payload.text && !assembled) {
-          assembled = payload.text;
-          assistantMsg.mes = assembled;
-          if (bubble) bubble.textContent = assembled;
+          if (!frameId) frameId = requestAnimationFrame(paint);
+        } else if (eventName === 'done') {
+          completed = true;
+          assembled = payload.text || assembled;
+          const media = (payload.artifacts || []).filter(m => ['image', 'audio'].includes(m.type) && m.url);
+          if (media.length) {
+            Object.assign(assistantMsg.extra, { media, inline_image: true, media_display: 'list' });
+          }
         } else if (eventName === 'error') {
           streamError = payload.error || 'AGY 执行中断。';
         }
       }
     }
 
-    if (streamError) {
-      assistantMsg.mes = assembled ? `${assembled}\n\n（${streamError}）` : `⚠️ ${streamError}`;
-      if (bubble) bubble.textContent = assistantMsg.mes;
-      window.toastr?.error(streamError);
-    } else if (!assembled) {
-      assistantMsg.mes = '（AGY 未返回文本内容）';
-      if (bubble) bubble.textContent = assistantMsg.mes;
-    }
+    if (streamError || !completed) throw Error(streamError || '回复连接中断。');
+    if (!sameOrigin(origin)) return;
+    assistantMsg.mes = assembled || (assistantMsg.extra.media ? '' : '（模型未返回内容）');
+    paint();
+    if (assistantMsg.extra.media) await ctx.updateMessageBlock(msgIndex, assistantMsg);
     await ctx.saveChat();
-    void fetchAgyQuota(false);
+    saved = true;
   } catch (error) {
-    if (error.name !== 'AbortError') {
-      window.toastr?.error(error.message || 'AGY 交互失败。');
+    if (!sameOrigin(origin)) return;
+    const reason = activeAbort.signal.aborted ? '已停止生成' : error.message || 'AGY 交互失败。';
+    if (assistantMsg && !completed) {
+      assistantMsg.mes = (assembled ? assembled + '\n\n' : '') + '（' + reason + '）';
+      assistantMsg.extra.cw_interrupted = true;
+      paint();
+      await ctx.saveChat().catch(e => window.toastr?.error(e.message));
     }
+    if (!completed && !textarea.value && sameOrigin(origin)) {
+      textarea.value = draft;
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      const picker = document.getElementById(CHAT_IMAGE_PICKER_ID);
+      if (picker && !picker.files.length && files.length) {
+        const transfer = new DataTransfer();
+        files.forEach(file => transfer.items.add(file));
+        picker.files = transfer.files;
+        picker.dispatchEvent(new Event('change'));
+      }
+    }
+    if (!activeAbort.signal.aborted) window.toastr?.error(reason);
   } finally {
+    cancelAnimationFrame(frameId);
     agyGenerating = false;
+    document.dispatchEvent(new CustomEvent('cw:agy-state', { detail: { busy: false, saved } }));
     activeAbort = null;
     document.body.classList.remove('cw-agy-streaming');
     if (stopBtn) stopBtn.style.display = 'none';
@@ -275,8 +336,24 @@ async function sendViaAgy(text) {
 
 export function setupAgyWebChat() {
   subscribe('agy-quota', snap => notifyQuota(snap));
-  void fetchAgyModels(false);
-  void fetchAgyQuota(false);
+  const { eventSource, eventTypes } = getContext();
+  eventSource.on(eventTypes.CHAT_CHANGED, () => activeAbort?.abort());
+  for (const type of ['MESSAGE_EDITED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED']) {
+    if (!eventTypes[type]) continue;
+    eventSource.on(eventTypes[type], () => {
+      const origin = captureOrigin();
+      if (!origin.chatId) return;
+      activeAbort?.abort();
+      const sessionKey = ['web', origin.groupId || origin.avatar || 'chat', origin.chatId].join(':');
+      void bridge('/api/agy/session/reset', { sessionKey }).catch(error => console.warn('[AGY]', error.message));
+    });
+  }
+  document.addEventListener('change', event => {
+    if (event.target.id === 'cw-search-enabled' && !event.target.checked) {
+      if (activeAbort) activeAbort.abort();
+      void bridge('/api/agy/revoke-search', {}).catch(error => window.toastr?.warning(error.message));
+    }
+  });
 
   const sendBtn = document.querySelector('#send_but');
   const textarea = document.querySelector('#send_textarea');
@@ -290,9 +367,11 @@ export function setupAgyWebChat() {
   }, true);
 
   const interceptSend = event => {
+    if (document.querySelector('#cw-chat-model')?.dataset.switching) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     if (!isAgyActive()) return;
     const text = textarea?.value?.trim() || '';
-    if (!text) return;
+    const files = Array.from(document.getElementById(CHAT_IMAGE_PICKER_ID)?.files || []);
+    if (!text && !files.length) return;
     if (agyGenerating) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -300,14 +379,12 @@ export function setupAgyWebChat() {
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    textarea.value = '';
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    void sendViaAgy(text);
+    void sendViaAgy(text || CHAT_IMAGE_QUESTION, files, textarea);
   };
 
   sendBtn?.addEventListener('click', interceptSend, true);
   textarea?.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && isAgyActive()) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       interceptSend(event);
     }
   }, true);

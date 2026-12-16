@@ -1,3 +1,4 @@
+import { voiceName } from '../voice/profile.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -200,7 +201,7 @@ export function createWorkspaceService({
         json(res, 200, { scope, query, total: combined.length, items });
         return true;
       }
-      if (route === '/api/presets' && req.method === 'GET') { json(res, 200, { presets: store.data.presets }); return true; }
+      if (route === '/api/presets' && req.method === 'GET') { json(res, 200, { presets: store.data.presets, voiceName }); return true; }
       if (route === '/api/presets' && req.method === 'POST') { json(res, 200, await store.preset(body)); return true; }
       if (route === '/api/presets/delete' && req.method === 'POST') { await store.removePreset(body.id); json(res, 200, { ok: true }); return true; }
       if (route === '/api/library' && req.method === 'GET') {

@@ -1,3 +1,4 @@
+import { resolveTavernPaths } from '../config/paths.mjs';
 import http from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -119,7 +120,7 @@ export async function createGateway({ directory, store, port=9090 }={}) {
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const major=Number(process.versions.node.split('.')[0]);if(major<24)throw Error('请安装 Node.js 24 LTS 或更新 LTS 版本');
-  const directory=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../data');
+  const directory=resolveTavernPaths().dataDir;
   const port=Number(process.env.TAVERN_GATEWAY_PORT||9090);
   if(!Number.isInteger(port)||port<1024||port>65535)throw Error('端口必须是 1024 到 65535 之间的整数');
   const {server}=await createGateway({directory,port});

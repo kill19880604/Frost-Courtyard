@@ -5,16 +5,23 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { tools } from '../agent/catalog.mjs';
 import { z } from 'zod';
 import { OWNER_MEMORY_SCOPE } from '../workspace/bm25.mjs';
 import { ENDPOINTS } from '../config/endpoints.mjs';
 
 const BRIDGE_URL = process.env.TAVERN_BRIDGE_URL || ENDPOINTS.bridgeUrl;
 const BRIDGE_ORIGIN = process.env.TAVERN_BRIDGE_ORIGIN || ENDPOINTS.webUrl;
+const SESSION = process.env.TAVERN_TOOL_SESSION;
 const DEFAULT_SCOPE = process.env.TAVERN_MCP_SCOPE || OWNER_MEMORY_SCOPE;
 const ALLOW_OWNER = process.env.TAVERN_MCP_ALLOW_OWNER !== '0';
 
 async function bridgeJson(route, body, { timeoutMs = 30_000 } = {}) {
+  if (SESSION && route.startsWith('/api/memory')) {
+    const url = new URL(route, BRIDGE_URL);
+    body = { session: SESSION, action: body ? 'save' : url.pathname.endsWith('/recall') ? 'recall' : 'list', ...Object.fromEntries(url.searchParams), ...body };
+    route = '/api/agy/memory';
+  }
   const init = body === undefined
     ? { method: 'GET', headers: { Origin: BRIDGE_ORIGIN }, signal: AbortSignal.timeout(timeoutMs) }
     : {
@@ -31,6 +38,7 @@ async function bridgeJson(route, body, { timeoutMs = 30_000 } = {}) {
 
 function assertScopeAllowed(scope) {
   const target = scope || DEFAULT_SCOPE;
+  if (SESSION && target !== DEFAULT_SCOPE) throw Error('仅允许操作当前会话记忆。');
   if (!ALLOW_OWNER && target === OWNER_MEMORY_SCOPE) {
     throw Error('当前群聊/隔离会话不允许访问主人私有共享记忆。');
   }
@@ -114,6 +122,15 @@ export function createTavernMcpServer() {
     },
   );
 
+  if (SESSION) {
+    for (const { name, title, schema, description } of tools) {
+      if (name === 'tavern_search' && process.env.TAVERN_MCP_SEARCH !== '1') continue;
+      server.registerTool(name, { title, description, inputSchema: schema }, async (args, ctx) =>
+        okText(await bridgeJson('/api/agy/tool', { session: SESSION, name, args, id: String(ctx.mcpReq.id) }, { timeoutMs: 610_000 })));
+    }
+    return server;
+  }
+
   server.registerTool(
     'tavern_search',
     {
@@ -157,11 +174,12 @@ export function createTavernMcpServer() {
         latest = await bridgeJson('/api/drawing/status?id=' + encodeURIComponent(id));
         if (['done', 'failed', 'cancelled'].includes(latest.status)) break;
       }
+      if (!['done','failed','cancelled'].includes(latest.status)) await bridgeJson('/api/drawing/cancel', { id });
       if (latest.status !== 'done') {
         throw Error(latest.error || `本机绘图未完成（状态：${latest.status}）`);
       }
       const saved = await bridgeJson('/api/drawing/save', { id }, { timeoutMs: 30_000 });
-      return okText({ id, status: 'done', file: saved.file, attachmentUrl: saved.attachmentUrl || saved.url });
+      return okText({ id, status: 'done', file: saved.result.file, attachmentUrl: saved.result.mediaUrl });
     },
   );
 

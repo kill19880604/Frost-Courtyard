@@ -5,7 +5,7 @@ import { setupPresets } from './presets.js';
 import { setupLibrary } from './library.js';
 import { createIcon } from './icons.js';
 import { openConversation } from './conversation-navigation.js';
-import { addMagnet, enterMotion } from './motion.js';
+import { enterMotion } from './motion.js';
 import { syncRows } from './list-rows.js';
 import { onLayerEscape, pageHeading } from './layers.js';
 import { setupDrawingWorkbench } from './drawing-workbench.js';
@@ -22,16 +22,25 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
         active.root.hidden = active.root.inert = true; active.nav.setAttribute('aria-current', 'false'); active = null;
         document.body.classList.remove('cw-workbench-open');
     }
+    function returnToChat() {
+        const opener = active?.opener, fallback = active?.nav;
+        close();
+        document.dispatchEvent(new CustomEvent('cw:panel-open', { detail: 'chat' }));
+        q('#sheld').inert = false;
+        const target = opener?.isConnected && opener.getClientRects().length && !opener.closest('[inert]') ? opener : fallback;
+        target?.focus({ preventScroll: true });
+    }
     function mount(id, label, icon) {
         const root = document.createElement('section'); root.id = id; root.className = 'cw-workbench-page'; root.hidden = root.inert = true;
         root.setAttribute('aria-label', label);
         root.innerHTML = '<p class="cw-workbench-status" role="status"></p><div class="cw-workbench-body"></div>';
-        const { root: heading, back } = pageHeading({ button, label, close: () => q('#cw-chat-home').click() });
+        const { root: heading, back } = pageHeading({ button, label, close: returnToChat });
         heading.classList.add('cw-workbench-heading');
         root.prepend(heading);
         const page = { root, body: root.querySelector('.cw-workbench-body'), tell(text, error = false) { const status = root.querySelector('[role=status]'); status.textContent = text; status.dataset.error = String(error); }, close, load: async () => {} };
         page.nav = button(label, icon, async () => {
             if (active === page) return;
+            page.opener = document.activeElement?.closest('.cw-conversation-actions button, .cw-home-tools button') || page.nav;
             if (document.body.classList.contains('courtyard-focus')) q('#cw-focus').click();
             closePanel(undefined, false); close(); document.dispatchEvent(new CustomEvent('cw:panel-open', { detail: id }));
             active = page; root.hidden = root.inert = false; page.nav.setAttribute('aria-current', 'page'); document.body.classList.add('cw-workbench-open'); q('#cw-main-stage').inert = false;
@@ -48,7 +57,7 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
     const tasks = mount('cw-tasks', '任务与运行', 'clock-rotate-left');
     const cleanup = mount('cw-space-cleanup', '空间清理', 'trash');
     cleanup.load = setupSpaceCleanup({ page: cleanup, button });
-    tasks.body.innerHTML = '<div class="cw-task-tools"></div><div class="cw-task-list"></div><details class="cw-performance"><summary>运行与耗时记录</summary><div class="cw-performance-data"></div></details>';
+    tasks.body.innerHTML = '<div class="cw-task-tools"></div><div class="cw-desktop-status cw-task-tools"></div><div class="cw-task-list"></div><details class="cw-performance"><summary>运行与耗时记录</summary><div class="cw-performance-data"></div></details>';
     let taskValues = [], showFinished = false;
     tasks.body.querySelector('.cw-task-tools').append(button('显示／隐藏已完成', 'clock-rotate-left', () => { showFinished = !showFinished; renderTasks(); }), button('刷新运行信息', 'rotate', async () => { try { await tasks.load(); } catch (error) { tasks.tell(error.message, true); } }));
     const stateNames = { queued: '排队中', running: '进行中', cancelling: '正在停止', done: '已完成', failed: '未完成', cancelled: '已取消' };
@@ -108,7 +117,9 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
         syncRows(taskList, visible, task => task.id, mountTaskRow);
         if (!visible.length) taskList.textContent = showFinished ? '暂无任务记录。' : '暂无运行中的任务。';
     }
-    tasks.load = async () => {
+    let taskRequest;
+    tasks.load = () => taskRequest ??= loadTasks().finally(() => { taskRequest = null; });
+    async function loadTasks() {
         const result = await bridge('/api/tasks'); taskValues = result.tasks; renderTasks();
         const perf = result.performance;
         tasks.body.querySelector('.cw-performance-data').textContent = '协调服务运行 ' + time(perf.uptimeMs) + ' · 内存 ' + perf.rssMB + ' MB · 事件循环 P95 ' + perf.eventLoopP95Ms + ' ms';
@@ -116,8 +127,23 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
             const log = document.createElement('p'); log.textContent = '最近启动 ' + new Date(result.startup.at).toLocaleString('zh-CN') + ' · ' + result.startup.entries.map(e => ({ gateway: '套餐连接', sillytavern: '聊天', comfyui: '绘图', voice: '语音', qq: '协调服务' })[e.service] + ' ' + time(e.ms) + ' ' + ({ reused: '复用进程', starting: '启动中', ready: '已就绪' })[e.state]).join(' / ');
             tasks.body.querySelector('.cw-performance-data').append(log);
         }
+        const main = new URLSearchParams(location.search).get('cw-main') || '';
+        const desktop = await bridge('/api/desktop?main=' + encodeURIComponent(main));
+        const panel = tasks.body.querySelector('.cw-desktop-status');
+        const last = desktop.last;
+        panel.replaceChildren(desktop.managed ? desktop.main ? '主窗口 · 关闭后退出酒馆' : '浏览窗口' : '独立服务模式');
+        if (desktop.managed && !desktop.main) panel.append(button('回到主窗口', 'arrow-right', () => bridge('/api/desktop', { action: 'focus' }).catch(error => tasks.tell(error.message, true))));
+        panel.append(' · QQ ' + desktop.qq);
+        if (desktop.qq !== '在线') panel.append(button('检查 QQ', 'arrow-right', () => document.querySelector('#cw-qq-nav')?.click()));
+        panel.append(' · 绘图 ' + (desktop.drawingOnline ? '就绪' : '启动中或离线') + ' · 语音 ' + (desktop.voiceOnline ? '就绪' : '启动中或离线'));
+        if (last && (last.failed || last.pending)) {
+            const info = document.createElement('details'), title = document.createElement('summary');
+            title.textContent = '查看上次退出结果';
+            info.append(title, (last.failed ? '退出未完成' : '已退出') + ' · 待核对发送 ' + (last.pending ?? '未知') + ' · 草稿 ' + (last.drafts ?? '未知') + ' · ' + time(last.durationMs));
+            panel.append(info);
+        }
         tasks.tell('已连接本机任务服务。');
-    };
+    }
     subscribe('tasks', values => { taskValues = values; renderTasks(); });
     const timer = setInterval(() => {
         if (active !== tasks || document.hidden) return;
@@ -129,7 +155,7 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
     }, 1000);
     window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
     document.addEventListener('cw:bridge-offline', () => { if (active === tasks) tasks.tell('任务连接已断开，正在重新连接。', true); });
-    document.addEventListener('cw:bridge-connected', () => { if (active === tasks) void tasks.load(); });
+    document.addEventListener('cw:bridge-connected', () => { if (active === tasks) void tasks.load().catch(error => tasks.tell(error.message, true)); });
     document.addEventListener('cw:panel-open', event => { if (active && event.detail !== active.root.id) close(); });
 
     // Keep the original drawers and their handlers, grouped under one configuration entry.
@@ -144,6 +170,11 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
         details.append(summary);
         details.addEventListener('toggle', () => {
             if (!details.open && details.querySelector('.openDrawer')) closePanel(undefined, false);
+            if (details.open) {
+                for (const sibling of nav.querySelectorAll('.cw-nav-config[open]')) {
+                    if (sibling !== details) sibling.open = false;
+                }
+            }
         });
         return details;
     }
@@ -185,23 +216,36 @@ export function setupWorkbench({ button, closePanel, generate, inspector, saveMe
     } });
     memory.querySelector('.cw-memory-content').append(editor.root);
     const compaction = q('#cw-context-manager'); if (compaction) memory.querySelector('.cw-memory-compaction').append(compaction);
-    const loadMemory = () => { void editor.load().catch(error => window.toastr.error(error.message)); };
+    const loadMemory = () => {
+        void editor.load().catch(error => {
+            if (/Failed to fetch|NetworkError|Load failed|AbortError/i.test(String(error?.message || ''))) {
+                document.addEventListener('cw:bridge-connected', () => {
+                    if (!memory.hidden && !memory.closest('[inert]')) void editor.load().catch(() => {});
+                }, { once: true });
+                return;
+            }
+            window.toastr.error(error.message);
+        });
+    };
     ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, () => { if (!memory.hidden && !memory.closest('[inert]')) loadMemory(); });
     onLayerEscape(20, () => {
         if (!active) return false;
-        const opener = active.nav;
-        close();
-        document.dispatchEvent(new CustomEvent('cw:panel-open', { detail: 'chat' }));
-        opener.focus({ preventScroll: true });
+        returnToChat();
         return true;
     });
-    const homepage = document.querySelector('.cw-home-guide');
-    if (homepage) {
-        const portrait = document.createElement('img'); portrait.src = '/img/ai4.png'; portrait.alt = ''; portrait.className = 'cw-home-portrait'; homepage.prepend(portrait);
-        const browse = button('查看素材库', 'images', () => library.nav.click());
-        addMagnet(browse);
-        homepage.append(browse, button('选择会话预设', 'sliders', () => presets.nav.click()));
+    function mountHomeTools(root) {
+        const homepage = root.querySelector('.cw-home-guide');
+        if (!homepage || homepage.querySelector('.cw-home-tools')) return;
+        const tools = document.createElement('div');
+        tools.className = 'cw-home-tools';
+        for (const [label, icon, id] of [
+            ['绘图工作台', 'image', 'cw-drawing-nav'], ['查看素材库', 'images', 'cw-library-nav'],
+            ['会话预设', 'sliders', 'cw-presets-nav'], ['任务与运行', 'clock-rotate-left', 'cw-tasks-nav'],
+        ]) tools.append(button(label, icon, () => q('#' + id).click()));
+        homepage.append(tools);
     }
+    mountHomeTools(document);
+    document.addEventListener('cw:recent-chats-rendered', event => mountHomeTools(event.detail));
     document.addEventListener('cw:preset-applied', () => { document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new CustomEvent('cw:context-status')); });
     return drawing;
 }

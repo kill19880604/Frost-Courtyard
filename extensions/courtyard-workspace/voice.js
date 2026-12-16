@@ -13,11 +13,12 @@ const q = selector => document.querySelector(selector);
 export function setupVoice({ button, inspector, imageBusy, changed, saveMediaResult }) {
     const context = () => getContext();
     const settings = () => (context().extensionSettings.courtyardVoice ??= { mode: 'preview', speed: 1, skipActions: true });
+    let profile;
     let busy = false, controller, pendingReply, connected = false, ownsGpu = false;
     const panel = document.createElement('aside');
     panel.id = 'courtyard-voice';
     panel.setAttribute('aria-label', '语音工作台');
-    panel.innerHTML = '<div class="cw-voice-content"><div class="cw-mode-group"><span class="cw-label">语音</span><div class="cw-mode-switch"></div></div><p class="cw-voice-note" id="cw-voice-model"></p><div class="cw-voice-actions"></div><details id="cw-voice-custom"><summary>自己填写朗读内容</summary><label for="cw-voice-text">朗读文字</label><textarea id="cw-voice-text" class="text_pole" rows="4" placeholder="写下想让角色说的话……"></textarea></details><div class="cw-voice-settings"><label for="cw-voice-speed">语速</label><select id="cw-voice-speed" class="text_pole"><option value="0.8">舒缓 · 0.8 倍</option><option value="1">正常 · 1 倍</option><option value="1.2">轻快 · 1.2 倍</option><option value="1.5">快速 · 1.5 倍</option></select><label class="cw-voice-check"><input id="cw-voice-skip" type="checkbox">略过动作描写</label></div><details class="cw-voice-reference"><summary>参考音色</summary><p class="cw-voice-note">上传 3–10 秒中文 WAV 和对应原文。</p><label for="cw-voice-reference-file">参考音频</label><input id="cw-voice-reference-file" type="file" accept=".wav,audio/wav"><label for="cw-voice-reference-text">音频中的原文</label><textarea id="cw-voice-reference-text" class="text_pole" rows="3" placeholder="逐字填写音频中说的话"></textarea></details><div class="cw-voice-connection"></div><p id="cw-voice-status" role="status" aria-live="polite" class="cw-voice-note"></p><div id="cw-voice-result" hidden><label>最近语音</label><audio controls preload="metadata"></audio></div><p class="cw-voice-note">在聊天里说「把上一条回复念出来」也可生成语音。</p></div>';
+    panel.innerHTML = '<div class="cw-voice-content"><div class="cw-mode-group"><span class="cw-label">语音</span><div class="cw-mode-switch"></div></div><p class="cw-voice-note" id="cw-voice-model"></p><div class="cw-voice-actions"></div><details id="cw-voice-custom"><summary>自己填写朗读内容</summary><div class="cw-voice-field"><label for="cw-voice-text">朗读文字</label><textarea id="cw-voice-text" class="text_pole" rows="4" placeholder="写下想让角色说的话……"></textarea></div></details><div class="cw-voice-settings"><div class="cw-voice-field"><label for="cw-voice-speed">语速</label><select id="cw-voice-speed" class="text_pole"><option value="0.8">舒缓 · 0.8 倍</option><option value="1">正常 · 1 倍</option><option value="1.2">轻快 · 1.2 倍</option><option value="1.5">快速 · 1.5 倍</option></select></div><label class="cw-voice-check cw-check"><input id="cw-voice-skip" type="checkbox"><span class="cw-check-mark" aria-hidden="true"></span>略过动作描写</label></div><details class="cw-voice-reference"><summary>参考音色</summary><p class="cw-voice-note">上传 3–10 秒中文 WAV 和对应原文。</p><div class="cw-voice-field"><label for="cw-voice-reference-file">参考音频</label><input id="cw-voice-reference-file" type="file" accept=".wav,audio/wav"></div><div class="cw-voice-field"><label for="cw-voice-reference-text">音频中的原文</label><textarea id="cw-voice-reference-text" class="text_pole" rows="3" placeholder="逐字填写音频中说的话"></textarea></div></details><div class="cw-voice-connection"></div><p id="cw-voice-status" role="status" aria-live="polite" class="cw-voice-note"></p><div id="cw-voice-result" hidden><label>最近语音</label><audio controls preload="none"></audio></div><p class="cw-voice-note">在聊天里说「把上一条回复念出来」也可生成语音。</p></div>';
     const dock = inspector.register('voice', {
         panel, label: '语音', title: '语音工作台',
         icon: 'volume-2',
@@ -63,10 +64,17 @@ export function setupVoice({ button, inspector, imageBusy, changed, saveMediaRes
     const connection = button('检查本机语音', 'circle', check, 'cw-status');
     panel.querySelector('.cw-voice-connection').append(connection);
     function tell(message, error = false) { status.textContent = message; status.dataset.state = error ? 'error' : 'normal'; }
+    function renderModel(mode) {
+        const preset = profile?.presets?.[mode];
+        panel.querySelector('#cw-voice-model').textContent = [
+            profile?.voice_name || '本机音色', profile?.engine_label,
+            preset && preset.steps + ' 步', preset && 'CFG ' + preset.cfg,
+        ].filter(Boolean).join(' · ');
+    }
     function render() {
         speed.value = String(settings().speed);
         const mode = settings().mode;
-        panel.querySelector('#cw-voice-model').textContent = mode === 'quality' ? '艾维文娜 · v5 Turbo · 16 步 · CFG 1.3' : '艾维文娜 · v5 Turbo · 4 步 · CFG 0';
+        renderModel(mode);
         panel.querySelectorAll('[data-voice-mode]').forEach(el => { el.setAttribute('aria-pressed', String(el.dataset.voiceMode === mode)); el.disabled = busy; });
         last.disabled = generate.disabled = saveReference.disabled = busy || imageBusy();
         stopButton.disabled = !busy && player.paused;
@@ -78,17 +86,26 @@ export function setupVoice({ button, inspector, imageBusy, changed, saveMediaRes
         if (!response.ok) { const error = await response.json(); throw new Error(typeof error.detail === 'string' ? error.detail : '语音请求未完成，请检查文本和本机服务。'); }
         return response;
     }
-    async function check() {
+    let checking;
+    function check(event) {
+        if (event) connection.querySelector('span').textContent = '正在检查语音…';
+        return checking ??= readHealth().finally(() => { checking = null; });
+    }
+    async function readHealth() {
         try {
             const response = await fetch(API + '/health', { signal: AbortSignal.timeout(3000) });
             if (!response.ok) throw new Error();
             const health = await response.json();
+            profile = health;
+            renderModel(settings().mode);
             connected = health.reference && health.models[settings().mode];
             connection.querySelector('span').textContent = connected ? '本机语音已连接' : '模型或参考音色待准备';
             connection.dataset.state = connected ? 'ready' : 'offline';
             if (health.reference_name) panel.querySelector('.cw-voice-reference .cw-voice-note').textContent = `${health.reference_name} · 支持 3–10 秒中文 WAV`;
         } catch {
             connected = false;
+            profile = null;
+            renderModel(settings().mode);
             connection.querySelector('span').textContent = '语音未就绪 · 点击重试';
             connection.dataset.state = 'offline';
         }
@@ -129,7 +146,7 @@ export function setupVoice({ button, inspector, imageBusy, changed, saveMediaRes
             const url = path.startsWith('/') ? path : `/${path}`;
             player.src = url;
             panel.querySelector('#cw-voice-result').hidden = false;
-            const message = { name: origin.name, is_user: false, is_system: true, send_date: new Date().toISOString(), mes: '已生成本机语音。', extra: { media: [{ url, type: MEDIA_TYPE.AUDIO, source: MEDIA_SOURCE.GENERATED, title: text }], media_display: MEDIA_DISPLAY.GALLERY, media_index: 0 } };
+            const message = { name: origin.name, is_user: false, is_system: true, send_date: new Date().toISOString(), mes: '已生成本机语音。', extra: { cw_recipe: { text, mode: settings().mode, speed: settings().speed, voice: profile?.voice_name }, media: [{ url, type: MEDIA_TYPE.AUDIO, source: MEDIA_SOURCE.GENERATED, title: text }], media_display: MEDIA_DISPLAY.GALLERY, media_index: 0 } };
             const saved = await saveMediaResult(origin, message);
             try { await player.play(); }
             catch { /* The visible player remains available if autoplay is blocked. */ }

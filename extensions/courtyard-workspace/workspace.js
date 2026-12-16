@@ -68,17 +68,20 @@ function organizeAppearance() {
     const sound = ['play_message_sound', 'play_sound_unfocused'].map(id => q(`#${id}`).closest('label'));
     const notification = q('#toastr_position').parentElement;
     const css = q('#CustomCSS-block');
-    const themeColors = q('[name="themeElements"] > .inline-drawer');
+    // Keep core theme targets attached for native startup and imports, outside settings search.
+    const legacy = node('div', 'cw-native-theme');
+    legacy.hidden = legacy.inert = true;
+    for (const control of all('#UI-presets-block, [name="themeElements"] > .inline-drawer:has(#color-picker-block)')) legacy.append(control);
+    root.after(legacy);
     const messageToggles = ['expandMessageActions', 'messageTimerEnabled', 'messageTimestampsEnabled', 'messageModelIconEnabled', 'mesIDDisplayEnabled', 'hideChatAvatarsEnabled', 'messageTokensEnabled', 'show_swipe_num_all_messages', 'click_to_edit'].map(id => q(`#${id}`).closest('label'));
     const interaction = q('[name="themeToggles"]');
     const reading = [q('[name="AvatarAndChatDisplay"]'), q('[name="FontBlurChatWidthBlock"]'), fold('消息标记与编辑', messageToggles)];
     const advanced = [fold('界面交互与效果', [interaction]), fold('维护与实验选项', [misc]), fold('自动补全与脚本', [q('[name="AutoCompleteToggle"]'), q('[name="STscriptToggles"]')]), fold('自定义样式', [css])];
     // Extract nested sections before moving their former parent into Advanced.
-    for (const item of [...sound, notification, themeColors]) item.remove();
+    for (const item of [...sound, notification]) item.remove();
     const character = q('[name="CharacterHandlingToggles"]');
     tabs(root, [
-        ['阅读与布局', '调整字体、阅读宽度与消息显示。', reading],
-        ['主题与颜色', '主题文件与配色集中在这里。', [q('#UI-presets-block'), themeColors]],
+        ['阅读与布局', '字体、阅读宽度、玻璃模糊与消息显示。', reading],
         ['聊天与回复', '发送、流式显示与聊天记录的处理方式。', [q('[name="ChatMessageHandlingToggles"]')]],
         ['角色与导入', '角色卡、头像与导入偏好。', [character]],
         ['声音与通知', '通知的位置与消息提示音。', [notification, ...sound]],
@@ -234,7 +237,7 @@ export function setupWorkspace({ button, nativeClick, inspector }) {
     }
 
     inspector.register('drawing', {
-        panel: q('#courtyard-tools'), label: '配图', title: '配图工作台',
+        panel: q('#courtyard-tools'), label: '为本条配图', title: '为本条配图',
         icon: 'image',
     });
 

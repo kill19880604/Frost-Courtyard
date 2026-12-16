@@ -1,10 +1,13 @@
+import { drawingDrafts } from './drafts.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import {
   ANIMA_38B_ENCODER, ANIMA_38B_MODEL, ANIMA_ENCODER, ANIMA_MODELS, ANIMA_VAE, DRAWING_ENGINES,
+  KREA2_ENCODER, KREA2_RAW_MODEL, KREA2_TURBO_MODEL, KREA2_VAE,
   MOSS_ENCODER, MOSS_VAE, MOSSYUME_MODEL,
   compatibleAnima38BEncoder, compatibleAnima38BModel, compatibleAnimaModel,
+  compatibleKrea2Encoder, compatibleKrea2Model, compatibleKrea2Vae, krea2Variant,
   compatibleMossEncoder, compatibleMossModel, compatibleMossVae,
   drawingParameters, drawingWorkflow,
 } from './workflow.mjs';
@@ -66,16 +69,22 @@ function failure(data, fallback) {
   return Error(`${node}：${oom ? '显存或内存不足，请检查系统页面文件或关闭占用内存的程序。' : ''}${issue.slice(0, 650)}`);
 }
 
-export function createDrawingService({ tasks, publish, root, source, addMedia, signal, fetcher = fetch, createSocket = url => new WebSocket(url, { handshakeTimeout: 6000, maxPayload: 4_000_000 }), idleUnloadMs = 10 * 60 * 1000 }) {
+export function createDrawingService({ tasks, publish, root, source, addMedia, signal, draftDir, bridgeUrl = ENDPOINTS.bridgeUrl, fetcher = fetch, createSocket = url => new WebSocket(url, { handshakeTimeout: 6000, maxPayload: 4_000_000 }), idleUnloadMs = 10 * 60 * 1000 }) {
   const jobs = new Map();
+  const store = draftDir && drawingDrafts(draftDir);
+  const draftUrl = id => bridgeUrl + '/api/drawing/draft?id=' + id;
+  for (const job of store?.list() || []) {
+    job.result.url = draftUrl(job.id);
+    jobs.set(job.id, job);
+  }
   let idleTimer = null;
   const req = (base, route, opts = {}) => request(base, route, { ...opts, fetcher });
   async function unloadIfIdle({ unloadVoice = false } = {}) {
     if ([...jobs.values()].some(j => !finished.has(j.status))) return false;
     if (tasks?.owner || tasks?.queue?.length) return false;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-    await req(COMFY, '/free', { body: { unload_models: true, free_memory: true }, binary: true }).catch(() => {});
-    if (unloadVoice) {
+    if (process.env.TAVERN_SHARED_COMFY !== '1') await req(COMFY, '/free', { body: { unload_models: true, free_memory: true }, binary: true }).catch(() => {});
+    if (unloadVoice && process.env.TAVERN_SHARED_VOICE !== '1') {
       await req(VOICE, '/unload', { body: {}, binary: true }).catch(() => {});
     }
     return true;
@@ -183,10 +192,19 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
           job.previewOutput = preview;
           const outWidth = Number(preview.metadata?.width) || (parameters.hiresFix ? Math.round(parameters.width * parameters.hiresScale) : parameters.width);
           const outHeight = Number(preview.metadata?.height) || (parameters.hiresFix ? Math.round(parameters.height * parameters.hiresScale) : parameters.height);
-          update(job, {
+          const done = {
             status: 'done', phase: '预览完成，待确认保存', elapsedMs: Date.now() - job.startedAt,
             result: { width: outWidth, height: outHeight, saved: false, url: COMFY + viewRoute(preview) },
-          });
+          };
+          if (store) {
+            const png = Buffer.from(await (await req(COMFY, viewRoute(preview), { binary: true, signal: abort })).arrayBuffer());
+            if (job.cancelRequested) throw Error('已停止生成。');
+            done.result.width = png.readUInt32BE(16);
+            done.result.height = png.readUInt32BE(20);
+            await store.write({ ...snapshot(job), ...done, previewOutput: preview, recipe: job.recipe, startedAt: job.startedAt }, png);
+            done.result.url = draftUrl(job.id);
+          }
+          update(job, done);
           tasks.update(task.id, { status: 'done', phase: '待确认保存' });
           return;
         }
@@ -223,14 +241,14 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     } : null;
     const engineLabel = DRAWING_ENGINES[parameters.engine]?.label || '绘图工作台';
     const task = tasks.create({ kind: 'image', channel: 'web', label: engineLabel, phase: '排队', cancellable: true, origin });
-    const recipe = { ...parameters, workflow: parameters.engine };
+    const recipe = { ...parameters, workflow: parameters.engine, pipelineRev: 7 };
     const job = {
       id: randomUUID(), taskId: task.id, engine: parameters.engine, width: parameters.width, height: parameters.height, seed: parameters.seed,
       origin, recipe, startedAt: Date.now(), status: 'queued', phase: '排队', previewVersion: 0, cancel: new AbortController(),
     };
     jobs.set(job.id, job);
     tasks.onCancel?.(task.id, () => { void cancel(job.id).catch(() => {}); });
-    void run(job, parameters, task);
+    job.running = run(job, parameters, task);
     return snapshot(job);
   }
   async function save(id) {
@@ -238,8 +256,9 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     if (job.result?.saved) return snapshot(job);
     if (!job.previewOutput || job.status !== 'done') throw Error('成图预览尚未完成。');
     if (!job.saving) job.saving = (async () => {
-      const png = Buffer.from(await (await req(COMFY, viewRoute(job.previewOutput), { binary: true })).arrayBuffer());
+      const png = store ? await store.read(id) : Buffer.from(await (await req(COMFY, viewRoute(job.previewOutput), { binary: true })).arrayBuffer());
       const stored = await saveDrawingImage({ root, source, id, png, origin: job.origin, recipe: job.recipe, addMedia });
+      store?.remove(id);
       update(job, { phase: '已保存', result: { ...stored, url: COMFY + viewRoute(stored.comfyOutput) } });
       return snapshot(job);
     })().finally(() => { job.saving = undefined; });
@@ -261,6 +280,7 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     const available = (type, field) => nodes[type]?.input?.required?.[field]?.[0] || [];
     const allUnets = available('UNETLoader', 'unet_name');
     const allClips = available('CLIPLoader', 'clip_name');
+    const allClipTypes = available('CLIPLoader', 'type');
     const allVaes = available('VAELoader', 'vae_name');
     const allLoras = available('LoraLoaderModelOnly', 'lora_name');
     const mossModels = allUnets.filter(compatibleMossModel);
@@ -270,6 +290,13 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     const anima38bModels = allUnets.filter(compatibleAnima38BModel);
     const anima38bEncoders = allClips.filter(compatibleAnima38BEncoder);
     const animaModels = allUnets.filter(compatibleAnimaModel);
+    const krea2NativeReady = Boolean(allClipTypes.includes('krea2') && nodes.ConditioningZeroOut);
+    const krea2Models = allUnets.filter(compatibleKrea2Model);
+    const krea2TurboModels = krea2Models.filter(name => krea2Variant(name) === 'krea2-turbo');
+    const krea2RawModels = krea2Models.filter(name => krea2Variant(name) === 'krea2-raw');
+    const krea2CustomModels = krea2Models.filter(name => !krea2Variant(name));
+    const krea2Encoders = allClips.filter(compatibleKrea2Encoder);
+    const krea2Vaes = allVaes.filter(compatibleKrea2Vae);
 
     const missingMoss = [
       ...(!mossModels.length ? [MOSSYUME_MODEL] : []),
@@ -289,30 +316,66 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
       ...(!allClips.includes(ANIMA_ENCODER) ? [ANIMA_ENCODER] : []),
       ...(!allVaes.includes(ANIMA_VAE) ? [ANIMA_VAE] : []),
     ];
+    const missingKrea2Turbo = [
+      ...(!krea2NativeReady ? ['ComfyUI 原生 Krea2 节点'] : []),
+      ...(!krea2TurboModels.length ? [KREA2_TURBO_MODEL] : []),
+      ...(!krea2Encoders.length ? [KREA2_ENCODER] : []),
+      ...(!krea2Vaes.length ? [KREA2_VAE] : []),
+    ];
+    const missingKrea2Raw = [
+      ...(!krea2NativeReady ? ['ComfyUI 原生 Krea2 节点'] : []),
+      ...(!krea2RawModels.length ? [KREA2_RAW_MODEL] : []),
+      ...(!krea2Encoders.length ? [KREA2_ENCODER] : []),
+      ...(!krea2Vaes.length ? [KREA2_VAE] : []),
+    ];
     return {
       connected: Boolean(nodes.UNETLoader && nodes.EmptyFlux2LatentImage && nodes.EmptySD3LatentImage),
       anima38bNodeReady,
+      krea2NativeReady,
       mossModels,
       mossEncoders,
       mossVaes,
       anima38bModels,
       anima38bEncoders,
       animaModels,
+      krea2Models,
+      krea2TurboModels,
+      krea2RawModels,
+      krea2CustomModels,
+      krea2Encoders,
+      krea2Vaes,
       loras: allLoras,
       missingMoss,
       missingAnima38b,
       missingAnima,
+      missingKrea2Turbo,
+      missingKrea2Raw,
     };
   }
   const latestJob = () => [...jobs.values()].at(-1);
   function protectedFiles() {
-    const protectedJobs = [...jobs.values()].filter(job => !finished.has(job.status) || job.saving || latestJob() === job && !job.result?.saved);
+    const protectedJobs = [...jobs.values()].filter(job => !finished.has(job.status) || job.saving || job.status === 'done' && !job.result?.saved);
     return {
       preview: protectedJobs.flatMap(job => job.previewOutput ? [job.previewOutput.filename] : []),
-      references: [],
+      references: protectedJobs.flatMap(job => (job.recipe?.references || []).map(row => row.id).filter(Boolean)),
     };
   }
   return {
+    async close() {
+      clearTimeout(idleTimer);
+      await Promise.all([...jobs.values()].flatMap(j => [j.running, j.saving]).filter(Boolean));
+      clearTimeout(idleTimer);
+    },
+    drafts: () => [...jobs.values()].filter(j => j.result && !j.result.saved).map(snapshot),
+    draft: id => store.read(find(id).id),
+    discard(id) {
+      const job = find(id);
+      if (!job.result || job.result.saved || job.saving) throw Error('只能丢弃未保存的草稿。');
+      store?.remove(id);
+      jobs.delete(id);
+      publish('drawing', { id, status: 'discarded' });
+      return { ok: true };
+    },
     start, save, cancel, status: id => snapshot(find(id)), latest: () => latestJob() ? snapshot(latestJob()) : null,
     protectedFiles, encoders, preview: id => find(id).preview, unloadIfIdle,
   };

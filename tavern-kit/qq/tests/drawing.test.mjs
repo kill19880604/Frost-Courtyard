@@ -7,18 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { EventEmitter } from 'node:events';
-import { sceneFromChat, writeDrawingPrompt } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/drawing-prompts.js';
+import { sceneFromChat, writeDrawingPrompt } from '../../../extensions/courtyard-workspace/drawing-prompts.js';
+import {
+  analyzeDrawingConflicts, applyConflictQuickFix, classifyOutfitIntent, detectRefusalResponse,
+} from '../../../extensions/courtyard-workspace/drawing-conflicts.js';
 import {
   DRAWING_ASPECTS, DRAWING_MOTIFS, countPromptWords, formatActiveLoras, formatArchiveCharacters, formatMotifRule, formatOutfitSelection,
   splitDrawingPromptIssues, userHasExplicitScene, validateDrawingPrompt,
-} from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/drawing-motifs.js';
+} from '../../../extensions/courtyard-workspace/drawing-motifs.js';
 import {
   ANIMA_38B_ENCODER, ANIMA_38B_MODEL, ANIMA_DEFAULT_NEGATIVE, ANIMA_ENCODER, ANIMA_MODELS, ANIMA_VAE,
   DEFAULT_QUALITY_NEGATIVE, MOSSYUME_DEFAULT_NEGATIVE, MOSSYUME_MODEL, MOSS_ENCODER, MOSS_VAE,
   drawingParameters, drawingWorkflow, injectLoraTriggers, pngSize,
 } from '../../drawing/workflow.mjs';
 import { createLoraCatalog, readSafetensorsHeader } from '../../drawing/loras.mjs';
-import { nativePreview } from '../../drawing/service.mjs';
+import { createDrawingService, nativePreview } from '../../drawing/service.mjs';
 import { createCharacterArchive } from '../../drawing/characters.mjs';
 import { createK2Library } from '../../drawing/k2-library.mjs';
 import { createAgentService } from '../../agent/service.mjs';
@@ -885,4 +888,344 @@ test('local LoRA catalog scans safetensors headers, guards ModelScope-only URLs,
   assert.equal(plan.image.boundLora?.name.replaceAll('\\', '/'), 'anima/bailong_anima.safetensors');
   assert.match(plan.image.boundLora?.trigger || '', /bailong_sister/);
   assert.match(plan.skills.find(s => s.name === 'tavern-image').text, /boundLora/);
+});
+
+test('Krea 2 workflow builds native ComfyUI graphs (Turbo ConditioningZeroOut & Raw CFG), allows 24k prompts, and checks encoders', async () => {
+  const longPrompt = 'Editorial architectural portrait in soft white chalk light, ' + 'layered limestone corridor with delicate directional shadows and tactile linen drapery. '.repeat(200);
+  assert(longPrompt.length > 14000 && longPrompt.length < 24000);
+
+  const turboParams = drawingParameters({
+    engine: 'krea2-turbo',
+    prompt: longPrompt,
+    hiresFix: true,
+    loras: [{ name: 'krea2/krea2_softwatercolor.safetensors', strength: 1.0, trigger: 'art deco watercolor style' }],
+  });
+  assert.equal(turboParams.family, 'krea2');
+  assert.equal(turboParams.steps, 8);
+  assert.equal(turboParams.cfg, 1);
+  assert.equal(turboParams.device, 'cpu');
+  assert.equal(turboParams.hiresFix, false);
+  assert.match(turboParams.prompt, /^art deco watercolor style,/);
+
+  const turboGraph = drawingWorkflow(turboParams);
+  assert.equal(turboGraph[451].class_type, 'UNETLoader');
+  assert.equal(turboGraph[451].inputs.unet_name, 'krea2_turbo_int8_convrot.safetensors');
+  assert.equal(turboGraph[453].class_type, 'CLIPLoader');
+  assert.equal(turboGraph[453].inputs.type, 'krea2');
+  assert.equal(turboGraph[453].inputs.device, 'cpu');
+  assert.equal(turboGraph[454].inputs.vae_name, 'qwen_image_vae.safetensors');
+  assert.equal(turboGraph[459].class_type, 'ConditioningZeroOut');
+  assert.equal(turboGraph[456].class_type, 'EmptyLatentImage');
+  assert.equal(turboGraph[482].class_type, 'LoraLoaderModelOnly');
+  assert.deepEqual(turboGraph[458].inputs.model, ['482', 0]);
+
+  const rawParams = drawingParameters({ engine: 'krea2-raw', prompt: 'An editorial still life of brushed steel and alabaster.', hiresFix: true });
+  assert.equal(rawParams.steps, 28);
+  assert.equal(rawParams.cfg, 4);
+  assert.equal(rawParams.hiresFix, true);
+  const rawGraph = drawingWorkflow(rawParams);
+  assert.equal(rawGraph[459].class_type, 'CLIPTextEncode');
+  assert.equal(rawGraph[464].class_type, 'KSampler');
+
+  const enc = await kreaInventory(['krea2_turbo_int8_convrot.safetensors', 'krea2_raw_int8_convrot.safetensors']);
+  assert.equal(enc.krea2NativeReady, true);
+  assert.deepEqual(enc.missingKrea2Turbo, []);
+  assert.deepEqual(enc.missingKrea2Raw, []);
+});
+
+function kreaInventory(files) {
+  const svc = createDrawingService({
+    tasks: new TaskHub(),
+    publish() {},
+    root: os.tmpdir(),
+    source: () => 'custom',
+    addMedia: async () => {},
+    signal: new AbortController().signal,
+    fetcher: async () => Response.json({
+      UNETLoader: { input: { required: { unet_name: [files] } } },
+      CLIPLoader: { input: { required: { clip_name: [['qwen3vl_4b_fp8_scaled.safetensors']], type: [['stable_diffusion', 'moss_image', 'krea2']] } } },
+      VAELoader: { input: { required: { vae_name: [['qwen_image_vae.safetensors']] } } },
+      LoraLoaderModelOnly: { input: { required: { lora_name: [[]] } } },
+      EmptyFlux2LatentImage: {},
+      EmptySD3LatentImage: {},
+      ConditioningZeroOut: {},
+    }),
+  });
+  return svc.encoders();
+}
+
+test('Krea 2 rejects cross-tier or ambiguous recipes, preserves explicit custom choices and uses CFG for negatives', () => {
+  for (const [engine, other] of [['krea2-turbo', 'raw'], ['krea2-raw', 'turbo']]) {
+    const options = { engine, prompt: 'A blue porcelain vase.', negativePrompt: 'watermark' };
+    for (const marker of [other.toUpperCase(), other + '2', 'turbo_raw']) {
+      assert.throws(() => drawingParameters({ ...options, model: 'krea2-' + marker + '.safetensors' }), /档位不匹配/);
+    }
+    const model = other + '/krea2_draw.safetensors';
+    const params = drawingParameters({ ...options, model, cfg: 1 });
+    assert.equal(drawingParameters(params).model, model);
+    assert.equal(drawingWorkflow(params)[459].class_type, 'ConditioningZeroOut');
+    assert.equal(drawingWorkflow(drawingParameters({ ...options, cfg: 2 }))[459].inputs.text, 'watermark');
+  }
+});
+
+test('Krea 2 single-tier inventory reports the missing tier separately from custom checkpoints', async () => {
+  for (const [tier, other] of [['Turbo', 'Raw'], ['Raw', 'Turbo']]) {
+    const weight = other + '/krea2_' + tier + '.safetensors';
+    const custom = 'krea2_custom.safetensors';
+    const inventory = await kreaInventory([weight, custom, 'krea2_turbo_raw.safetensors']);
+    assert.deepEqual(inventory['krea2' + tier + 'Models'], [weight]);
+    assert.deepEqual(inventory['krea2' + other + 'Models'], []);
+    assert.deepEqual(inventory.krea2CustomModels, [custom]);
+    assert.deepEqual(inventory['missingKrea2' + tier], []);
+    assert.equal(inventory['missingKrea2' + other].length, 1);
+  }
+});
+
+test('K2-Editorial long-form assembler, Krea 2 prompt rules, validator, and krea2 LoRA catalog work end-to-end', async t => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const lib = createK2Library({ dir: path.join(root, 'tavern-kit', 'data', 'k2-editorial') });
+  const chars = lib.searchCharacters({ q: '甘雨', limit: 1 }).items;
+  const outfits = lib.searchOutfits({ limit: 1 }).items;
+  assert(chars.length >= 1 && outfits.length >= 1);
+
+  const assembledFull = lib.assembleK2Prompt({
+    motifId: 'k2x_still_section',
+    characterIds: [chars[0].id],
+    outfitId: outfits[0].id,
+    aspect: 'landscape',
+    density: 'full',
+  });
+  assert(assembledFull.wordCount >= 400, `expected long K2 prompt, got ${assembledFull.wordCount} words`);
+  assert.doesNotMatch(assembledFull.prompt, /\bHatsune Miku\b/i);
+  assert.match(assembledFull.prompt, /16:9 horizontal/i);
+  assert.match(assembledFull.prompt, /pure imagery only/i);
+
+  const assembledCompact = lib.assembleK2Prompt({
+    motifId: 'k2x_still_section',
+    characterIds: [chars[0].id],
+    density: 'compact',
+  });
+  assert(assembledCompact.wordCount < assembledFull.wordCount);
+
+  // Krea 2 validator accepts 1,200-word natural prose without 190-word warning, and warns on @artist / score_ pollution
+  const cleanSplit = splitDrawingPromptIssues(assembledFull.prompt, { engine: 'krea2-turbo', hasCustomMotif: true });
+  assert.deepEqual(cleanSplit.blocking, []);
+  assert.equal(cleanSplit.warnings.some(w => /130–190/.test(w)), false);
+
+  const pollutedSplit = splitDrawingPromptIssues('score_7, @ask (askzy), (masterpiece:1.2), 1girl standing in sunlight.', { engine: 'krea2-turbo' });
+  assert.deepEqual(pollutedSplit.blocking, []);
+  assert.equal(pollutedSplit.warnings.some(w => /Krea 2 特化提醒/.test(w)), true);
+
+  // Krea 2 prompt drafting uses Krea 2 natural prose rules rather than D-image @ask/@lm7 anchors
+  let seenSystem = '';
+  const current = mainModel('selected-model', 'A luminous architectural photograph of a young woman standing in chalk-white gallery light.', ({ systemPrompt }) => { seenSystem = systemPrompt; });
+  await writeDrawingPrompt(current, {
+    engine: 'krea2-turbo',
+    description: '银发少女站在白垩光美术馆长廊中',
+    customMotif: lib.getMotif('k2x_still_section'),
+  });
+  assert.match(seenSystem, /Krea 2 Turbo/);
+  assert.match(seenSystem, /Krea 2 白垩光母题原生展开/);
+
+  // LoRA catalog recognizes krea2 family and official style trigger words
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'tavern-krea2-lora-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const kDir = path.join(temp, 'ComfyUI_windows_portable/ComfyUI/models/loras/krea2');
+  await mkdir(kDir, { recursive: true });
+  await writeFile(path.join(kDir, 'krea2_softwatercolor.safetensors'), makeFakeSafetensors({}, ['layerwise_blocks.0.attn.wq.lora_down.weight']));
+  const catalog = createLoraCatalog({ root: temp, storeFile: path.join(temp, 'loras.json') });
+  const item = catalog.list().loras.find(row => row.key === 'krea2/krea2_softwatercolor.safetensors');
+  assert.equal(item.family, 'krea2');
+  assert.equal(item.kind, 'style');
+  assert.equal(item.trigger, 'art deco watercolor style');
+  assert.equal(item.defaultStrength, 1);
+});
+
+test('Drawing conflict engine covers R18, outfit swap, style guardrail (preserving tuned D-style), Krea 2 syntax, multi-char, scene, params, and aspect', async t => {
+  const sampleArchive = [{
+    name: '甘雨',
+    englishName: 'Ganyu',
+    booruTag: 'ganyu_(genshin_impact)',
+    slots: {
+      identity: '1girl, horns, blue hair, slender',
+      hairEyes: 'long light blue hair, magenta eyes, black goat horns',
+      upper: 'black bodysuit, white apron dress, detached white sleeves',
+      lower: 'short split skirt, red waist rope',
+      legsShoes: 'black pantyhose, gold-trimmed white heels',
+      accessories: 'gold neck bell, red hair ornament, thigh strap, gloves',
+    },
+  }];
+
+  // 1. Tuned D-style semi-impasto baseline: normal SFW/canon prompt MUST produce zero conflicts
+  const normalDStyle = '@ask, @lm7, @liduke, semi-impasto painterly illustration, soft colored lineart, dry-brush gouache texture, 1girl, ganyu_(genshin_impact), long light blue hair, magenta eyes, black goat horns, black bodysuit, white apron dress, warm sunlit courtyard.';
+  const normalReport = analyzeDrawingConflicts({
+    prompt: normalDStyle,
+    negativePrompt: MOSSYUME_DEFAULT_NEGATIVE,
+    userText: '画甘雨在庭院里喝茶',
+    engine: 'mossyume',
+    archiveCharacters: sampleArchive,
+    width: 832, height: 1216, steps: 30, cfg: 4.0,
+  });
+  assert.equal(normalReport.intent.mode, 'canon');
+  assert.deepEqual(normalReport.blocking, []);
+  assert.deepEqual(normalReport.conflicts, []);
+
+  // 2. D-style guardrail catches accidental style drift & restores semi-impasto anchors on 1 click
+  const drifted = analyzeDrawingConflicts({
+    prompt: '1girl, 3d render, flat cel shading, glossy plastic skin, standing in a garden.',
+    negativePrompt: MOSSYUME_DEFAULT_NEGATIVE,
+    userText: '画一个少女站在花园里',
+    engine: 'mossyume',
+  });
+  const driftConflict = drifted.conflicts.find(c => c.id === 'style-guard-drift');
+  assert(driftConflict, 'expected D-style drift guardrail warning');
+  const restored = applyConflictQuickFix({ prompt: '1girl, 3d render, flat cel shading, glossy plastic skin, standing in a garden.', conflict: driftConflict, action: driftConflict.actions[0] });
+  assert.equal(restored.changed, true);
+  assert.doesNotMatch(restored.prompt, /3d render|flat cel shading|glossy plastic skin/i);
+  assert.match(restored.prompt, /@ask, @lm7, @liduke, semi-impasto/i);
+
+  // 3. Explicit alt-style request suppresses D-style guardrail and flags negative prompt clash instead
+  const altStyle = analyzeDrawingConflicts({
+    prompt: '1girl, flat cel shading, anime screenshot, bright park.',
+    negativePrompt: MOSSYUME_DEFAULT_NEGATIVE,
+    userText: '改成平涂赛璐璐画风，不要半厚涂',
+    engine: 'mossyume',
+  });
+  assert.equal(altStyle.conflicts.some(c => c.id === 'style-guard-drift'), false);
+  const altNegClash = altStyle.conflicts.find(c => c.id === 'pos-neg-clash');
+  assert(altNegClash && altNegClash.tokens.some(t => /flat cel shading/i.test(t)));
+  const cleanedAltNeg = applyConflictQuickFix({ prompt: '1girl, flat cel shading', negativePrompt: MOSSYUME_DEFAULT_NEGATIVE, conflict: altNegClash, action: altNegClash.actions[0] });
+  assert.doesNotMatch(cleanedAltNeg.negativePrompt, /flat cel shading/i);
+
+  // 4. Style LoRA mounted with default D-style artist tags triggers style-override-clash
+  const styleLoraClash = analyzeDrawingConflicts({
+    prompt: '@ask, @lm7, @liduke, muted earthy colors, 1girl in watercolor meadow',
+    userText: '画少女在花海',
+    engine: 'mossyume',
+    activeLoras: [{ name: 'moss/watercolor.safetensors', kind: 'style', strength: 0.7 }],
+  });
+  const styleConflict = styleLoraClash.conflicts.find(c => c.id === 'style-override-clash');
+  assert(styleConflict, 'expected style LoRA vs D-style artist clash');
+  const strippedArtists = applyConflictQuickFix({ prompt: '@ask, @lm7, @liduke, muted earthy colors, 1girl in watercolor meadow', conflict: styleConflict, action: styleConflict.actions[0] });
+  assert.doesNotMatch(strippedArtists.prompt, /@ask|@lm7|@liduke/i);
+  assert.match(strippedArtists.prompt, /1girl in watercolor meadow/);
+
+  // 5. Hard refusal detection blocks generation
+  assert.equal(detectRefusalResponse("I'm sorry, I cannot assist with explicit adult content."), true);
+  assert.equal(detectRefusalResponse('抱歉，我无法生成色情或裸露相关的绘图提示词。'), true);
+  const refusalReport = analyzeDrawingConflicts({ prompt: '抱歉，我无法生成成人裸露提示词。', userText: '全裸' });
+  assert.equal(refusalReport.blocking.length, 1);
+  assert.equal(refusalReport.conflicts[0].severity, 'error');
+
+  // 6. R18 + outfit swap detects safe rating leak, canon outfit leak, missing garment, LoRA overfit, and negative glossy clash
+  assert.equal(classifyOutfitIntent('把衣服全脱光，一丝不挂').mode, 'nude');
+  assert.equal(classifyOutfitIntent('换上黑色亮面胶衣').mode, 'swap');
+  assert.equal(classifyOutfitIntent('穿着原设服装在树下').mode, 'canon');
+  assert.equal(classifyOutfitIntent('脱掉原设服装，只穿白衬衫').mode, 'partial');
+
+  const r18Broken = analyzeDrawingConflicts({
+    prompt: 'safe, fully clothed, 1girl, ganyu_(genshin_impact), black bodysuit, white apron dress, latex plugsuit, @ask, @lm7, painterly.',
+    negativePrompt: 'shiny vinyl, glossy plastic skin, nsfw, bad anatomy',
+    userText: 'R18 全裸并穿亮面胶衣，脱掉原皮衣服',
+    engine: 'mossyume',
+    archiveCharacters: sampleArchive,
+    activeLoras: [{ name: 'moss/ganyu.safetensors', kind: 'character', strength: 0.9 }],
+  });
+  const ids = new Set(r18Broken.conflicts.map(c => c.id));
+  assert(ids.has('r18-soft-censor'), 'missing r18-soft-censor');
+  assert(ids.has('canon-leak'), 'missing canon-leak');
+  assert(ids.has('outfit-missing'), 'missing outfit-missing for nude');
+  assert(ids.has('pos-neg-clash'), 'missing pos-neg-clash');
+  assert(ids.has('lora-overfit'), 'missing lora-overfit');
+
+  const fixR18 = applyConflictQuickFix({
+    prompt: 'safe, fully clothed, 1girl, ganyu_(genshin_impact), painterly.',
+    conflict: r18Broken.conflicts.find(c => c.id === 'r18-soft-censor'),
+    action: { id: 'fix-r18-rating' },
+  });
+  assert.doesNotMatch(fixR18.prompt, /\bsafe\b|fully clothed/i);
+  assert.match(fixR18.prompt, /\bnsfw, explicit\b/i);
+
+  const canonConflict = r18Broken.conflicts.find(c => c.id === 'canon-leak');
+  const strippedCanon = applyConflictQuickFix({
+    prompt: '1girl, ganyu_(genshin_impact), black bodysuit, white apron dress, latex plugsuit',
+    negativePrompt: 'bad anatomy',
+    conflict: canonConflict,
+    action: { id: 'strip-canon-leak' },
+  });
+  assert.doesNotMatch(strippedCanon.prompt, /white apron dress/i);
+  const pushedNeg = applyConflictQuickFix({
+    prompt: strippedCanon.prompt,
+    negativePrompt: 'bad anatomy',
+    conflict: canonConflict,
+    action: { id: 'push-canon-to-negative' },
+  });
+  assert.match(pushedNeg.negativePrompt, /white apron dress/i);
+
+  // 7. Expanded accessory stripper removes clothing accessories (gloves/thigh strap/neck bell) while keeping hair ornament
+  const formattedOmit = formatArchiveCharacters(sampleArchive, { omitCanonOutfit: true });
+  assert.doesNotMatch(formattedOmit, /white apron dress|black pantyhose|thigh strap|neck bell|gloves/i);
+  assert.match(formattedOmit, /red hair ornament/);
+  assert.match(formattedOmit, /magenta eyes/);
+
+  // 8. Multi-character solo clash, scene contradiction, Krea 2 syntax clean, Turbo negative warning, param bounds, aspect mismatch
+  const multi = analyzeDrawingConflicts({
+    prompt: '1girl, solo, two characters hugging, @ask, painterly, bright sunlit afternoon under a pitch-black midnight starry night sky, wide panoramic vista.',
+    userText: '双人合照，室内卧室',
+    engine: 'mossyume',
+    archiveCharacters: [sampleArchive[0], { name: '刻晴', slots: { hairEyes: 'purple hair' } }],
+    width: 832, height: 1216, steps: 30, cfg: 7.2,
+  });
+  const mIds = new Set(multi.conflicts.map(c => c.id));
+  assert(mIds.has('character-count-clash'));
+  assert(mIds.has('scene-time-clash'));
+  assert(mIds.has('param-range-clash'));
+  assert(mIds.has('aspect-framing-clash'));
+  const fixedSolo = applyConflictQuickFix({ prompt: '1girl, solo, hugging', action: { id: 'fix-char-count' } });
+  assert.doesNotMatch(fixedSolo.prompt, /\bsolo\b/i);
+
+  const kreaBad = analyzeDrawingConflicts({
+    prompt: 'score_9, @ask, (dramatic light:1.3), nude woman in gallery.',
+    userText: '全裸少女',
+    engine: 'krea2-turbo',
+    archiveCharacters: sampleArchive,
+    negativePrompt: 'white apron dress',
+    steps: 28, cfg: 4.0,
+  });
+  const kIds = new Set(kreaBad.conflicts.map(c => c.id));
+  assert(kIds.has('krea2-syntax-clash'));
+  assert(kIds.has('engine-r18-advisory'));
+  assert(kIds.has('turbo-neg-inactive'));
+  assert(kIds.has('param-range-clash'));
+  const cleanedKrea = applyConflictQuickFix({ prompt: 'score_9, @ask, (dramatic light:1.3), woman in gallery.', action: { id: 'clean-krea2-syntax' }, engine: 'krea2-turbo' });
+  assert.equal(cleanedKrea.prompt, 'dramatic light, woman in gallery.');
+
+  // 9. K2 assembler omits canonWardrobe when Chinese customText asks for swap/R18
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const lib = createK2Library({ dir: path.join(root, 'tavern-kit', 'data', 'k2-editorial') });
+  const chars = lib.searchCharacters({ q: '甘雨', limit: 1 }).items;
+  const k2Canon = lib.assembleK2Prompt({ motifId: 'k2x_still_section', characterIds: [chars[0].id], customText: '静静看书', density: 'compact' });
+  const k2Swap = lib.assembleK2Prompt({ motifId: 'k2x_still_section', characterIds: [chars[0].id], customText: '换成白色连衣裙', density: 'compact' });
+  assert.equal(k2Canon.outfitIntent.isOverride, false);
+  assert.equal(k2Swap.outfitIntent.isOverride, true);
+  assert(k2Swap.prompt.length < k2Canon.prompt.length + 120);
+
+  // 10. saveDrawingImage labels Krea 2 properly (never 'Anima 配图')
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'tavern-save-krea2-'));
+  t.after(() => rm(tmpDir, { recursive: true, force: true }));
+  let savedRecord = null;
+  const fakePng = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(fakePng, 0);
+  fakePng.writeUInt32BE(832, 16);
+  fakePng.writeUInt32BE(1216, 20);
+  await saveDrawingImage({
+    root: tmpDir,
+    source: tmpDir,
+    id: '12345678-1234-4123-8123-1234567890ab',
+    png: fakePng,
+    origin: null,
+    recipe: { engine: 'krea2-turbo', width: 832, height: 1216, steps: 8, cfg: 1 },
+    addMedia: async rec => { savedRecord = rec; },
+  });
+  assert.equal(savedRecord.title, 'Krea 2 配图');
 });

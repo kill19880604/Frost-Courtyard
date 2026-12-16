@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 let serial = 0;
-const directory = new URL('../../../SillyTavern/data/default-user/extensions/courtyard-workspace/', import.meta.url);
+const directory = new URL('../../../extensions/courtyard-workspace/', import.meta.url);
 async function harness(onRead = () => {}) {
   let selected = 'a'; const prompts = new Map(), requested = [];
   const context = { eventTypes: { CHAT_CHANGED: 'change' }, eventSource: { on() {} }, setExtensionPrompt: (key, value) => prompts.set(key, value), getTokenCountAsync: async text => Math.ceil(text.length / 4) };

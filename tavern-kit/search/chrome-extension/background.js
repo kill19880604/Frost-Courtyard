@@ -99,9 +99,12 @@ async function announce() {
   }));
 }
 
-function connect() {
+async function connect() {
   if (socket && socket.readyState < 3) return;
-  const ws = socket = new WebSocket('ws://127.0.0.1:9190/search-chrome');
+  const cfg = await fetch(chrome.runtime.getURL('runtime.json'), { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
+  if (socket && socket.readyState < 3) return;
+  const port = Number.isInteger(cfg.bridge) ? cfg.bridge : 9190;
+  const ws = socket = new WebSocket('ws://127.0.0.1:' + port + '/search-chrome');
   ws.onopen = () => {
     void announce();
     badge('ON', '#79538e');

@@ -1,7 +1,8 @@
 import { isGenerating } from '/script.js';
 import { getContext } from '/scripts/extensions.js';
 import { bridge } from './bridge-client.js';
-import { connectionState } from './connection-state.js';
+import { drawingReady } from './connection-state.js';
+import { completeDrawing, drawingModelName } from './drawing-model.js';
 import { SCENE_RULES } from './drawing-prompts.js';
 import { DRAWING_LOOKUP_RULES, drawingEvidence, drawingSearchRequest, drawingSourceList, mergeDrawingSources } from './drawing-references.js';
 
@@ -45,7 +46,7 @@ export function setupDrawingDiscussion({ panel, button, brief, locked, apply, ch
         status.dataset.error = String(error);
     }
     function showModel() {
-        const id = getContext().getChatCompletionModel();
+        const id = drawingModelName(getContext());
         model.textContent = id ? '当前主模型 · ' + id : '当前酒馆主模型';
     }
     function render() {
@@ -85,7 +86,7 @@ export function setupDrawingDiscussion({ panel, button, brief, locked, apply, ch
         if (send.disabled) return;
         const ctx = getContext();
         if (isGenerating()) return tell('等当前聊天回复结束后再发送。', true);
-        if (!connectionState(ctx).ready) return tell('主模型未连接。打开左侧「连接」检查。', true);
+        if (!drawingReady(ctx)) return tell('主模型未连接。打开左侧「连接」检查。', true);
         const revision = input.value.trim(), scene = brief.value.trim();
         const user = revision || '请为当前画面需求给一版建议。';
         const prompt = turns.slice(-6).flatMap(turn => [
@@ -98,19 +99,19 @@ export function setupDrawingDiscussion({ panel, button, brief, locked, apply, ch
             (background || scene) ? '本轮要求\n' + user : user,
         ].filter(Boolean).join('\n\n');
         prompt.push({ role: 'user', content: contextBlocks });
-        const name = ctx.getChatCompletionModel() || '主模型';
+        const name = drawingModelName(ctx) || '主模型';
         const current = pending = new AbortController();
         tell('主模型正在整理画面…');
         changed();
         try {
-            const images = await readReference();
+            const images = await readReference(current.signal);
             let evidence = turns.at(-1)?.scene === scene ? turns.at(-1).sources : [];
             const complete = (rules, sources) => {
                 const contextual = prompt.map(message => ({ ...message }));
                 const last = contextual.at(-1);
                 const text = last.content + (sources.length ? '\n\n联网摘录\n' + JSON.stringify(drawingEvidence(sources)) : '');
                 last.content = images.length ? [{ type: 'text', text }, ...images.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } }))] : text;
-                return ctx.generateRaw({ systemPrompt: DISCUSSION_SYSTEM + '\n\n' + rules, prompt: contextual, trimNames: false });
+                return completeDrawing(ctx, { systemPrompt: DISCUSSION_SYSTEM + '\n\n' + rules, prompt: contextual, signal: current.signal, discussion: true });
             };
             let reply = (await complete(SEARCH_RULES, evidence)).trim(), sources, provider;
             if (current.signal.aborted) return;
@@ -150,14 +151,16 @@ export function setupDrawingDiscussion({ panel, button, brief, locked, apply, ch
     });
     panel.addEventListener('toggle', () => { if (panel.open) showModel(); });
     const { eventSource, eventTypes } = getContext();
+    function modelChanged() {
+        showModel();
+        if (pending && !pending.signal.aborted) {
+            pending.abort();
+            tell('主模型已切换。请重新发送这轮要求。', true);
+        }
+    }
+    document.addEventListener('cw:connection-changed', modelChanged);
     for (const event of [eventTypes.CHATCOMPLETION_MODEL_CHANGED, eventTypes.CHATCOMPLETION_SOURCE_CHANGED]) {
-        if (event) eventSource.on(event, () => {
-            showModel();
-            if (pending && !pending.signal.aborted) {
-                pending.abort();
-                tell('主模型已切换。请重新发送这轮要求。', true);
-            }
-        });
+        if (event) eventSource.on(event, modelChanged);
     }
     showModel();
     render();

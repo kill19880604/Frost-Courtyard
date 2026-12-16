@@ -4,7 +4,7 @@ import { captureOrigin, sameOrigin } from './media-results.js';
 import { parseSearchRequest, searchPrompt, searchReserve } from './search-core.js';
 import { startTask } from './task-client.js';
 
-import { BRIDGE_URL } from './endpoints.js';
+import { BRIDGE_URL, WORKER_PORT } from './endpoints.js';
 const API = BRIDGE_URL, PROMPT = 'courtyard_web_search';
 const ctx = () => getContext();
 const settings = () => (ctx().extensionSettings.courtyardWorkspace ??= {});
@@ -86,7 +86,7 @@ export async function interceptSearch(chat, contextSize, abort, type, { text, sk
         taskError = error;
         abort(true); clearPrompt(); failure = controller.signal.aborted ? '搜索已取消。' : error.message;
         status = failure; changed();
-        if (location.port !== '8001' && !controller.signal.aborted) toastr.error(failure, '联网搜索未完成');
+        if (location.port !== WORKER_PORT && !controller.signal.aborted) toastr.error(failure, '联网搜索未完成');
         return true;
     } finally { await task?.finish(taskError, controller.signal.aborted); if (pending === controller) pending = null; }
 }

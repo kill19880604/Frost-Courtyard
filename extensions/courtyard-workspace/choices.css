@@ -1,0 +1,146 @@
+/* Keep the original controls, optgroups, values, accessible names and change handlers. */
+html body.courtyard-studio {
+    --cw-list-surface: color-mix(in srgb, var(--cw-surface-solid) 96%, white);
+    --cw-list-border: 1px solid var(--cw-hairline);
+}
+html body.courtyard-studio select:not(.select2-hidden-accessible,[multiple],[size]:not([size="1"])),
+html body.courtyard-studio .select2-container--default :is(.select2-selection--multiple,.select2-selection--single) {
+    min-width: 0; max-width: 100%; min-height: 38px; border: var(--cw-list-border); border-radius: 11px;
+    background-color: var(--cw-control-fill); color: var(--cw-ink); padding: 7px 11px;
+    line-height: 1.45; text-align: start; cursor: pointer; text-overflow: ellipsis;
+    background-image: none; box-shadow: inset 0 1px 0 #fffc, 0 2px 4px rgb(48 40 75 / 4%);
+}
+html body.courtyard-studio select:not(:disabled,.select2-hidden-accessible):hover,
+html body.courtyard-studio .select2-container--default .select2-selection:hover { border-color: var(--cw-tone); }
+html body.courtyard-studio select:disabled {
+    cursor: not-allowed; color: var(--cw-disabled-text); background-color: var(--cw-disabled-fill); opacity: 1;
+}
+html body.courtyard-studio :is(.select2-dropdown, .select2-container--default .select2-dropdown) {
+    background: var(--cw-glass), var(--cw-list-surface); color: var(--cw-ink); border: var(--cw-list-border); border-radius: 19px;
+    box-shadow: var(--cw-floating-shadow); padding: 6px; overflow: hidden; font-size: var(--cw-type-body);
+}
+html body.courtyard-studio .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--cw-ink); padding-inline-start: 0;
+}
+html body.courtyard-studio .select2-container--default .select2-selection--single .select2-selection__arrow { top: 50%; translate: 0 -50%; right: 8px; }
+html body.courtyard-studio .select2-results__option { padding: 8px 11px; border-radius: 8px; }
+html body.courtyard-studio .select2-container--default .select2-results__option[aria-selected='true'],
+html body.courtyard-studio .select2-container--default .select2-selection__choice {
+    color: var(--cw-tone-ink); background: var(--cw-clear-lens); box-shadow: var(--cw-pearl); border-color: transparent;
+}
+html body.courtyard-studio .select2-container--default .select2-results__option--highlighted[aria-selected=false] {
+    color: var(--cw-pair-ink); background-color: var(--cw-pair-light);
+}
+html body.courtyard-studio .select2-search--dropdown .select2-search__field {
+    border: var(--cw-list-border); border-radius: 9px; background: white; padding: 8px 10px; color: var(--cw-ink);
+}
+@supports (appearance: base-select) and selector(select::picker(select)) {
+    html body.courtyard-studio select:not(.select2-hidden-accessible,[multiple],[size]:not([size="1"])),
+    html body.courtyard-studio select:not(.select2-hidden-accessible,[multiple],[size]:not([size="1"]))::picker(select) {
+        appearance: base-select;
+    }
+    html body.courtyard-studio select:not(.select2-hidden-accessible,[multiple],[size]:not([size="1"])) {
+        align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; font-family: inherit;
+    }
+    html body.courtyard-studio select::picker-icon {
+        content: ''; flex: none; width: 7px; height: 7px; margin: -3px 4px 0 auto; rotate: 45deg;
+        color: var(--cw-accent); border: solid currentColor; border-width: 0 1.6px 1.6px 0;
+        transition: rotate var(--cw-motion-hover) var(--cw-motion-out);
+    }
+    html body.courtyard-studio select:open::picker-icon { rotate: -135deg; margin-top: 3px; }
+    html body.courtyard-studio select:open { border-color: var(--cw-tone); box-shadow: var(--cw-field-glint); }
+    html body.courtyard-studio select::picker(select) {
+        box-sizing: border-box; margin-block: 5px; padding: 6px; font-family: inherit; text-shadow: none;
+        min-inline-size: anchor-size(width); inline-size: max-content;
+        max-inline-size: min(620px, 90vw); max-block-size: min(390px, 48dvh);
+        scrollbar-width: thin; scrollbar-color: var(--cw-hairline) transparent; overscroll-behavior: contain;
+        border-radius: 21px; background: var(--cw-glass), var(--cw-list-surface); border: var(--cw-list-border);
+        color: var(--cw-ink); box-shadow: var(--cw-glass-edge), var(--cw-floating-shadow);
+        transform-origin: top center; opacity: 1; scale: 1;
+        transition: opacity var(--cw-motion-page-exit) ease-out, scale var(--cw-lift) var(--cw-settle), translate var(--cw-lift) var(--cw-settle);
+    }
+    @starting-style {
+        html body.courtyard-studio select:open::picker(select) { opacity: 0; scale: .9 .48; translate: 0 -6px; }
+    }
+    html body.courtyard-studio select:not([multiple],[size]:not([size="1"])) optgroup {
+        padding: 7px 3px 3px; color: var(--cw-muted); font-size: var(--cw-type-note) !important;
+        font-weight: 600; font-style: normal;
+    }
+    html body.courtyard-studio select optgroup + optgroup { margin-top: 4px; border-top: 1px solid var(--cw-line); }
+    html body.courtyard-studio select:not([multiple],[size]:not([size="1"])) option {
+        display: flex; gap: 10px; align-items: center; font-size: var(--cw-type-body) !important;
+        padding: 8px 11px; min-height: 36px; border-radius: 16px; color: var(--cw-ink);
+        line-height: 1.4; font-weight: 450; background-color: transparent; cursor: pointer;
+        white-space: normal; overflow-wrap: anywhere;
+    }
+    html body.courtyard-studio select option::checkmark { content: '✓'; color: var(--cw-accent); order: 1; margin-inline-start: auto; }
+    html body.courtyard-studio select:not([multiple],[size]:not([size="1"])) option:checked {
+        color: var(--cw-tone-ink); background: var(--cw-clear-lens); box-shadow: var(--cw-pearl); font-weight: 650;
+    }
+    html body.courtyard-studio select:not([multiple],[size]:not([size="1"])) option:is(:focus-visible,:hover):not(:disabled,:checked) {
+        background: var(--cw-pair-light); color: var(--cw-pair-ink); outline: none;
+    }
+    html body.courtyard-studio select:not([multiple],[size]:not([size="1"])) option:disabled {
+        color: var(--cw-disabled-text); background: var(--cw-disabled-fill); cursor: not-allowed;
+    }
+}
+html body.courtyard-studio :is(.cw-workbench-body, .cw-settings-pane, #cw-qq-binding, .cw-inspector-content, #rm_api_block) details > summary {
+    list-style: none; cursor: pointer; color: var(--cw-tone-ink); line-height: 1.5;
+    padding-block: 7px; border-radius: 7px; font-weight: 580;
+}
+html body.courtyard-studio :is(.cw-workbench-body, .cw-settings-pane, #cw-qq-binding, .cw-inspector-content, #rm_api_block) details > summary::before {
+    display: inline-block; content: ''; width: 7px; height: 7px; border: solid var(--cw-accent);
+    border-width: 1.6px 1.6px 0 0; margin: 0 12px 2px 3px; rotate: 45deg; transition: rotate var(--cw-motion-hover) var(--cw-motion-out);
+}
+html body.courtyard-studio :is(.cw-workbench-body, .cw-settings-pane, #cw-qq-binding, .cw-inspector-content, #rm_api_block) details[open] > summary::before { rotate: 135deg; }
+html body.courtyard-studio .cw-native-theme[hidden] { display: none !important; }
+
+/* Match the fields supplied by native settings drawers without replacing their listeners. */
+html body.courtyard-studio :is(#top-settings-holder .drawer-content,dialog.popup)
+:is(textarea, input:not([type]), input:is([type="number"],[type="text"],[type="url"],[type="password"],[type="search"],[type="email"])):not(.select2-search__field) {
+    background: var(--cw-control-fill) !important; color: var(--cw-ink) !important;
+    border: var(--cw-list-border); border-radius: 10px; text-shadow: none; caret-color: var(--cw-accent);
+}
+html body.courtyard-studio :is(#top-settings-holder,dialog.popup) :is(textarea,input)::placeholder {
+    color: var(--cw-muted); opacity: 1;
+}
+/* SillyTavern toggles up/down on its own drawers. Keep the keyboard target in place. */
+html body.courtyard-studio #top-settings-holder :is(.inline-drawer-toggle.inline-drawer-header,.standoutHeader.inline-drawer-header) {
+    border: var(--cw-list-border); background: var(--cw-control-fill); color: var(--cw-ink);
+    border-radius: 17px; min-height: 40px; padding: 6px 11px; background: var(--cw-soft-lens); box-shadow: var(--cw-soft-edge);
+}
+html body.courtyard-studio #top-settings-holder .inline-drawer-header:has(.inline-drawer-icon.up) {
+    background: var(--cw-clear-lens); color: var(--cw-tone-ink); box-shadow: var(--cw-pearl);
+}
+html body.courtyard-studio #top-settings-holder .inline-drawer-toggle.inline-drawer-header:hover {
+    background: var(--cw-glaze), var(--cw-pair-light); color: var(--cw-pair-ink);
+}
+html body.courtyard-studio #top-settings-holder .inline-drawer-header .inline-drawer-icon:is(.up,.down) {
+    display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; color: var(--cw-accent);
+    filter: none; border-radius: 8px;
+}
+html body.courtyard-studio #top-settings-holder .inline-drawer-header .inline-drawer-icon:is(.up,.down)::before {
+    content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0;
+    rotate: 45deg; translate: 0 -2px; transition: rotate var(--cw-motion-hover) var(--cw-motion-out);
+}
+html body.courtyard-studio #top-settings-holder .inline-drawer-header .inline-drawer-icon.up::before {
+    rotate: -135deg; translate: 0 2px;
+}
+html body.courtyard-studio .select2-container--default .select2-selection__placeholder,
+html body.courtyard-studio .select2-container--default .select2-search input::placeholder { color: var(--cw-muted); opacity: 1; }
+html body.courtyard-studio .select2-container--default.select2-container--open .select2-selection {
+    border-color: var(--cw-tone); box-shadow: var(--cw-field-glint);
+}
+html body.courtyard-studio .select2-container--default .select2-selection--single .select2-selection__arrow b {
+    position: absolute; width: 7px; height: 7px; margin: -6px 0 0 -4px; color: var(--cw-accent);
+    border: solid currentColor; border-width: 0 1.6px 1.6px 0; rotate: 45deg;
+}
+html body.courtyard-studio .select2-container--default.select2-container--open .select2-selection--single .select2-selection__arrow b {
+    rotate: -135deg; margin-top: -2px;
+}
+html body.courtyard-studio :is(#right-nav-panel,#PersonaManagement) .paginationjs-pages li.disabled {
+    opacity: 1; border-color: var(--cw-hairline);
+}
+html body.courtyard-studio :is(#right-nav-panel,#PersonaManagement) .paginationjs-pages li.disabled a {
+    opacity: 1; color: var(--cw-muted); background: var(--cw-tint);
+}

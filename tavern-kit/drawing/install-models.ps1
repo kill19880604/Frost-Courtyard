@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('anima38b','anima38bEncoder','mossEncoder','mossVae','mossInt8','all','modelscope')][string]$Asset = 'modelscope',
+    [ValidateSet('anima38b','anima38bEncoder','mossEncoder','mossVae','mossInt8','krea2Vae','krea2Encoder','krea2TurboInt8','krea2TurboFp8','krea2RawInt8','krea2','krea2Fp8','krea2Raw','krea2All','all','modelscope')][string]$Asset = 'modelscope',
     [ValidateRange(8,256)][int]$ChunkMiB = 64,
     [string]$MossModelScopeRepo = ''
 )
@@ -18,11 +18,20 @@ $models = [ordered]@{
     anima38b        = @('modelscope', 'lylogummy/Anima-3.8B', 'difussion_models/Anima-3.8B-v1.1.safetensors', 'diffusion_models/Anima-3.8B-v1.1.safetensors', 8809227318L, '4a458d26b21efa350073422f756d521b4397d9ca5964da4dc6bd9ae258a29629')
     mossEncoder     = @('modelscope', 'Comfy-Org/MOSS-Image', 'text_encoders/qwen3.5_9b_bf16.safetensors', 'text_encoders/qwen3.5_9b_bf16.safetensors', 19306312328L, '7e6e9f08d598f829cb940e60ac0c698e1f1c27a47daffd7e598cd78c78b4cc53')
     mossInt8        = @('hf-mirror',  'SumomoLee/MossYume-int8', 'diffusion_models/MossYume_v01_int8_convrot.safetensors', 'diffusion_models/MossYume_v01_int8_convrot.safetensors', 5413698934L, '66e48d87ebea81aa7742b900c7e1f623ecd11b82345f6c91f50161c9faa4d159')
+    krea2Vae        = @('modelscope', 'Comfy-Org/Krea-2', 'vae/qwen_image_vae.safetensors', 'vae/qwen_image_vae.safetensors', 253806246L, 'a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f')
+    krea2Encoder    = @('modelscope', 'Comfy-Org/Krea-2', 'text_encoders/qwen3vl_4b_fp8_scaled.safetensors', 'text_encoders/qwen3vl_4b_fp8_scaled.safetensors', 5242467968L, '54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094')
+    krea2TurboInt8  = @('modelscope', 'Comfy-Org/Krea-2', 'diffusion_models/krea2_turbo_int8_convrot.safetensors', 'diffusion_models/krea2_turbo_int8_convrot.safetensors', 13492686496L, '8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1')
+    krea2TurboFp8   = @('modelscope', 'Comfy-Org/Krea-2', 'diffusion_models/krea2_turbo_fp8_scaled.safetensors', 'diffusion_models/krea2_turbo_fp8_scaled.safetensors', 13141730784L, 'eb4dd8c612cfd10f64f25b057e6e6bbcb5737c94a7372177e456dbf7579502f1')
+    krea2RawInt8    = @('modelscope', 'Comfy-Org/Krea-2', 'diffusion_models/krea2_raw_int8_convrot.safetensors', 'diffusion_models/krea2_raw_int8_convrot.safetensors', 13492686496L, '5585a4a38c4bcfb6fde2d480a4aa6edf7f665721ebde56d30662c35a45f5fa5c')
 }
 
 $assets = switch ($Asset) {
-    'all'        { @($models.Keys) }
+    'all'        { @('mossVae', 'anima38bEncoder', 'anima38b', 'mossEncoder', 'mossInt8', 'krea2Vae', 'krea2Encoder', 'krea2TurboInt8') }
     'modelscope' { @('mossVae', 'anima38bEncoder', 'anima38b', 'mossEncoder') }
+    'krea2'      { @('krea2Vae', 'krea2Encoder', 'krea2TurboInt8') }
+    'krea2Fp8'   { @('krea2Vae', 'krea2Encoder', 'krea2TurboFp8') }
+    'krea2Raw'   { @('krea2Vae', 'krea2Encoder', 'krea2RawInt8') }
+    'krea2All'   { @('krea2Vae', 'krea2Encoder', 'krea2TurboInt8', 'krea2RawInt8') }
     default      { @($Asset) }
 }
 

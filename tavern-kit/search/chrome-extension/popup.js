@@ -41,4 +41,7 @@ document.querySelector('#site-form').onsubmit = event => {
     void grant([`${url.origin}/*`], url.hostname);
   } catch { status.textContent = '请填写 HTTPS 网站地址。'; }
 };
-document.querySelector('#tavern').onclick = () => chrome.tabs.create({ url: 'http://127.0.0.1:8000/' });
+document.querySelector('#tavern').onclick = async () => {
+  const cfg = await fetch(chrome.runtime.getURL('runtime.json'), { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
+  return chrome.tabs.create({ url: 'http://127.0.0.1:' + (Number.isInteger(cfg.web) ? cfg.web : 8000) + '/' });
+};

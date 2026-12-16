@@ -1,7 +1,8 @@
+import { historyJournal } from './history-journal.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { acceptMessage, sessionKey, splitText, validateBinding } from './core.mjs';
 import { OneBot } from './onebot.mjs';
@@ -33,6 +34,14 @@ import { ENDPOINTS } from '../config/endpoints.mjs';
 import { resolveTavernPaths } from '../config/paths.mjs';
 
 // The fixture uses this same HTTP coordinator with an isolated store and WebSocket.
+async function localServiceOnline(address) {
+  try {
+    const response = await fetch(address, { signal: AbortSignal.timeout(1500) });
+    await response.body?.cancel();
+    return response.ok;
+  } catch { return false; }
+}
+
 export function startQQServer({
   runtime = liveRuntime, port = ENDPOINTS.bridgePort, webPort = ENDPOINTS.webPort, backend = loadBackend(runtime.base),
   workspaceFile, charactersFile, k2Dir, oneBotOptions, now = Date.now, monitorMs = 1000,
@@ -66,7 +75,7 @@ export function startQQServer({
       if (streams.size) publish('qq', snapshot());
     }, 25);
   }
-  const tasks = createTaskService({ json, publish, root: path.resolve(base, '../..') });
+  const tasks = createTaskService({ json, publish, root: resolvedPaths.customDataDir || root });
   const workspace = createWorkspaceService({ root, json, publish, assertMediaIdle, storeFile: workspaceFile || (runtime === liveRuntime ? resolvedPaths.workspaceFile : undefined), webData: source, qqData: data });
   const histories = createHistoryCache();
   const pendingImages = new Map();
@@ -85,7 +94,9 @@ export function startQQServer({
   let sdCache = { version: '', value: null };
   function imageDefaults() {
     const file = path.join(source, 'settings.json');
-    const stat = fs.statSync(file), version = stat.mtimeMs + ':' + stat.size;
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stat) return {};
+    const version = stat.mtimeMs + ':' + stat.size;
     if (sdCache.version === version && sdCache.value) return sdCache.value;
     const sd = JSON.parse(fs.readFileSync(file, 'utf8')).extension_settings?.sd || {};
     sdCache = { version, value: { width: sd.width, height: sd.height, prefix: sd.prompt_prefix, negative: sd.negative_prompt } };
@@ -142,7 +153,20 @@ export function startQQServer({
     publish,
     port,
     webPort,
-    configFile: workspaceFile ? path.join(path.dirname(workspaceFile), 'agy-config.json') : undefined,
+    configFile: workspaceFile ? path.join(path.dirname(workspaceFile), 'agy-config.json') : resolvedPaths.agyConfigFile,
+    getAgent: () => agent, webImageDefaults: imageDefaults,
+    qqContext(job) {
+      const binding = state.bindings.find(b => b.id === job.binding.id);
+      if (!binding || job.account !== bot.account || !canEnqueue(replyPreferences()) || !sessionPreference(replyPreferences(), binding)) throw Error('会话授权已变更。');
+      const ctx = agentContext({ channel: 'qq', id: job.id }, workerOrigin);
+      ctx.config.webSearch = binding.webSearch === true && job.binding.webSearch === true;
+      return ctx;
+    },
+    qqHistory(job) {
+      const records = history(job.binding.id, job.account);
+      const i = records.findIndex(m => m.jobId === job.id);
+      return records.slice(Math.max(0, i - 32), Math.max(i, 0)).map(m => m.role + ' ' + (m.text || m.output?.map(v => v.text).join(' ') || '')).join('\n').slice(-12000);
+    },
     ...(agyOptions || {}),
   });
   const accountControl = new AccountControl(backend, backendToken, bot, () => alive('qq-adapter'));
@@ -169,13 +193,11 @@ export function startQQServer({
     try { persist(); }
     catch (error) { Object.assign(state, previous); throw error; }
   }
-  const historyMem = new Map();
-  const historyWrites = new Map();
+  const journal = historyJournal(storeDir, histories, notifyState);
   function chatFile(id, account) { return path.join(storeDir, `${account}-${id}.json`); }
   function history(id, account) {
     const f = chatFile(id, account);
-    if (historyMem.has(f)) return historyMem.get(f);
-    return histories.read(f);
+    return journal.read(f);
   }
   function assertMediaIdle(item) {
     if (item.channel !== 'qq') return;
@@ -186,39 +208,28 @@ export function startQQServer({
   }
   function writeHistory(job, messages, update) {
     const f = chatFile(job.binding.id, job.account);
-    const snapshot = [...messages];
-    historyMem.set(f, snapshot);
-    const payload = JSON.stringify(snapshot);
-    const prev = historyWrites.get(f) || Promise.resolve();
-    const next = prev.catch(() => {}).then(async () => {
-      await fs.promises.mkdir(path.dirname(f), { recursive: true });
-      await fs.promises.writeFile(f + '.tmp', payload);
-      await fs.promises.rename(f + '.tmp', f);
-      histories.invalidate(f);
-      if (historyWrites.get(f) === next) {
-        historyWrites.delete(f);
-        historyMem.delete(f);
-      }
-    }).catch(error => {
-      console.warn('[QQ] 历史异步落盘失败:', error.message);
-    });
-    historyWrites.set(f, next);
-    publish('history', { id: job.binding.id, account: job.account, total: snapshot.length, ...update });
+    journal.write(f, messages, update?.index);
+    publish('history', { id: job.binding.id, account: job.account, total: messages.length, ...update });
   }
   function append(job, message) {
-    const messages = history(job.binding.id, job.account);
+    const messages = [...history(job.binding.id, job.account)];
     messages.push({ ...message, jobId: job.id, time: new Date().toISOString() });
     writeHistory(job, messages);
   }
   async function prepareInputImages(job) {
-    const images = pendingImages.get(job.id);
-    pendingImages.delete(job.id);
-    job.inputMedia = images ? await saveQQImages({ data, job, images, bot, signal: lifetime.signal }).catch(() => []) : [];
-    const messages = history(job.binding.id, job.account);
+    if (job.inputMedia?.length) return;
+    const pending = pendingImages.get(job.id);
+    if (!pending) return;
+    await pending;
+  }
+  async function storeImages(job, images) {
+    job.inputMedia = await saveQQImages({ data, job, images, bot, signal: lifetime.signal }).catch(() => []);
+    const messages = [...history(job.binding.id, job.account)];
     const index = messages.findIndex(message => message.role === 'user' && message.jobId === job.id);
     if (index < 0) return;
     messages[index] = { ...messages[index], inputMedia: job.inputMedia };
     writeHistory(job, messages, { index, message: messages[index] });
+    persist();
   }
   function receive(event) {
     const preferences = replyPreferences();
@@ -227,12 +238,14 @@ export function startQQServer({
     const msg = acceptMessage(event, { enabled: true, bindings: state.bindings }, binding => sessionPreference(preferences, binding));
     if (!msg || state.seen.includes(msg.eventId)) return;
     state.seen.push(msg.eventId); state.seen = state.seen.slice(-3000);
-    if (msg.text.length > 12000) { persist(); return; }
+    if (msg.text.length > 12000) { serviceError = '一条 QQ 消息超过 12000 字，未进入队列。'; persist(); return; }
     const text = msg.kind === 'group' ? `${msg.nickname}（QQ ${msg.sender}）：${msg.text}` : msg.text;
     const { images, ...metadata } = msg;
     const job = { ...metadata, text, rawText: msg.text, id: randomUUID(), status: 'queued', created: Date.now(), output: [], sent: [] };
-    if (images?.length) pendingImages.set(job.id, images);
     state.jobs.push(job); state.jobs = trimJobs(state.jobs); append(job, { role: 'user', text, ...(msg.imageCount && { imageCount: msg.imageCount }) }); persist();
+    if (images?.length) pendingImages.set(job.id, storeImages(job, images)
+      .catch(error => { serviceError = 'QQ 图片保存失败 ' + error.message; notifyState(); })
+      .finally(() => pendingImages.delete(job.id)));
     if (job.binding.source === 'agy') void pumpAgyQueue();
   }
   function mediaPath(url) {
@@ -292,6 +305,7 @@ export function startQQServer({
       const verified = new Set((job.agent?.runs || []).filter(r => r.status === 'done').map(r => r.tool));
       if (['tavern_search', 'tavern_image', 'tavern_speech'].some(tool => !verified.has(tool))) body.error = body.toolWarning || '自检未完成全部三项工具，请查看执行记录。';
     }
+    if (job.binding.source !== 'agy') runtime.releaseWorker?.();
     await completeReply(job, body, run, {
       append, persist, send,
       prepareOutput(output) {
@@ -355,15 +369,17 @@ export function startQQServer({
         provider: backend.provider,
         transport: backend.transport,
         onebotUrl: backend.onebotUrl,
-        webuiUrl: backend.napcat?.webuiUrl || '',
+        webuiUrl: backend.launcher?.webuiUrl || '',
       },
       mutedGroups: [...mutedGroups.entries()].filter(([, until]) => until > now()).map(([groupId, until]) => ({ groupId, until })),
       agyQuota: agy.quota.snapshot(),
       adapterRunning: alive('qq-adapter'), online: bot.online, account: bot.account,
-      workerReady: workerReady(), preparing: Boolean(preparation), error: serviceError || bot.error,
+      workerReady: workerReady(), preparing: Boolean(preparation), error: journal.error || serviceError || bot.error,
       queue: { waiting: state.jobs.filter(j => j.status === 'queued').length, active: run.current, blocked },
       jobs: state.jobs.filter(j => pendingStatuses.includes(j.status) || recent.has(j.id)).map(job => ({
         id: job.id, label: job.binding.label, status: job.status, created: job.created, error: job.error,
+        uncertain: job.id === blocked && job.inFlight === job.sent.length && job.account === preferences.account,
+        canResume: job.id === blocked && !job.output.length && !job.operation && !job.sent.length && job.inFlight === undefined,
         sent: job.sent.length, total: job.output.length, operation: job.operation, compaction: job.compaction, toolWarning: job.toolWarning,
         diagnosticMedia: job.operation === 'agent-test' ? job.output.filter(item => ['image', 'audio'].includes(item.type)) : undefined,
         toolRuns: job.agent?.runs?.map(({ tool, status, phase, started, finished, error, result }) => ({
@@ -402,26 +418,33 @@ export function startQQServer({
   }
   function json(res, status, value) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); }
   async function bodyJson(req, limit = 200000) {
-    let text = '';
-    for await (const chunk of req) { text += chunk; if (text.length > limit) throw Error('请求太大。'); }
-    return text ? JSON.parse(text) : {};
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw Object.assign(Error('请求太大。'), { statusCode: 413 });
+      chunks.push(chunk);
+    }
+    return size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
   }
   function responseSignal(res) {
     const controller = new AbortController();
     res.once('close', () => { if (!res.writableEnded) controller.abort(); });
     return AbortSignal.any([controller.signal, lifetime.signal]);
   }
-  const buildFiles = [
-    path.join(root, 'tavern-kit/drawing/workflow.mjs'),
-    path.join(root, 'tavern-kit/drawing/service.mjs'),
-    path.join(root, 'tavern-kit/drawing/loras.mjs'),
-    path.join(root, 'tavern-kit/agent/executors.mjs'),
-    path.join(root, 'tavern-kit/qq/server.mjs'),
-  ];
-  const computeBuildId = () => buildFiles.map(file => {
-    try { const s = fs.statSync(file); return `${path.basename(file)}:${s.size}:${Math.trunc(s.mtimeMs)}`; }
-    catch { return `${path.basename(file)}:0:0`; }
-  }).join('|');
+  const buildDirs = ['qq', 'agy', 'agent', 'config', 'drawing', 'search', 'tasks', 'workspace', 'gateway', 'voice']
+    .map(dir => path.join(root, 'tavern-kit', dir)).concat(path.join(root, 'extensions/courtyard-workspace'));
+  function computeBuildId() {
+    const hash = createHash('sha256');
+    for (const dir of buildDirs) {
+      if (!fs.existsSync(dir)) continue;
+      for (const file of fs.readdirSync(dir).filter(f => /\.(?:m?js|css|py)$/.test(f)).sort()) {
+        const stat = fs.statSync(path.join(dir, file), { throwIfNoEntry: false });
+        if (stat) hash.update([path.basename(dir), file, stat.size, stat.mtimeMs].join(':'));
+      }
+    }
+    return hash.digest('hex').slice(0, 24);
+  }
   const bootBuildId = computeBuildId();
   const buildInfo = () => {
     const diskBuildId = computeBuildId();
@@ -445,10 +468,16 @@ export function startQQServer({
         });
       }
       const origin = req.headers.origin;
-      if (req.method === 'GET' && ['/api/library/file', '/api/history/image', '/api/drawing/k2/thumb', '/api/drawing/loras/thumb'].includes(url.pathname)) {
+      if (req.method === 'GET' && ['/api/drawing/draft', '/api/library/file', '/api/history/image', '/api/drawing/k2/thumb', '/api/drawing/loras/thumb'].includes(url.pathname)) {
         const referrer = req.headers.referer ? new URL(req.headers.referer).origin : '';
         if (!origins.has(origin || referrer)) return json(res, 403, { error: '请从本机酒馆查看素材。' });
         res.setHeader('Access-Control-Allow-Origin', origin || referrer);
+        if (url.pathname === '/api/drawing/draft') {
+          if (!webOrigins.has(origin || referrer)) return json(res, 403, { error: '请在主站查看草稿。' });
+          const png = await drawing.draft(url.searchParams.get('id'));
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          return res.end(png);
+        }
         if (drawingRoutes.handleThumb(res, url)) return;
         if (url.pathname === '/api/history/image') {
           const id = url.searchParams.get('id'), { account } = replyPreferences();
@@ -464,7 +493,7 @@ export function startQQServer({
       if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Methods', 'GET, POST'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, MCP-Protocol-Version, Mcp-Session-Id'); res.writeHead(204); return res.end(); }
       if (req.method === 'POST' && !req.headers['content-type']?.startsWith('application/json')) return json(res, 415, { error: '请求格式无效。' });
       const isReferenceUpload = url.pathname === '/api/drawing/references/local' && webOrigins.has(origin);
-      const body = req.method === 'POST' ? await bodyJson(req, isReferenceUpload ? referenceBodyLimit : undefined) : {};
+      const body = req.method === 'POST' ? await bodyJson(req, isReferenceUpload ? referenceBodyLimit : ['/api/agy/chat', '/api/agy/drawing'].includes(url.pathname) && webOrigins.has(origin) ? 18 * 1024 * 1024 : undefined) : {};
       if (lifetime.signal.aborted) return json(res, 503, { error: '酒馆正在停止。' });
       if (url.pathname === '/api/cleanup') {
         if (!webOrigins.has(origin)) return json(res, 403, { error: '请在网页酒馆管理空间。' });
@@ -473,6 +502,10 @@ export function startQQServer({
       }
       if (url.pathname.startsWith('/api/drawing/')) {
         if (!webOrigins.has(origin)) return json(res, 403, { error: '请在网页酒馆操作绘图工作台。' });
+        if (req.method === 'GET' && url.pathname === '/api/drawing/health') {
+          const online = await localServiceOnline(ENDPOINTS.comfyUrl + '/queue');
+          return json(res, 200, { online });
+        }
         if (await drawingRoutes.handle(req, res, url, body)) return;
       }
       if (await agentRoutes.handle(req, res, url, body, origin)) return;
@@ -513,6 +546,11 @@ export function startQQServer({
       if (url.pathname === '/api/search' && req.method === 'POST') {
         const controller = new AbortController();
         res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+        if (origin === workerOrigin) {
+          const active = state.jobs.find(j => j.id === run.current && j.status === 'working');
+          if (!active?.binding.webSearch || body.requiresLogin) throw Error('当前 QQ 会话未授权此搜索。');
+          return json(res, 200, await search.search({ ...body, provider: 'exa', fallbackToChrome: false, allowChrome: false }, controller.signal));
+        }
         const fallbackToChrome = body?.fallbackToChrome ?? (body?.provider !== 'exa');
         return json(res, 200, await search.search({ ...body, fallbackToChrome }, controller.signal));
       }
@@ -529,6 +567,11 @@ export function startQQServer({
           const job = claimNext(state.jobs, run, { enabled: canReply(preferences), online: bot.online, account: bot.account, bindings: state.bindings, isEnabled: binding => binding.source !== 'agy' && sessionPreference(preferences, binding) });
           if (job || head?.status !== oldStatus) persist();
           if (!job) return json(res, 200, { job: null });
+          try { runtime.authorizeWorker?.(job.binding); }
+          catch (error) {
+            job.status = 'held'; job.error = error.message; run.current = null; persist();
+            return json(res, 200, { job: null });
+          }
           if (job.imageCount) {
             await prepareInputImages(job);
             persist();
@@ -540,6 +583,20 @@ export function startQQServer({
         if (url.pathname === '/worker/heartbeat' && req.method === 'POST') return json(res, 200, { ok: true });
         if (url.pathname === '/worker/complete' && req.method === 'POST') { await complete(body); return json(res, 200, { ok: true }); }
         return json(res, 404, { error: '执行端接口不存在。' });
+      }
+      if (url.pathname === '/api/desktop' && webOrigins.has(origin)) {
+        const run = process.env.TAVERN_RUN_ID;
+        if (req.method === 'POST') {
+          if (!run || body.action !== 'focus') throw Error('未找到桌面主窗口。');
+          fs.writeFileSync(path.join(resolvedPaths.logsDir, 'focus-' + run), '');
+          return json(res, 200, { ok: true });
+        }
+        const exit = path.join(resolvedPaths.logsDir, 'last-exit.json');
+        const last = fs.existsSync(exit) ? JSON.parse(fs.readFileSync(exit, 'utf8')) : null;
+        const [drawingOnline, voiceOnline] = await Promise.all([ENDPOINTS.comfyUrl + '/queue', ENDPOINTS.voiceUrl + '/health'].map(localServiceOnline));
+        return json(res, 200, { drawingOnline, voiceOnline, managed: Boolean(run), main: Boolean(run && url.searchParams.get('main') === run),
+          last: last ? { failed: Boolean(last.error || last.remaining?.length), pending: last.pending, drafts: last.drafts, durationMs: last.durationMs } : null,
+          qq: bot.online ? '在线' : backend.mode === 'external' ? '外部 QQ 未连接，请检查程序和登录状态' : '离线' });
       }
       if (url.pathname === '/api/state' && req.method === 'GET') return json(res, 200, snapshot());
       if (url.pathname === '/api/contacts' && req.method === 'GET') return json(res, 200, await contacts(url.searchParams.get('refresh') === '1'));
@@ -625,40 +682,73 @@ export function startQQServer({
         } finally { run.manual = false; }
         return json(res, 200, snapshot());
       }
+      if (url.pathname === '/api/confirm-delivery' && req.method === 'POST') {
+        const job = queueHead(state.jobs);
+        if (!webOrigins.has(origin) || !job || body.id !== job.id || body.confirmed !== true || job.account !== bot.account
+            || !bot.online || !['review','held'].includes(job.status) || job.inFlight !== job.sent.length || !job.output[job.inFlight]) {
+          throw Error('请使用原账号核对当前未确认的消息。');
+        }
+        job.sent.push({ index: job.inFlight, manual: true });
+        delete job.inFlight;
+        job.status = job.sent.length === job.output.length ? 'done' : 'held';
+        job.error = job.status === 'held' ? '已确认这一段送达，剩余部分等待核对。' : '';
+        persist();
+        return json(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/resume' && req.method === 'POST') {
+        const job = queueHead(state.jobs);
+        if (!job || job.id !== body.id || run.current || run.manual || !['held', 'review'].includes(job.status)
+          || job.operation || job.output.length || job.sent.length || job.inFlight !== undefined) throw Error('只能继续尚未发送、没有结果的队首任务。');
+        const preferences = replyPreferences();
+        const binding = state.bindings.find(b => b.id === job.binding.id);
+        if (!binding || !canEnqueue(preferences) || job.account !== preferences.account || !sessionPreference(preferences, binding)
+          || ['kind','target','character'].some(k => binding[k] !== job.binding[k])) throw Error('请先确认原账号、角色与会话授权。');
+        if (!job.created || Date.now() - job.created > 86400000) throw Error('原消息已超过 24 小时，请跳过并重新发起。');
+        if (job.imageCount) {
+          if (job.inputMedia?.length !== job.imageCount) throw Error('原图片不完整，请跳过并重新发送。');
+          for (const item of job.inputMedia) mediaPath(item.url);
+        }
+        Object.assign(job, { binding, status: 'queued', error: '' });
+        delete job.agent;
+        persist();
+        if (binding.source === 'agy') void pumpAgyQueue();
+        return json(res, 200, { ok: true });
+      }
       if (url.pathname === '/api/resend' && req.method === 'POST') {
         const job = state.jobs.find(j => j.id === body.id);
         if (run.current || run.manual || state.jobs.some(j => j.status === 'sending')) throw Error('请等待当前任务完成后重发。');
         if (job && ['compact', 'regenerate', 'agent-test'].includes(job.operation)) throw Error('本机维护任务不向 QQ 发送消息。');
-        if (!job || !['held', 'review'].includes(job.status)) throw Error('没有可重新发送的结果。');
+        if (!job || !job.output.length || !['held', 'review'].includes(job.status)) throw Error('没有可重新发送的结果。');
         if (queueHead(state.jobs)?.id !== job.id) throw Error('请先处理队首任务，避免回复顺序改变。');
         if (job.inFlight !== undefined && body.confirmed !== true) throw Error('请先核对 QQ 是否已收到；结果不明时重发可能重复。');
         const preferences = replyPreferences();
-        if (job.account !== preferences.account || !canReply(preferences) || !sessionPreference(preferences, job.binding)) throw Error('请连接原账号和执行端，并确认已为此会话开启自动回复。');
+        if (job.account !== preferences.account || !(job.binding.source === 'agy' ? canEnqueue(preferences) : canReply(preferences)) || !sessionPreference(preferences, job.binding)) throw Error('请连接原账号和执行端，并确认已为此会话开启自动回复。');
         try { await send(job); } catch (error) { job.status = 'review'; job.error = error.message; persist(); throw error; }
         return json(res, 200, { ok: true });
       }
       if (url.pathname === '/api/shutdown' && req.method === 'POST') {
-        if (run.current || run.manual || state.jobs.some(j => j.status === 'sending')) throw Error('QQ 仍有生成或发送任务，请等待完成后停止。');
-        if (tasks.hub.snapshot().some(t => ['running', 'queued', 'cancelling'].includes(t.status))) throw Error('网页或 QQ 仍有生成任务，请在任务面板停止或等待完成后关闭。');
+        if (!webOrigins.has(origin) || (process.env.TAVERN_RUN_ID && body.run !== process.env.TAVERN_RUN_ID)) throw Error('请从本次启动的主窗口退出。');
+        const pending = state.jobs.filter(job => job.inFlight !== undefined).length;
         await stopServices();
-        json(res, 200, { ok: true }); server.close(); return;
+        const drafts = drawing.drafts().length;
+        json(res, 200, { ok: true, pending, drafts }); server.close(); return;
       }
       return json(res, 404, { error: '接口不存在。' });
     } catch (error) { if (!res.destroyed && !res.writableEnded) json(res, error.statusCode || 400, { error: error.message }); }
   });
   const search = new SearchRouter(installSearch(server));
-  const references = createReferenceLibrary({ root, search });
+  const references = createReferenceLibrary({ root, search, directory: path.join(resolvedPaths.dataDir, 'drawing-references') });
   const characterArchive = createCharacterArchive({
     file: charactersFile || (workspaceFile
       ? path.join(path.dirname(workspaceFile), 'drawing-characters.json')
-      : path.join(root, 'tavern-kit', 'data', 'drawing-characters.json')),
+      : resolvedPaths.charactersFile),
   });
   const k2Library = createK2Library({
-    dir: k2Dir || path.join(root, 'tavern-kit', 'data', 'k2-editorial'),
+    dir: k2Dir || resolvedPaths.k2Dir,
   });
   const loraCatalog = createLoraCatalog({
     root,
-    storeFile: workspaceFile ? path.join(path.dirname(workspaceFile), 'drawing-loras.json') : undefined,
+    storeFile: workspaceFile ? path.join(path.dirname(workspaceFile), 'drawing-loras.json') : resolvedPaths.lorasFile,
   });
   function matchAllCharacters(text) {
     const custom = characterArchive.matchText(text);
@@ -666,7 +756,7 @@ export function startQQServer({
     const fromK2 = k2Library.matchText(text).filter(c => !seen.has(c.booruTag || c.name.toLowerCase()));
     return [...custom, ...fromK2].slice(0, 4);
   }
-  const drawing = createDrawingService({ tasks: tasks.hub, publish, root, source, addMedia: input => workspace.store.addMedia(input), signal: lifetime.signal });
+  const drawing = createDrawingService({ draftDir: path.join(runtime === liveRuntime ? resolvedPaths.dataDir : storeDir, 'drawing-drafts'), tasks: tasks.hub, publish, root, source, addMedia: input => workspace.store.addMedia(input), signal: lifetime.signal });
   const drawingRoutes = createDrawingRoutes({
     drawing, references, characterArchive, k2Library, loraCatalog, matchAllCharacters, buildInfo, json, responseSignal,
   });
@@ -707,7 +797,7 @@ export function startQQServer({
     const job = state.jobs.find(j => j.id === run.current);
     if (job?.status === 'working' && job.binding?.source !== 'agy' && now() - workerSeen > 30000) {
       job.status = 'review'; job.error = '酒馆执行端已离线；未自动重试生成，请核对结果。';
-      run.current = null; persist();
+      run.current = null; runtime.releaseWorker?.(); persist();
     }
   }, monitorMs);
   let lastStatus = '';
@@ -722,12 +812,21 @@ export function startQQServer({
   let stopping;
   function stopServices() {
     return stopping ??= (async () => {
+      for (const job of state.jobs) {
+        if (job.status !== 'working') continue;
+        job.status = 'review';
+        job.error = '上次关闭时生成尚未完成，请核对后继续。';
+      }
+      const queueSave = Promise.resolve().then(persist);
       lifetime.abort();
       bot.stop(); clearInterval(monitor); clearInterval(streamKeepalive); clearTimeout(stateNotify); clearTimeout(pageCloseTimer); tasks.close();
       for (const stream of streams) stream.end();
       streams.clear(); search.close();
-      await Promise.all([workspace.ready.then(() => workspace.store.writes), agent.close(), agy.close(), preparation, workerPreparation, ...historyWrites.values()]);
-      await stopAll();
+      const results = await Promise.allSettled([queueSave, drawing.close(), agent.close(), agy.close(), preparation, workerPreparation, ...pendingImages.values()]);
+      results.push(...await Promise.allSettled([workspace.ready.then(() => workspace.store.writes), journal.flush(), stopAll()]));
+      runtime.releaseWorker?.();
+      const failure = results.find(r => r.status === 'rejected' && r.reason?.name !== 'AbortError');
+      if (failure) throw failure.reason;
     })();
   }
   return { server, async close() { await stopServices(); await new Promise(resolve => server.close(resolve)); } };

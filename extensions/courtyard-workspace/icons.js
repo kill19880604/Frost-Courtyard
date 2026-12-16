@@ -1,6 +1,14 @@
 // Lucide 0.468.0 (ISC, Feather portions MIT). See LICENSE-LUCIDE.txt.
 // Additional shared actions use locally authored paths with the same stroke treatment.
 const nodes = {
+    "pin": '<path d="m16 3 5 5-3 1-4 6v4L5 10h4l6-4zM9.5 14.5 3 21"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "chevron-left": '<path d="m15 6-6 6 6 6"/>',
+    "chevron-right": '<path d="m9 6 6 6-6 6"/>',
+    "code": '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    "message": '<path d="M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4ZM8 12h.1m3.9 0h.1m3.9 0h.1"/>',
+    "community": '<path d="M14 17H9l-6 4 1-5a8 8 0 1 1 10 1ZM18 8a6 6 0 0 1 2 9l1 4-5-2h-3"/>',
+    "key": '<circle cx="16" cy="8" r="5"/><path d="m12 12-9 9h5v-3h3v-3l3-3"/>',
     "volume-2": "<path d=\"m11 5-6 4H2v6h3l6 4V5Z\" /><path d=\"M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14\" />",
     "square": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\" />",
     "arrow-right": "<path d=\"M5 12h14m-6-6 6 6-6 6\" />",
@@ -41,17 +49,12 @@ const nodes = {
 
 nodes.notebook = '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v18M12 7h5M12 11h5M2 7h4M2 11h4M2 15h4"/>';
 
-const NEKO_EMBLEM_URL = new URL('./neko-emblem.png', import.meta.url).href;
-
 export function createIcon(name) {
     if (name === 'courtyard') {
-        const img = document.createElement('img');
-        img.className = 'cw-icon cw-neko-emblem';
-        img.src = NEKO_EMBLEM_URL;
-        img.alt = '';
-        img.decoding = 'async';
-        img.setAttribute('aria-hidden', 'true');
-        return img;
+        const mark = document.createElement('i');
+        mark.className = 'cw-icon cw-portrait';
+        mark.setAttribute('aria-hidden', 'true');
+        return mark;
     }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     for (const [key, value] of Object.entries({

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SearchRouter, pageUrl } from '../../search/router.mjs';
 import { decodeMcp, parseExaResults, isLoginWall, ExaClient } from '../../search/exa.mjs';
-import { parseSearchRequest } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/search-core.js';
+import { parseSearchRequest } from '../../../extensions/courtyard-workspace/search-core.js';
 
 const row = { title: '公开文章', url: 'https://example.com/article', snippet: '公开资料，顶部有登录按钮。' };
 const response = { query: '主题', searchedAt: '2026-11-15', provider: 'exa', results: [row] };

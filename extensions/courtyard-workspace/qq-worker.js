@@ -1,3 +1,4 @@
+import { readSecretState } from '/scripts/secrets.js';
 import { getContext } from '/scripts/extensions.js';
 import { sendMessageAsUser } from '/script.js';
 import { getChatCompletionModel, isChatImageInputSupported, model_list } from '/scripts/openai.js';
@@ -22,6 +23,7 @@ async function api(route, body = {}) {
   const result = await response.json(); if (!response.ok) throw Error(result.error || 'QQ 接入服务未完成请求。'); return result;
 }
 async function connect(binding, baseline) {
+  await readSecretState();
   const settings = ctx().chatCompletionSettings;
   const source = binding.source === 'inherit' ? baseline.source : binding.source;
   const model = binding.model || (source === 'deepseek' ? baseline.deepseek : baseline.custom);

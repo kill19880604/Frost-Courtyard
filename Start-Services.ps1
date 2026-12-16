@@ -1,11 +1,27 @@
 param([switch]$NoBrowser, [int]$ReadyTimeoutSeconds=180)
 $ErrorActionPreference='Stop'
 $taskRoot=$PSScriptRoot
-$taskLogs=Join-Path $taskRoot 'logs'
+if ($env:TAVERN_DATA_DIR) { $env:TAVERN_DATA_DIR=[IO.Path]::GetFullPath($env:TAVERN_DATA_DIR) }
+if ($env:TAVERN_WEB_DATA_DIR) { $env:TAVERN_WEB_DATA_DIR=[IO.Path]::GetFullPath($env:TAVERN_WEB_DATA_DIR) }
+if (!$NoBrowser) {
+ $desktop=Join-Path $taskRoot 'tavern-kit\Run-Desktop.ps1'
+ Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "'+$desktop+'" -ReadyTimeoutSeconds '+$ReadyTimeoutSeconds)
+ return
+}
+$taskLogs=if($env:TAVERN_DATA_DIR){ Join-Path $env:TAVERN_DATA_DIR 'logs' }else{ Join-Path $taskRoot 'logs' }
+$ports=@{web=8000;worker=8001;gateway=9090;comfy=8188;bridge=9190;voice=9880;onebot=9192}
+foreach ($key in @($ports.Keys)) {
+ $value=[Environment]::GetEnvironmentVariable('TAVERN_'+$key.ToUpperInvariant()+'_PORT')
+ if ($value) {
+  if ([int]$value -lt 1024 -or [int]$value -gt 65535) { throw ('Invalid port '+$key) }
+  $ports[$key]=[int]$value
+ }
+}
+if (($ports.Values | Sort-Object -Unique).Count -ne $ports.Count) { throw 'Duplicate Tavern ports' }
 New-Item -ItemType Directory -Force -Path $taskLogs | Out-Null
 $taskElapsed=[Diagnostics.Stopwatch]::StartNew()
 $taskHash=[System.Security.Cryptography.SHA256]::Create()
-$taskHashText=[BitConverter]::ToString($taskHash.ComputeHash([Text.Encoding]::UTF8.GetBytes($taskRoot.ToLowerInvariant()))).Replace('-','').Substring(0,20)
+$taskHashText=[BitConverter]::ToString($taskHash.ComputeHash([Text.Encoding]::UTF8.GetBytes($taskRoot.ToLowerInvariant()+'|'+$ports.web+'|'+$taskLogs))).Replace('-','').Substring(0,20)
 $taskMutex=[System.Threading.Mutex]::new($false,('Local\AI-Tavern-Startup-'+$taskHashText))
 $taskLock=$false
 try {
@@ -53,8 +69,13 @@ try {
  $env:TORCH_HOME=Join-Path $taskRoot 'cache\torch'
  $env:TORCHINDUCTOR_CACHE_DIR=Join-Path $taskRoot 'cache\torchinductor'
  $env:CUDA_CACHE_PATH=Join-Path $taskRoot 'cache\cuda'
+ $taskTmp=Join-Path $taskRoot 'cache\tmp'
+ New-Item -ItemType Directory -Force -Path $taskTmp | Out-Null
+ $env:TEMP=$taskTmp
+ $env:TMP=$taskTmp
+ $env:SQLITE_TMPDIR=$taskTmp
  $taskRunTag=Get-Date -Format 'yyyyMMdd-HHmmss'
- $taskPidFile=Join-Path $taskLogs 'managed-processes.json'
+ $taskPidFile=Join-Path $taskLogs $(if($env:TAVERN_RUN_ID){ 'desktop-processes.json' }else{ 'managed-processes.json' })
  $taskRecords=@()
  function Test-TavernService([string]$taskUrl) {
   # Refused localhost connections otherwise cost about two seconds each on Windows.
@@ -74,28 +95,6 @@ try {
    return [int]$taskResponse.StatusCode -eq 200
   } catch { return $false } finally { if($taskResponse) { $taskResponse.Close() } }
  }
- function Open-TavernBrowser {
-  if($NoBrowser) { return }
-  $taskBrowser = foreach($taskPath in @(
-   'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
-   'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
-   'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
-  )) {
-   $taskKey=Get-Item -LiteralPath $taskPath -ErrorAction SilentlyContinue
-   if($taskKey) {
-    $taskCandidate=$taskKey.GetValue('')
-    if($taskCandidate -and (Test-Path -LiteralPath $taskCandidate -PathType Leaf)) { $taskCandidate; break }
-   }
-  }
-  if(-not $taskBrowser) {
-   $taskBrowser = @($env:ProgramW6432, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) |
-    Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Google\Chrome\Application\chrome.exe' } |
-    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-  }
-  if(-not $taskBrowser) { Write-Warning 'Google Chrome was not found. Open http://127.0.0.1:8000/ in Chrome once installed.'; return }
-  try { Start-Process -FilePath $taskBrowser -ArgumentList 'http://127.0.0.1:8000/' -WindowStyle Normal }
-  catch { Write-Warning ('Could not open Chrome. Open http://127.0.0.1:8000/ in Chrome. '+$_.Exception.Message) }
- }
  function Read-TavernProcessRecords($taskValue) {
   foreach($taskEntry in $taskValue) {
    if($taskEntry -is [array]) { Read-TavernProcessRecords $taskEntry; continue }
@@ -112,9 +111,11 @@ try {
  }
  function Save-TavernRecords {
   $taskLive=@(Read-TavernProcessRecords $script:taskRecords)
-  ConvertTo-Json -InputObject $taskLive -Depth 4 | Set-Content -LiteralPath $taskPidFile -Encoding UTF8
+  ConvertTo-Json -InputObject $taskLive -Depth 4 | Set-Content -LiteralPath ($taskPidFile+'.tmp') -Encoding UTF8
+  if (Test-Path -LiteralPath $taskPidFile) { [IO.File]::Replace($taskPidFile+'.tmp',$taskPidFile,$taskPidFile+'.old'); [IO.File]::Delete($taskPidFile+'.old') }
+  else { [IO.File]::Move($taskPidFile+'.tmp',$taskPidFile) }
  }
- if(Test-Path -LiteralPath $taskPidFile) { $taskRecords=@(Read-TavernProcessRecords (Get-Content -LiteralPath $taskPidFile -Raw | ConvertFrom-Json)) }
+ if(!$env:TAVERN_RUN_ID -and (Test-Path -LiteralPath $taskPidFile)) { $taskRecords=@(Read-TavernProcessRecords (Get-Content -LiteralPath $taskPidFile -Raw | ConvertFrom-Json)) }
  $taskComfy=Join-Path $taskRoot 'ComfyUI_windows_portable'
  $taskPython=Join-Path $taskComfy 'python_embeded\python.exe'
  $taskGateway=Join-Path $taskRoot 'tavern-kit\gateway\server.mjs'
@@ -122,75 +123,49 @@ try {
  $taskMain=Join-Path $taskComfy 'ComfyUI\main.py'
  $taskVoice=Join-Path $taskRoot 'tavern-kit\voice\server.py'
  $taskQQ=Join-Path $taskRoot 'tavern-kit\qq\server.mjs'
+ $webDataArg=if($env:TAVERN_WEB_DATA_DIR){' --dataRoot "'+[IO.Path]::GetFullPath($env:TAVERN_WEB_DATA_DIR)+'"'}else{''}
  $taskServices=@(
-  @{name='gateway';exe=$taskNode;arguments=('"'+$taskGateway+'"');dir=(Join-Path $taskRoot 'tavern-kit');marker=$taskGateway;health='http://127.0.0.1:9090/health'},
-  @{name='sillytavern';exe=$taskNode;arguments=('"'+$taskTavern+'"');dir=(Join-Path $taskRoot 'SillyTavern');marker=$taskTavern;health='http://127.0.0.1:8000/'},
-  @{name='qq';exe=$taskNode;arguments=('"'+$taskQQ+'"');dir=(Join-Path $taskRoot 'tavern-kit\qq');marker=$taskQQ;health='http://127.0.0.1:9190/health'}
+  @{name='gateway';exe=$taskNode;arguments=('"'+$taskGateway+'"');dir=(Join-Path $taskRoot 'tavern-kit');marker=$taskGateway;health="http://127.0.0.1:$($ports.gateway)/health"},
+  @{name='sillytavern';exe=$taskNode;arguments=('"'+$taskTavern+'" --port '+$ports.web+' --browserLaunchEnabled false'+$webDataArg);dir=(Join-Path $taskRoot 'SillyTavern');marker=$taskTavern;health="http://127.0.0.1:$($ports.web)/"},
+  @{name='qq';exe=$taskNode;arguments=('"'+$taskQQ+'"');dir=(Join-Path $taskRoot 'tavern-kit\qq');marker=$taskQQ;health="http://127.0.0.1:$($ports.bridge)/health"}
  )
  if((Test-Path -LiteralPath $taskPython) -and (Test-Path -LiteralPath $taskMain)) {
-  $taskServices+=@{name='comfyui';exe=$taskPython;arguments=('-s "'+$taskMain+'" --windows-standalone-build --disable-auto-launch --listen 127.0.0.1 --port 8188 --disable-partner-nodes --lowvram --enable-dynamic-vram --preview-method latent2rgb');dir=$taskComfy;marker=$taskMain;health='http://127.0.0.1:8188/system_stats'}
+  $taskServices+=@{name='comfyui';exe=$taskPython;arguments=('-s "'+$taskMain+'" --windows-standalone-build --disable-auto-launch --listen 127.0.0.1 --port '+$ports.comfy+' --disable-partner-nodes --lowvram --enable-dynamic-vram --preview-method latent2rgb');dir=$taskComfy;marker=$taskMain;health="http://127.0.0.1:$($ports.comfy)/system_stats"}
  } else { Write-TavernProgress 'Optional module comfyui not present; continuing in core chat mode.' }
  $taskVoiceExe=Join-Path $taskRoot 'voice-env\Scripts\python.exe'
  if((Test-Path -LiteralPath $taskVoiceExe) -and (Test-Path -LiteralPath $taskVoice) -and (Test-Path -LiteralPath (Join-Path $taskRoot 'GPT-SoVITS'))) {
-  $taskServices+=@{name='voice';exe=$taskVoiceExe;arguments=('-u "'+$taskVoice+'"');dir=(Join-Path $taskRoot 'GPT-SoVITS');marker=$taskVoice;health='http://127.0.0.1:9880/health'}
+  $taskServices+=@{name='voice';exe=$taskVoiceExe;arguments=('-u "'+$taskVoice+'"');dir=(Join-Path $taskRoot 'GPT-SoVITS');marker=$taskVoice;health="http://127.0.0.1:$($ports.voice)/health"}
  } else { Write-TavernProgress 'Optional module voice not present; continuing without local TTS.' }
- # Reuse our processes while they are importing, before their HTTP port is ready.
- try { $taskInventory=@(Get-CimInstance Win32_Process -Filter "name = 'python.exe' OR name = 'node.exe'") } catch { $taskInventory=@() }
- # QQ runs the same server.js with its own data root; it is not the main chat server.
- $taskWorkerPids=@($taskInventory | Where-Object {
-  $_.CommandLine -and $_.CommandLine.IndexOf($taskTavern,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -match '(?i)(?:^|\s)--dataRoot(?:\s|=)'
- } | Select-Object -ExpandProperty ProcessId)
- $taskRecords=@($taskRecords | Where-Object { $_.name -ne 'sillytavern' -or $_.pid -notin $taskWorkerPids })
- foreach($taskService in $taskServices) {
-  foreach($taskEntry in $taskInventory) {
-   if($taskService.name -eq 'sillytavern' -and $taskEntry.ProcessId -in $taskWorkerPids) { continue }
-   if($taskEntry.ExecutablePath -eq $taskService.exe -and $taskEntry.CommandLine -and $taskEntry.CommandLine.IndexOf($taskService.marker,[StringComparison]::OrdinalIgnoreCase) -ge 0) {
-    $taskExisting=Get-Process -Id $taskEntry.ProcessId -ErrorAction SilentlyContinue
-    if($taskExisting) { Add-TavernProcess $taskService.name $taskExisting $taskService.exe }
+ foreach ($relative in @('extensions\courtyard-workspace','tavern-kit\search\chrome-extension')) {
+  $dir=Join-Path $taskRoot $relative
+  if (Test-Path -LiteralPath $dir) {
+   $runtimeFile=Join-Path $dir 'runtime.json'
+   $runtimeJson=ConvertTo-Json $ports -Compress
+   if (!(Test-Path -LiteralPath $runtimeFile) -or [IO.File]::ReadAllText($runtimeFile) -ne $runtimeJson) {
+    [IO.File]::WriteAllText($runtimeFile,$runtimeJson,[Text.UTF8Encoding]::new($false))
    }
   }
+ }
+ foreach($optional in @($taskServices | Where-Object { $_.name -in @('comfyui','voice') })) {
+  if (Test-TavernService $optional.health) {
+   if ($optional.name -eq 'voice') { $env:TAVERN_SHARED_VOICE='1' } else { $env:TAVERN_SHARED_COMFY='1' }
+  }
+ }
+ function Start-TavernComponent($service) {
+  $tag=$service.name+'-'+$taskRunTag
+  if ($service.retried) { $tag+='-retry' }
+  $process=Start-Process -FilePath $service.exe -ArgumentList $service.arguments -WorkingDirectory $service.dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskLogs ($tag+'.out.log')) -RedirectStandardError (Join-Path $taskLogs ($tag+'.err.log')) -PassThru
+  $service.started=$process
+  if (!$process.HasExited) { Add-TavernProcess $service.name $process $service.exe }
+  Save-TavernRecords
+  Write-TavernProgress ($service.name+' is starting in the background.')
+ }
+ foreach($taskService in $taskServices) {
   if(Test-TavernService $taskService.health) { Write-TavernProgress ($taskService.name+' is ready.'); continue }
   if(@($taskRecords | Where-Object { $_.name -eq $taskService.name }).Count) { Write-TavernProgress ('Waiting for the existing '+$taskService.name+' process.'); continue }
-  $taskProcess=Start-Process -FilePath $taskService.exe -ArgumentList $taskService.arguments -WorkingDirectory $taskService.dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskLogs ($taskService.name+'-'+$taskRunTag+'.out.log')) -RedirectStandardError (Join-Path $taskLogs ($taskService.name+'-'+$taskRunTag+'.err.log')) -PassThru
-  Add-TavernProcess $taskService.name $taskProcess $taskService.exe
-  Save-TavernRecords
-  Write-TavernProgress ($taskService.name+' is starting in the background.')
+  Start-TavernComponent $taskService
  }
  Save-TavernRecords
- $taskWait=[Diagnostics.Stopwatch]::StartNew()
- $taskPending=@($taskServices)
- $taskChatReady=$false
- while($taskPending.Count) {
-  $taskPending=@($taskPending | Where-Object {
-   if(Test-TavernService $_.health) { Write-TavernProgress ($_.name+' HTTP ready.'); $false } else { $true }
-  })
-  if(-not $taskChatReady -and 'gateway' -notin $taskPending.name -and 'sillytavern' -notin $taskPending.name) {
-   $taskChatReady=$true
-   Write-TavernProgress 'Chat and subscription bridge are ready.'
-   if(-not $NoBrowser) {
-    if($taskPending.Count) { Write-TavernProgress 'Opening Chrome. Image and speech services continue starting in the background.' }
-    else { Write-TavernProgress 'Opening Chrome.' }
-   }
-   Open-TavernBrowser
-  }
-  if(-not $taskPending.Count) { break }
-  foreach($taskService in $taskPending) {
-   $taskAlive=@(Read-TavernProcessRecords @($taskRecords | Where-Object { $_.name -eq $taskService.name }))
-   if(-not $taskAlive.Count) { throw ($taskService.name+' exited before it was ready. See the newest '+$taskService.name+' log in '+$taskLogs) }
-  }
-  if($taskWait.Elapsed.TotalSeconds -ge $ReadyTimeoutSeconds) { throw ('Still waiting for '+(($taskPending.name)-join ', ')+'. See '+$taskLogs+'. No duplicate process was started; run the launcher again to recheck.') }
-  Start-Sleep -Milliseconds 250
- }
- # A Windows venv can use a redirector process; record the actual speech server for shutdown.
- if($taskServices.name -contains 'voice') {
-  try {
-   $taskVoiceHealth=Invoke-RestMethod -Uri 'http://127.0.0.1:9880/health' -TimeoutSec 3
-   $taskVoiceProcess=Get-Process -Id $taskVoiceHealth.pid -ErrorAction Stop
-   $taskRecords=@($taskRecords | Where-Object { $_.name -ne 'voice' })
-   Add-TavernProcess 'voice' $taskVoiceProcess $taskVoiceProcess.Path
-   Save-TavernRecords
-  } catch {}
- }
  # Optional Scheme-B managed external OneBot protocol launch (LuckyLilliaBot / NapCatQQ via tavern-kit\qq\backend.json).
  $taskBackendFile=Join-Path $taskRoot 'tavern-kit\qq\backend.json'
  if(Test-Path -LiteralPath $taskBackendFile) {
@@ -204,7 +179,8 @@ try {
     $taskExtExe=if([IO.Path]::IsPathRooted($taskExt.exe)) { $taskExt.exe } else { [IO.Path]::GetFullPath((Join-Path $taskQqDir $taskExt.exe)) }
     $taskExtCwd=if($taskExt.cwd) { if([IO.Path]::IsPathRooted($taskExt.cwd)) { $taskExt.cwd } else { [IO.Path]::GetFullPath((Join-Path $taskQqDir $taskExt.cwd)) } } else { Split-Path -Parent $taskExtExe }
     $taskExtAlive=@(Read-TavernProcessRecords @($taskRecords | Where-Object { $_.name -in @('qq-external','napcat') }))
-    if($taskExtAlive.Count) {
+    $existingExt=Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($taskExtExe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $taskExtExe }
+    if($taskExtAlive.Count -or $existingExt) {
      Write-TavernProgress 'external QQ protocol backend is already running.'
     } elseif(Test-Path -LiteralPath $taskExtExe -PathType Leaf) {
      $savedProxy=@{}
@@ -216,11 +192,20 @@ try {
      [Environment]::SetEnvironmentVariable('no_proxy','*','Process')
      try {
       $taskExtArgs=@($taskExt.args | Where-Object { $_ -ne $null -and $_ -ne '' })
-      $taskExtProc=if($taskExtArgs.Count) {
-       Start-Process -FilePath $taskExtExe -ArgumentList $taskExtArgs -WorkingDirectory $taskExtCwd -WindowStyle Minimized -PassThru
-      } else {
-       Start-Process -FilePath $taskExtExe -WorkingDirectory $taskExtCwd -WindowStyle Minimized -PassThru
+      # Launch via CreateProcess (UseShellExecute=$false) so Windows Attachment Manager never pops
+      # an "Open File - Security Warning" dialog when the workspace inherits Low Mandatory Level.
+      $taskExtPsi=[Diagnostics.ProcessStartInfo]::new()
+      $taskExtPsi.FileName=$taskExtExe
+      $taskExtPsi.WorkingDirectory=$taskExtCwd
+      $taskExtPsi.UseShellExecute=$false
+      $taskExtPsi.CreateNoWindow=$true
+      if($taskExtArgs.Count) {
+       $taskExtPsi.Arguments=($taskExtArgs | ForEach-Object {
+        $s=[string]$_
+        if($s -match '[\s"]') { '"' + ($s -replace '"','\"') + '"' } else { $s }
+       }) -join ' '
       }
+      $taskExtProc=[Diagnostics.Process]::Start($taskExtPsi)
       Add-TavernProcess 'qq-external' $taskExtProc $taskExtExe
       Save-TavernRecords
       Write-TavernProgress ('external QQ backend started with proxy env stripped: '+(Split-Path -Leaf $taskExtExe))
@@ -233,7 +218,54 @@ try {
    }
   } catch { Write-TavernProgress ('external QQ managed launch skipped: '+$_.Exception.Message) }
  }
- Write-TavernProgress 'Ready: chat, subscription bridge, local image generation, and local speech are responding.'
+ $taskWait=[Diagnostics.Stopwatch]::StartNew()
+ $taskPending=@($taskServices)
+ $taskChatReady=$false
+ $unavailable=@()
+ while($taskPending.Count) {
+  $taskPending=@($taskPending | Where-Object {
+   if(Test-TavernService $_.health) {
+    Write-TavernProgress ($_.name+' HTTP ready.')
+    $false
+   } elseif ($_.started -and $_.started.HasExited) {
+    $service=$_
+    Write-TavernProgress ($service.name+' exited before ready. See '+$service.name+'-'+$taskRunTag+'*.err.log')
+    if (!$service.retried) {
+     $service.retried=$true
+     Start-TavernComponent $service
+     $true
+    } elseif ($service.name -in @('comfyui','voice')) {
+     $unavailable+=$service.name
+     Write-TavernProgress ($service.name+' unavailable after retry. See '+$taskLogs)
+     $false
+    } else {
+     throw ($service.name+' exited before it was ready. See '+$taskLogs)
+    }
+   } else { $true }
+  })
+  if(-not $taskChatReady -and 'gateway' -notin $taskPending.name -and 'sillytavern' -notin $taskPending.name -and 'qq' -notin $taskPending.name) {
+   $taskChatReady=$true
+   Write-TavernProgress 'Chat and subscription bridge are ready.'
+   if($env:TAVERN_RUN_ID) { [IO.File]::WriteAllText((Join-Path $taskLogs ('ready-'+$env:TAVERN_RUN_ID)),'') }
+  }
+  if(-not $taskPending.Count) { break }
+  if($taskWait.Elapsed.TotalSeconds -ge $ReadyTimeoutSeconds) { throw ('Still waiting for '+(($taskPending.name)-join ', ')+'. See '+$taskLogs+'. No duplicate process was started; run the launcher again to recheck.') }
+  Start-Sleep -Milliseconds 250
+ }
+ # A Windows venv can use a redirector process; record the actual speech server for shutdown.
+ if($taskRecords.name -contains 'voice') {
+  try {
+   $taskVoiceHealth=Invoke-RestMethod -Uri "http://127.0.0.1:$($ports.voice)/health" -TimeoutSec 3
+   $taskVoiceProcess=Get-Process -Id $taskVoiceHealth.pid -ErrorAction Stop
+   $taskRecords=@($taskRecords | Where-Object { $_.name -ne 'voice' })
+   Add-TavernProcess 'voice' $taskVoiceProcess $taskVoiceProcess.Path
+   Save-TavernRecords
+  } catch {}
+ }
+ Write-TavernProgress ('Ready: '+(($taskServices.name | Where-Object { $_ -notin $unavailable }) -join ', '))
+} catch {
+ Write-TavernProgress ('Startup failed: '+$_.Exception.Message)
+ throw
 } finally {
  if($taskLock) { $taskMutex.ReleaseMutex() }
  $taskMutex.Dispose()

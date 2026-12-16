@@ -1,3 +1,4 @@
+import { WORKER_PORT } from './endpoints.js';
 import { getContext } from '/scripts/extensions.js';
 import { getMaxContextSize, isGenerating, setSendButtonState } from '/script.js';
 import { captureOrigin, sameOrigin } from './media-results.js';
@@ -97,7 +98,7 @@ export async function interceptCompaction(coreChat, contextSize, abort, type, { 
         return !!command;
     } catch (error) {
         abort(true);
-        if (location.port !== '8001') toastr.error(error.message, '上下文压缩未完成');
+        if (location.port !== WORKER_PORT) toastr.error(error.message, '上下文压缩未完成');
         return true;
     }
 }

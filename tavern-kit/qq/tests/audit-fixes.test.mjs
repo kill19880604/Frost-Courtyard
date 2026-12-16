@@ -21,7 +21,7 @@ import { ANIMA_DEFAULT_NEGATIVE, MOSSYUME_DEFAULT_NEGATIVE } from '../../drawing
 import {
   formatArchiveCharacters, formatMotifRule, formatOutfitSelection,
   outfitConflictsWithMatteDStyle, splitDrawingPromptIssues, userHasOutfitOverride,
-} from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/drawing-motifs.js';
+} from '../../../extensions/courtyard-workspace/drawing-motifs.js';
 import { WorkspaceStore } from '../../workspace/store.mjs';
 
 const PNG_1X1 = Buffer.from(

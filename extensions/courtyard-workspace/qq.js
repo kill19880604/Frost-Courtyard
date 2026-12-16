@@ -8,7 +8,9 @@ import { syncRows } from './list-rows.js';
 import { onLayerEscape, pageHeading } from './layers.js';
 import { isMediaRemoved, mediaDeleteButton, mediaKey } from './media-management.js';
 import { mountAgyQuotaCard } from './agy-chat.js';
-import { BRIDGE_URL, DEFAULT_ONEBOT_REVERSE_URL } from './endpoints.js';
+import { agySelection, agyEffort, modelChoice, bindingModelGroups, appendBindingModels } from './model-catalog.js';
+import { onebotName, qqStatus } from './qq-provider.js';
+import { BRIDGE_URL } from './endpoints.js';
 
 const API = BRIDGE_URL;
 const statusNames = { queued: '排队中', working: '正在生成', sending: '正在发送', done: '已发送', held: '结果已保留', review: '需要核对', failed: '未完成', skipped: '已跳过' };
@@ -126,12 +128,12 @@ export function setupQQ({ button, closePanel }) {
   const login = button('获取 / 刷新二维码', 'contact-round', guarded(() => connect('qr')), 'cw-primary');
   const restore = button('恢复上次登录', 'rotate', guarded(() => connect('restore')));
   q('.cw-qq-login-actions').append(login, restore);
-  const napcatBox = document.createElement('div');
-  napcatBox.id = 'cw-qq-napcat-box';
-  napcatBox.className = 'cw-qq-napcat-box';
-  napcatBox.hidden = true;
-  q('.cw-qq-account-body > div').append(napcatBox);
-  mountAgyQuotaCard(q('.cw-qq-account-body > div'));
+  const connectionBox = document.createElement('div');
+  connectionBox.id = 'cw-qq-napcat-box';
+  connectionBox.className = 'cw-qq-napcat-box';
+  connectionBox.hidden = true;
+  q('.cw-qq-account-body > div').append(connectionBox);
+  const quotaCard = mountAgyQuotaCard(q('.cw-qq-account-body > div'));
   const contextPresets = document.createElement('div');
   contextPresets.className = 'cw-qq-context-presets';
   for (const [val, label] of [[32, '32K 极省'], [64, '64K 群推荐'], [128, '128K 标准'], [256, '256K 长文']]) {
@@ -166,7 +168,7 @@ export function setupQQ({ button, closePanel }) {
     const presets = (await api('/api/presets')).presets, preset = presets.find(p => p.id === presetControl.value);
     if (!preset) throw Error('请先选择预设。');
     if (binding() && binding().character !== preset.character) throw Error('已有会话的角色保持固定，请选择相同角色的预设。');
-    updateModels(preset.source + '|' + preset.model); updateEfforts(preset.effort); applyForm(preset);
+    updateModels(preset.source + '|' + preset.model, preset.effort); applyForm(preset);
     formDirty = true;
     tell('预设已填入。保存会话设置以应用。');
   })));
@@ -213,55 +215,58 @@ export function setupQQ({ button, closePanel }) {
   }
   function applyForm(values) {
     for (const [key, value] of Object.entries(values)) {
+      if (key === 'effort' || key === 'modelChoice') continue;
       const field = form.elements.namedItem(key); if (!field) continue;
       if (field.type === 'checkbox') field.checked = value; else field.value = value;
     }
   }
+  let savedAgyId = '';
   function updateEfforts(preferred = q('#cw-qq-effort').value || 'auto') {
     let [source, model] = q('#cw-qq-model').value.split('|');
     if (source === 'inherit') { const saved = getContext().chatCompletionSettings; source = saved.chat_completion_source; model = saved[source === 'deepseek' ? 'deepseek_model' : 'custom_model']; }
-    const supported = source === 'agy'
-      ? ['low', 'medium', 'high', 'xhigh']
-      : source === 'deepseek'
-        ? ['none', 'low', 'high', 'max']
-        : getEffortOptions(model_list.find(m => m.id === model));
-    const values = ['auto', ...supported];
-    if (!values.includes(preferred)) values.push(preferred);
+    const legacy = savedAgyId && modelChoice('agy', savedAgyId) === 'agy|' + model;
+    const agy = source === 'agy' ? agySelection(legacy ? savedAgyId : model, preferred) : null;
+    quotaCard.setModel(agy?.modelId || '');
+    const supported = source === 'deepseek' ? ['none', 'low', 'high', 'max'] : getEffortOptions(model_list.find(m => m.id === model));
+    const values = agy?.levels || ['auto', ...supported];
+    if (agy) preferred = agy.effort;
+    if (!values.includes(preferred)) preferred = 'auto';
     q('#cw-qq-effort').replaceChildren(...values.map(v => new Option(EFFORT_LABELS[v] || v, v)));
     q('#cw-qq-effort').value = preferred;
+    q('#cw-qq-effort').disabled = values.length === 1;
   }
-  function updateModels(saved) {
+  function updateModels(saved, preferred) {
     const source = document.querySelector('#cw-chat-model');
-    const values = [...(source?.options || [])].map(o => ({ label: o.textContent, value: o.value, provider: o.parentElement.label || '' }));
-    const signature = JSON.stringify([values, source?.value, model_list.map(m => [m.id, getEffortOptions(m)])]), choice = saved || q('#cw-qq-model').value || 'inherit';
+    const values = bindingModelGroups(source?.options || []);
+    const signature = JSON.stringify([values, source?.value, model_list.map(m => [m.id, getEffortOptions(m)])]);
+    if (saved) savedAgyId = saved.startsWith('agy|') ? saved.slice(4) : '';
+    const raw = saved || q('#cw-qq-model').value || 'inherit';
+    const choice = raw.startsWith('agy|') ? modelChoice('agy', raw.slice(4)) : raw;
+    if (raw !== choice && (!preferred || preferred === 'auto')) preferred = agyEffort(raw.slice(4));
     if (signature !== modelKey || saved) {
       modelKey = signature; const control = q('#cw-qq-model'); control.replaceChildren(new Option('沿用酒馆启动时的连接', 'inherit'));
-      for (const provider of ['Antigravity (反重力额度 · ACP)', 'ChatGPT Work', 'DeepSeek API']) {
-        const items = values.filter(v => v.provider === provider);
-        if (!items.length) continue;
-        const group = document.createElement('optgroup'); group.label = provider;
-        for (const v of items) group.append(new Option(v.label, v.value));
-        control.append(group);
-      }
+      appendBindingModels(control, values);
       if (![...control.options].some(o => o.value === choice)) control.add(new Option(choice.split('|').slice(1).join('|') || choice, choice));
       control.value = choice;
-      updateEfforts();
+      updateEfforts(preferred);
     }
   }
+  document.addEventListener('cw:models-loaded', () => { modelKey = ''; updateModels(); });
   q('#cw-qq-model').addEventListener('change', () => updateEfforts('auto'));
   function select(id) {
     if (selected) {
       if (formDirty) drafts.set(selected, { values: readForm(), revision: formRevision });
       manualDrafts.set(selected, q('#cw-qq-message').value);
     }
+    q('.cw-qq-start')?.remove();
     selected = id; historyKey = ''; contextKey = ''; historyIdentity = ''; historyMessages = []; form.reset();
     q('#cw-qq-message').value = manualDrafts.get(id) || '';
     const entry = current(), saved = binding(); if (!entry) return;
     const draft = drafts.get(id);
     const values = draft?.values || saved || { label: entry.label.slice(0, 80) };
     formDirty = Boolean(draft); formRevision = draft?.revision ?? state.revision;
-    updateModels(values.modelChoice || (saved?.source && saved.source !== 'inherit' ? `${saved.source}|${saved.model || getContext().chatCompletionSettings[saved.source === 'deepseek' ? 'deepseek_model' : 'custom_model']}` : 'inherit'));
-    updateEfforts(values.effort || 'auto'); applyForm(values);
+    updateModels(values.modelChoice || (saved?.source && saved.source !== 'inherit' ? `${saved.source}|${saved.model || getContext().chatCompletionSettings[saved.source === 'deepseek' ? 'deepseek_model' : 'custom_model']}` : 'inherit'), values.effort || 'auto');
+    applyForm(values);
     q('#cw-qq-character').disabled = !!saved;
     setText('#cw-qq-character-note', saved ? '角色已绑定。' : '');
     updateSelection(); renderList(); toggleSettings(!saved); tell(''); void guarded(loadHistory)();
@@ -272,8 +277,7 @@ export function setupQQ({ button, closePanel }) {
     const saved = binding();
     if (!saved) return;
     const model = saved.model || getContext().chatCompletionSettings[saved.source === 'deepseek' ? 'deepseek_model' : 'custom_model'];
-    updateModels(saved.source === 'inherit' ? 'inherit' : `${saved.source}|${model}`);
-    updateEfforts(saved.effort);
+    updateModels(saved.source === 'inherit' ? 'inherit' : `${saved.source}|${model}`, saved.effort);
     applyForm(saved);
     q('#cw-qq-character').disabled = true;
     setText('#cw-qq-character-note', '角色已绑定。');
@@ -300,13 +304,40 @@ export function setupQQ({ button, closePanel }) {
     setText('#cw-qq-reply-note', saved?.needsConfirmation ? '请确认会话，重新勾选并保存。'
       : !state.online ? '连接 QQ 后可保存。' : state.enabled ? '' : '开启总开关后生效。');
   }
+  function renderStart(visibleCount, total) {
+    const area = q('#cw-qq-history');
+    if (selected) return;
+    const [key, title, label, icon, next] = !state?.online
+      ? ['login', '连接 QQ 后读取好友和群聊', '账号与连接', 'plug', () => {
+          account.open = true;
+          account.querySelector('summary').focus({ preventScroll: true });
+        }]
+      : visibleCount
+        ? ['choose', '选择好友或群聊，查看消息和会话设置', '选择会话', 'contact-round', () => q('.cw-qq-session')?.focus()]
+        : total
+          ? ['clear', '没有符合筛选条件的会话', '清除筛选', 'rotate', () => {
+              q('#cw-qq-search').value = ''; filter = 'all'; renderList(); q('#cw-qq-search').focus();
+            }]
+          : syncing
+            ? ['pending', '正在同步好友和群聊…']
+            : ['sync', '还没有同步到联系人', '同步联系人', 'rotate', () => sync.click()];
+    if (area.firstElementChild?.dataset.start === key) return;
+    const box = document.createElement('div'), heading = document.createElement('strong');
+    box.className = 'cw-qq-start';
+    box.dataset.start = key;
+    heading.textContent = title;
+    box.append(heading);
+    if (next) box.append(button(label, icon, event => { event.stopPropagation(); next(); }, 'cw-primary'));
+    area.replaceChildren(box);
+  }
   function renderList() {
     const search = q('#cw-qq-search').value.trim().toLocaleLowerCase();
-    const signature = JSON.stringify([directory.updated, state?.bindings, filter, search, selected, syncing, state?.online]);
+    const signature = JSON.stringify([directory.account, directory.updated, state?.bindings, filter, search, selected, syncing, state?.online]);
     if (signature === listKey) return;
     listKey = signature;
     const all = entries(), visible = all.filter(e => (filter === 'all' || filter === e.kind) && `${e.label} ${e.target}`.toLocaleLowerCase().includes(search));
-    for (const tab of q('.cw-qq-filters').children) tab.setAttribute('aria-pressed', String(tab.dataset.filter === filter));
+    renderStart(visible.length, all.length);
+    for (const tab of q('.cw-qq-filters').querySelectorAll('button')) tab.setAttribute('aria-pressed', String(tab.dataset.filter === filter));
     const list = q('#cw-qq-list'), savedById = new Map((state?.bindings || []).map(b => [b.id, b]));
     list.toggleAttribute('data-long', visible.length >= 200);
     syncRows(list, visible.map(entry => ({ ...entry, saved: savedById.get(entry.id) })), entry => entry.id, initial => {
@@ -316,15 +347,23 @@ export function setupQQ({ button, closePanel }) {
       text.replaceChildren(name, note);
       return { element: item, update(entry) {
         const saved = entry.saved;
-        const label = `${entry.kind === 'group' ? '群聊' : '好友'} · ${saved ? saved.needsConfirmation ? '待确认' : saved.enabled ? '已启用' : '已暂停' : '待配置'}`;
+        const statusText = saved ? (saved.needsConfirmation ? '待确认' : saved.enabled ? '已启用' : '已暂停') : '待配置';
+        const statusState = saved ? (saved.needsConfirmation ? 'pending' : saved.enabled ? 'active' : 'paused') : 'unconfigured';
+        const label = `${entry.kind === 'group' ? '群聊' : '好友'} · ${statusText}`;
         const current = String(selected === entry.id), title = `${entry.label} · ${entry.target}`;
         if (item.getAttribute('aria-current') !== current) item.setAttribute('aria-current', current);
         if (item.title !== title) item.title = title;
         if (name.textContent !== entry.label) name.textContent = entry.label;
         if (note.textContent !== label) note.textContent = label;
+        if (note.dataset.state !== statusState) note.dataset.state = statusState;
       } };
     });
-    if (!visible.length) { const p = document.createElement('p'); p.className = 'cw-qq-empty'; p.textContent = syncing ? '正在读取好友和群聊…' : search ? '没有匹配的联系人。' : state?.online ? '暂时没有此类会话。可同步联系人重试。' : '在上方展开「账号与连接」开始登录。'; list.append(p); }
+    if (!visible.length) { const p = document.createElement('p'); p.className = 'cw-qq-empty'; p.textContent = syncing ? '正在读取好友和群聊…' : search ? '没有匹配的联系人。' : state?.online ? '暂时没有此类会话。可同步联系人重试。' : '尚未连接 QQ。'; list.append(p); }
+    if (!syncing && !q('#cw-qq-directory-note').textContent.trim() && all.length) {
+      const fCount = all.filter(c => c.kind === 'private').length;
+      const gCount = all.filter(c => c.kind === 'group').length;
+      q('#cw-qq-directory-note').textContent = `已保存会话：好友 ${fCount} · 群聊 ${gCount}${state?.online ? '' : '（待连接）'}`;
+    }
   }
   async function syncContacts(force = false) {
     if (syncing || !state?.online) return; syncing = true; sync.disabled = true;
@@ -333,10 +372,14 @@ export function setupQQ({ button, closePanel }) {
       const result = await api(`/api/contacts${force ? '?refresh=1' : ''}`);
       if (result.account !== state.account) return;
       directory = result; renderList();
-      q('#cw-qq-directory-note').textContent = `好友 ${directory.contacts.filter(c => c.kind === 'private').length} · 群聊 ${directory.contacts.filter(c => c.kind === 'group').length}`;
+      const allEntries = entries();
+      const friendCount = allEntries.filter(c => c.kind === 'private').length;
+      const groupCount = allEntries.filter(c => c.kind === 'group').length;
+      const pendingCount = (state?.bindings || []).filter(b => b.needsConfirmation).length;
+      q('#cw-qq-directory-note').textContent = `好友 ${friendCount} · 群聊 ${groupCount}${pendingCount ? `（含待确认 ${pendingCount}）` : ''}`;
       if (result.errors.length) tell(result.errors.join('；'), true);
       else if (force) tell('好友和群聊已同步。');
-    } catch (error) { tell(error.message, true); }
+    } catch (error) { q('#cw-qq-directory-note').textContent = '同步失败，可重新同步。'; tell(error.message, true); }
     finally { syncing = false; sync.disabled = !state?.online; renderList(); }
   }
   async function loadHistory(older = false) {
@@ -438,31 +481,31 @@ export function setupQQ({ button, closePanel }) {
     if (!state?.online && connection.connected) q('#cw-qq-status').textContent = 'QQ 已登录 · 正在连接酒馆';
     const external = connection.managedLogin === false;
     if (external) q('#cw-qq-login-status').textContent = connection.message;
-    const isExternalReverse = connection.transport === 'reverse' || connection.provider === 'napcat' || (external && Boolean(connection.webuiUrl));
-    napcatBox.hidden = !isExternalReverse;
-    const extKey = isExternalReverse ? JSON.stringify([connection.transport, connection.provider, connection.onebotUrl, connection.tokenPreview, connection.webuiUrl]) : '';
-    if (isExternalReverse && napcatBox.dataset.key !== extKey) {
-      napcatBox.dataset.key = extKey;
-      napcatBox.replaceChildren();
+    const showConnection = external && Boolean(connection.onebotUrl || connection.webuiUrl);
+    connectionBox.hidden = !showConnection;
+    const extKey = showConnection ? JSON.stringify([connection.transport, connection.provider, connection.onebotUrl, connection.tokenConfigured, connection.webuiUrl]) : '';
+    if (showConnection && connectionBox.dataset.key !== extKey) {
+      connectionBox.dataset.key = extKey;
+      connectionBox.replaceChildren();
       const info = document.createElement('p');
       info.className = 'cw-qq-note';
-      info.textContent = `${connection.transport === 'reverse' ? '反向 WS' : '正向 WS'}：${connection.onebotUrl || DEFAULT_ONEBOT_REVERSE_URL}${connection.tokenPreview ? ` · Token ${connection.tokenPreview}` : ''}`;
+      info.textContent = [connection.transport === 'reverse' ? '反向 WS' : '正向 WS', connection.onebotUrl, connection.tokenConfigured && '已配置令牌'].filter(Boolean).join(' · ');
       const row = document.createElement('div');
       row.className = 'cw-inline-actions';
-      row.append(button('复制 WS 地址', 'copy', async () => {
-        await navigator.clipboard.writeText(connection.onebotUrl || DEFAULT_ONEBOT_REVERSE_URL);
+      if (connection.onebotUrl) row.append(button('复制 WS 地址', 'copy', async () => {
+        await navigator.clipboard.writeText(connection.onebotUrl);
         tell('已复制 OneBot WS 地址。');
       }));
-      if (connection.webuiUrl) {
+      if (/^https?:\/\//i.test(connection.webuiUrl)) {
         const link = document.createElement('a');
         link.className = 'cw-button';
         link.href = connection.webuiUrl;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = connection.provider === 'napcat' ? '打开 NapCat WebUI' : '打开 LLBot WebUI';
+        link.textContent = '打开 ' + onebotName(connection) + ' WebUI';
         row.append(link);
       }
-      napcatBox.append(info, row);
+      connectionBox.append(info, row);
     }
     login.hidden = external || connection.connected && state?.workerReady;
     restore.hidden = external || connection.connected;
@@ -510,12 +553,19 @@ export function setupQQ({ button, closePanel }) {
     detail.dataset.job = id; detail.append(title, trace);
     const preview = document.createElement('div'); preview.className = 'cw-qq-diagnostic-media';
     const clear = button('清理自检结果', 'trash', guarded(async () => { await api('/api/agent/test/clear', { id }); await refresh(true); }));
+    const resume = button('继续处理', 'arrow-right', guarded(async () => {
+      await api('/api/resume', { id }); await refresh(true);
+    }));
+    const confirmDelivery = button('已核实送达', 'check', guarded(async () => {
+      if (!window.confirm('已在 QQ 里看到这段消息？确认后将标记为已送达。')) return;
+      await api('/api/confirm-delivery', { id, confirmed: true }); await refresh(true);
+    }));
     const resend = button('核对后重发', 'arrow-right', guarded(async () => {
       if (!window.confirm('请先在 QQ 核对送达状态。确认后重发尚未确认的消息。')) return;
       await api('/api/resend', { id, confirmed: true }); await refresh(true);
     }));
     const skip = button('跳过并保留记录', 'x', guarded(async () => { await api('/api/skip', { id }); await refresh(true); }));
-    row.append(heading, report, warning, detail, preview, clear, resend, skip);
+    row.append(heading, report, warning, detail, preview, clear, resume, confirmDelivery, resend, skip);
     let signature, traceKey;
     return { element: row, update(job) {
       const next = JSON.stringify(job);
@@ -561,7 +611,9 @@ export function setupQQ({ button, closePanel }) {
         return { element, update() {} };
       });
       clear.hidden = job.operation !== 'agent-test' || ['queued', 'working', 'sending'].includes(job.status);
-      resend.hidden = local || !['held', 'review'].includes(job.status) || !job.total;
+      resume.hidden = !job.canResume;
+      confirmDelivery.hidden = !job.uncertain;
+      resend.hidden = local || !['held', 'review'].includes(job.status) || !job.total || job.sent >= job.total;
       skip.hidden = !['queued', 'held', 'review', 'failed'].includes(job.status);
     } };
   }
@@ -593,17 +645,11 @@ export function setupQQ({ button, closePanel }) {
       if (previous && previous.serverId !== next.serverId) retiredServer = previous.serverId;
       state = next; snapshots++;
       if (previous?.preferenceAccount && previous.preferenceAccount !== state.preferenceAccount) {
-        directory = { contacts: [], errors: [] }; selected = ''; drafts.clear(); manualDrafts.clear();
+        directory = { contacts: [], errors: [] }; selected = ''; listKey = ''; drafts.clear(); manualDrafts.clear();
         form.reset(); formDirty = false; historyIdentity = ''; historyMessages = []; q('#cw-qq-history').replaceChildren();
         toggleSettings(false);
       }
-      const connection = state.online
-        ? `QQ ${state.account} 已连接${state.workerReady || state.backend?.mode === 'napcat' ? '' : ' · 聊天服务准备中'}`
-        : state.preparing ? '正在准备 QQ 连接…'
-          : state.backend?.mode === 'napcat' ? `NapCatQQ 反向 WS 等待连入 · ${state.backend.onebotUrl || DEFAULT_ONEBOT_REVERSE_URL}`
-            : state.backend?.mode === 'external' ? '外部 OneBot 未连接 · 检查外部端登录与接口'
-              : 'QQ 未连接';
-      setText('#cw-qq-status', connection);
+      setText('#cw-qq-status', qqStatus(state));
       q('#cw-qq-account').dataset.online = String(state.online);
       renderReplySwitch();
       sync.disabled = syncing || !state.online;
@@ -623,11 +669,19 @@ export function setupQQ({ button, closePanel }) {
   form.addEventListener('input', () => { formDirty = true; });
   form.addEventListener('submit', guarded(async event => {
     event.preventDefault(); const entry = current(); if (!entry) return;
-    const value = readForm(), [source, model = ''] = value.modelChoice.split('|');
+    const value = readForm(), [source, id = ''] = value.modelChoice.split('|');
+    const selectedId = savedAgyId && modelChoice('agy', savedAgyId) === value.modelChoice ? savedAgyId : id;
+    const model = source === 'agy' ? agySelection(selectedId, value.effort).modelId : id;
     if (formSaving || !state.online) return;
     const submit = q('#cw-qq-save'), label = submit.textContent;
     formSaving = true; submit.disabled = true; submit.textContent = '正在保存…'; submit.setAttribute('aria-busy', 'true');
     try {
+      const previous = state.bindings.find(item => item.id === entry.id);
+      if (source === 'agy' && value.enabled && (previous?.source !== source || previous.model !== model || previous.effort !== value.effort)) {
+        submit.textContent = '正在确认 AGY 模型…';
+        await api('/api/agy/select', { modelId: model, effort: value.effort });
+        if (selected !== entry.id) return;
+      }
       const { state: saved } = await api('/api/binding', { ...value, ...writeVersion(), revision: formRevision, kind: entry.kind, target: entry.target, source, model });
       drafts.delete(entry.id);
       await refreshPage(saved);

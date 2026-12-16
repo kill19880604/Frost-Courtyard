@@ -1,5 +1,19 @@
 $ErrorActionPreference = 'Stop'
-$taskPidFile = Join-Path $PSScriptRoot 'logs\managed-processes.json'
+$logs = if ($env:TAVERN_DATA_DIR) { Join-Path $env:TAVERN_DATA_DIR 'logs' } else { Join-Path $PSScriptRoot 'logs' }
+$desktop = Join-Path $logs 'desktop.json'
+if (Test-Path -LiteralPath $desktop) {
+    $state = Get-Content -LiteralPath $desktop -Encoding UTF8 -Raw | ConvertFrom-Json
+    $supervisor = Get-Process -Id $state.pid -ErrorAction SilentlyContinue
+    if ($state.run -match '^[a-f0-9]{32}$' -and $supervisor -and $supervisor.StartTime.ToUniversalTime().Ticks -eq ([datetime]$state.created).ToUniversalTime().Ticks) {
+        [IO.File]::WriteAllText((Join-Path $logs ('stop-'+$state.run)),'')
+        if (!$supervisor.WaitForExit(30000)) { throw 'Desktop shutdown timed out.' }
+        $result = Get-Content -LiteralPath (Join-Path $logs 'last-exit.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($result.error -or $result.remaining.Count -or $result.run -ne $state.run) { throw ('Incomplete exit: '+$result.error) }
+        Write-Host 'All owned services have exited.'
+        return
+    }
+}
+$taskPidFile = Join-Path $logs 'managed-processes.json'
 if (-not (Test-Path -LiteralPath $taskPidFile)) {
     Write-Host 'No services started by this launcher were recorded.'
     exit 0
@@ -33,6 +47,11 @@ $managedPorts = [ordered]@{
     qq          = 9190
 }
 
+foreach ($key in @($managedPorts.Keys)) {
+    $name = @{sillytavern='WEB';gateway='GATEWAY';qq='BRIDGE';comfyui='COMFY';voice='VOICE'}[$key]
+    $value = [Environment]::GetEnvironmentVariable('TAVERN_'+$name+'_PORT')
+    if ($value) { $managedPorts[$key]=[int]$value }
+}
 $stopped = [System.Collections.Generic.List[string]]::new()
 $stillRunning = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
@@ -48,7 +67,7 @@ foreach ($taskRecord in @(Read-TavernProcessRecords $taskRecordData | Sort-Objec
 
     if ($taskRecord.name -eq 'qq') {
         try {
-            Invoke-RestMethod -Uri 'http://127.0.0.1:9190/api/shutdown' -Method Post -Headers @{ Origin = 'http://127.0.0.1:8000' } -ContentType 'application/json' -Body '{}' -TimeoutSec 15 | Out-Null
+            Invoke-RestMethod -Uri "http://127.0.0.1:$($managedPorts.qq)/api/shutdown" -Method Post -Headers @{ Origin = "http://127.0.0.1:$($managedPorts.sillytavern)" } -ContentType 'application/json' -Body '{}' -TimeoutSec 15 | Out-Null
             Write-Host 'QQ and its background runtime stopped.'
             $stopped.Add('qq')
         } catch {
@@ -76,7 +95,7 @@ foreach ($taskRecord in @(Read-TavernProcessRecords $taskRecordData | Sort-Objec
 
     if ($taskRecord.name -eq 'comfyui') {
         try {
-            $taskQueue = Invoke-RestMethod -Uri 'http://127.0.0.1:8188/queue' -TimeoutSec 3
+            $taskQueue = Invoke-RestMethod -Uri "http://127.0.0.1:$($managedPorts.comfyui)/queue" -TimeoutSec 3
             if ($taskQueue.queue_running.Count -or $taskQueue.queue_pending.Count) {
                 $msg = 'ComfyUI is generating. Wait for it to finish before stopping.'
                 Write-Host $msg
@@ -86,14 +105,14 @@ foreach ($taskRecord in @(Read-TavernProcessRecords $taskRecordData | Sort-Objec
             }
             # Best-effort model & memory unload before terminating ComfyUI.
             try {
-                Invoke-RestMethod -Uri 'http://127.0.0.1:8188/free' -Method Post -ContentType 'application/json' -Body '{"unload_models":true,"free_memory":true}' -TimeoutSec 5 | Out-Null
+                Invoke-RestMethod -Uri "http://127.0.0.1:$($managedPorts.comfyui)/free" -Method Post -ContentType 'application/json' -Body '{"unload_models":true,"free_memory":true}' -TimeoutSec 5 | Out-Null
             } catch {}
         } catch {}
     }
 
     if ($taskRecord.name -eq 'voice') {
         try {
-            $taskSpeech = Invoke-RestMethod -Uri 'http://127.0.0.1:9880/health' -TimeoutSec 3
+            $taskSpeech = Invoke-RestMethod -Uri "http://127.0.0.1:$($managedPorts.voice)/health" -TimeoutSec 3
             if ($taskSpeech.busy) {
                 $msg = 'Speech is generating. Stop it in the voice panel before stopping this service.'
                 Write-Host $msg

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readdir, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { DRAWING_REFERENCE_DIR } from '../drawing/references.mjs';
+import { resolveTavernPaths } from '../config/paths.mjs';
 import { referenceId } from '../drawing/workflow.mjs';
 
 const day = 86400000;
@@ -15,11 +15,12 @@ function inside(root, file) {
 }
 
 export function createGlobalCleanup({ root, source, getProtected, now = Date.now }) {
-  const referenceDir = path.join(root, DRAWING_REFERENCE_DIR);
+  const paths = resolveTavernPaths({ root });
+  const referenceDir = path.join(paths.dataDir, 'drawing-references');
   const known = [
     { key: 'preview', name: 'ComfyUI 临时预览', directory: path.join(root, comfy, 'temp'), age: day, matches: name => /\.(png|jpe?g|webp)$/i.test(name) },
     { key: 'references', name: '未引用的识图参考图', directory: referenceDir, age: 7 * day, matches: referenceId },
-    { key: 'logs', name: '历史运行日志', directory: path.join(root, 'logs'), age: 7 * day, matches: name => logPattern.test(name) },
+    { key: 'logs', name: '历史运行日志', directory: paths.logsDir, age: 7 * day, matches: name => logPattern.test(name) },
     { key: 'staging', name: '中断的图片写入', directory: path.join(root, comfy, 'output', 'Drawing'), age: day / 4, matches: name => drawingTemp.test(name) },
     { key: 'staging', name: '中断的图片写入', directory: path.join(source, 'user', 'images'), age: day / 4, matches: name => drawingTemp.test(name) },
     { key: 'staging', name: '中断的参考图导入', directory: referenceDir, age: day / 4,

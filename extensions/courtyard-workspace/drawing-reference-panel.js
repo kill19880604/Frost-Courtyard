@@ -1,4 +1,6 @@
-import { isChatImageInputSupported } from '/scripts/openai.js';
+import { getContext } from '/scripts/extensions.js';
+import { drawingVision } from './connection-state.js';
+import { completeDrawing } from './drawing-model.js';
 import { CHAT_IMAGE_BYTES, CHAT_IMAGE_COUNT } from '/scripts/vision-input.js';
 import { BRIDGE, bridge } from './bridge-client.js';
 
@@ -324,7 +326,7 @@ export function setupDrawingReferences({ panel, button, brief, changed }) {
             const lists = groups.map(group => group.results.filter(row => !isThumbnail(row)));
             const pool = Array.from({ length: referenceLimit }, (_, i) => lists.flatMap(rows => rows.slice(i, i + 1)))
                 .flat().slice(0, referenceLimit);
-            if (!pool.length || !isChatImageInputSupported()) {
+            if (!pool.length || !drawingVision(ctx)) {
                 say(pool.length ? '当前模型仅支持文字，可手动选择参考图。'
                     : groups.some(group => group.results.length) ? '只读到低清图，可手动选择或更换来源。' : '暂未找到可用参考图。');
                 return;
@@ -339,9 +341,8 @@ export function setupDrawingReferences({ panel, button, brief, changed }) {
                 { type: 'text', text: JSON.stringify({ index: index + 1, title: row.title, url: row.url, tags: row.tags }) },
                 { type: 'image_url', image_url: { url: image, detail: 'low' } },
             );
-            const api = ctx.mainApi;
-            const data = await ctx.generateRawData({ api, systemPrompt, prompt: [{ role: 'user', content }], signal });
-            const rawAnswer = ctx.extractMessageFromData(data, api).trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+            const reply = await completeDrawing(ctx, { systemPrompt, prompt: [{ role: 'user', content }], signal });
+            const rawAnswer = reply.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
             const jsonMatch = /\[[\s\S]*\]/.exec(rawAnswer);
             let parsed = [];
             try { parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawAnswer); } catch { parsed = []; }
@@ -374,7 +375,7 @@ export function setupDrawingReferences({ panel, button, brief, changed }) {
         setLocked(value) { locked = Boolean(value); if (locked) stopSearch(); checkControls(); },
         async readForModel(signal = AbortSignal.timeout(30000)) {
             if (!selected.length) return [];
-            if (!isChatImageInputSupported()) return [];
+            if (!drawingVision(getContext())) return [];
             return Promise.all(selected.slice(0, referenceLimit).map(row => visionPreview(fileUrl(row.id), signal)));
         },
     };

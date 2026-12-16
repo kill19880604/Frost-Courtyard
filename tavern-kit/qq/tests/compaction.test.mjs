@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_CONTEXT_K, isCompactionCommand, planCompaction, prefixHash, validMemory, createCompactionController } from '../../../SillyTavern/data/default-user/extensions/courtyard-workspace/compaction-core.js';
+import { DEFAULT_CONTEXT_K, isCompactionCommand, planCompaction, prefixHash, validMemory, createCompactionController } from '../../../extensions/courtyard-workspace/compaction-core.js';
 import { saveCompaction } from '../../../SillyTavern/src/courtyard-context.js';
 
 const count = async text => Math.ceil(text.length / 4);

@@ -40,6 +40,7 @@
     unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE10-FE6F, U+FF00-FFEF, U+20000-323AF;
 }
 body.courtyard-ui {
+    --courtyard-font: 'Courtyard Latin', 'Courtyard Han', 'MI Lan Pro', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
     --mainFontFamily: var(--courtyard-font);
     --monoFontFamily: 'Cascadia Code', Consolas, 'Courtyard Han', 'MI Lan Pro', monospace;
     font-family: var(--courtyard-font);
