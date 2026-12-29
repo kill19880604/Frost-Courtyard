@@ -1,0 +1,136 @@
+name: Verify historical S0 recovery source and data format (QA only)
+on:
+  push:
+    branches: ['qa/build-s0-recovery-*']
+permissions:
+  contents: read
+jobs:
+  old-source-and-format:
+    runs-on: windows-2022
+    env:
+      TAVERN_SKIP_EXTERNAL_QQ: '1'
+      TAVERN_QQ_BACKEND: external
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Keep exact frozen code bytes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - name: Checkout only the nonformal recovery QA commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - name: Checkout the exact new reviewed native candidate separately
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9d9fee4b508b3181ae6324a54beb7f3837c27f21
+          path: reviewed-native
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.20.0'
+      - name: Pin official archival Git and verify both public source identities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $base=(git rev-parse HEAD^).Trim()
+          if($base -ne '8ff826b813748458307ee2e8b32ed18ef37de940'){throw 'Wrong reviewed source-only S0 QA parent'}
+          if((git -C reviewed-native rev-parse HEAD).Trim() -ne '9d9fee4b508b3181ae6324a54beb7f3837c27f21'){throw 'Wrong exact reviewed native candidate'}
+          $lock=Get-Content -LiteralPath legacy-recovery/s0/recovery.lock.json -Raw|ConvertFrom-Json
+          if((Get-FileHash -LiteralPath legacy-recovery/s0/recovery.lock.json).Hash -ne '8726E42B05ADC36759DB500329626DEB1EA4C827E027DB0A14C9284F1CD83B41'){throw 'Wrong recovery source lock'}
+          if((Get-FileHash -LiteralPath tools/legacy-compatibility-qa.mjs).Hash -ne 'B76BA40A8287310FF2F88202CC1DD05B22A1476490494DD44ABB62393D73EE78'){throw 'Wrong reviewed compatibility test'}
+          $node=(Get-Command node.exe).Source
+          if((Get-FileHash -LiteralPath $node).Hash -ne $lock.toolchain.nodeWindowsX64Sha256 -or (Get-AuthenticodeSignature -LiteralPath $node).Status -ne 'Valid' -or (npm.cmd -v) -ne $lock.toolchain.npm){throw 'Wrong official Node/npm pin'}
+          $git='C:\Program Files\Git\cmd\git.exe'
+          if((Get-FileHash -LiteralPath $git).Hash -ne $lock.toolchain.gitWindowsExeSha256){
+            # This is an ephemeral public GitHub Windows runner, not the owner's PC.
+            # The archival source recovery locks this exact signed Git executable.
+            $asset=Join-Path $env:RUNNER_TEMP 'Git-2.56.1-64-bit-archival.exe'
+            Invoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/Git-2.56.1-64-bit.exe' -OutFile $asset
+            if((Get-FileHash -LiteralPath $asset).Hash -ne 'C330C72E10B408CC39994BFEDB63542B0D93D21699325C3E0BD874AF8A5A559' -or (Get-AuthenticodeSignature -LiteralPath $asset).Status -ne 'Valid'){throw 'Unverified official Git archive; refuse installation'}
+            $p=Start-Process -FilePath $asset -ArgumentList '/VERYSILENT','/NORESTART','/SP-','/SUPPRESSMSGBOXES','/DIR="C:\Program Files\Git"' -Wait -PassThru -WindowStyle Hidden
+            if($p.ExitCode -ne 0){throw 'Official pinned archival Git installer rejected this runner; no bypass'}
+          }
+          if((Get-FileHash -LiteralPath $git).Hash -ne $lock.toolchain.gitWindowsExeSha256 -or (Get-AuthenticodeSignature -LiteralPath $git).Status -ne 'Valid' -or (& $git --version).Trim() -ne ('git version '+$lock.toolchain.gitWindowsVersion)){throw 'The actual pinned Git executable is not installed'}
+          $candidate=Join-Path $env:RUNNER_TEMP 'frost-legacy-qa'
+          if(Test-Path -LiteralPath $candidate){throw 'Unexpected existing QA fixture root'}
+          [IO.Directory]::CreateDirectory($candidate)|Out-Null
+          $ordinary=(node -p "require('node:fs').realpathSync.native(process.argv[1])" $candidate).Trim()
+          if($LASTEXITCODE -or !$ordinary){throw 'Cannot identify ordinary fixture root'}
+          foreach($key in 'FROST_LEGACY_QA_TEMP','TEMP','TMP','TMPDIR'){"$key=$ordinary" >> $env:GITHUB_ENV}
+          New-Item -ItemType Directory -Path (Join-Path $ordinary evidence)|Out-Null
+      - name: Restore actual legacy source from the pinned official HTTPS object
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $old=Join-Path $env:FROST_LEGACY_QA_TEMP 'legacy-program'
+          node legacy-recovery/s0/restore.mjs $old > (Join-Path $env:FROST_LEGACY_QA_TEMP 'evidence/source.json')
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          $r=Get-Content (Join-Path $env:FROST_LEGACY_QA_TEMP 'evidence/source.json') -Raw|ConvertFrom-Json
+          if($r.firstParty -ne 258 -or $r.stInputs -ne 1009 -or $r.originalLineEndingRestored -ne 794 -or $r.explicitlyExcludedUpstream -ne 7){throw 'Unexpected exact source restore scope'}
+      - name: Install official locked dependencies with an empty cache and rebuild UI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $old=Join-Path $env:FROST_LEGACY_QA_TEMP 'legacy-program'
+          $env:npm_config_cache=Join-Path $env:FROST_LEGACY_QA_TEMP 'fresh-npm-cache'
+          if(Test-Path -LiteralPath $env:npm_config_cache){throw 'Expected no cached old dependencies'}
+          foreach($p in @((Join-Path $old 'tavern-kit'),(Join-Path $old 'SillyTavern'),(Join-Path $env:GITHUB_WORKSPACE 'reviewed-native/tavern-kit'))){
+            npm.cmd ci --prefix $p --ignore-scripts --no-audit --no-fund
+            if($LASTEXITCODE){exit $LASTEXITCODE}
+          }
+          Push-Location $old
+          try{
+            node tavern-kit/build-st-assets.mjs
+            if($LASTEXITCODE){exit $LASTEXITCODE}
+            node tavern-kit/build-ui.mjs
+            if($LASTEXITCODE){exit $LASTEXITCODE}
+          }finally{Pop-Location}
+          $m=Get-Content (Join-Path $old 'SillyTavern/dist/prebuilt/current/manifest.json') -Raw|ConvertFrom-Json
+          $css=(Get-FileHash (Join-Path $old 'extensions/courtyard-workspace/bundle.css')).Hash
+          if($m.inputFingerprint -ne '46a937d40f9b01f3830feea931aa3f2f3328fba40d1fb85b8eb95bd36d5e7128' -or $css -ne 'C6F33917E7916283B0A0226EDCB6CC55F41A1BD30ABC70D3582CDBD1D0C8A03A'){throw 'Unexpected legacy Web source fingerprint'}
+          [ordered]@{inputFingerprint=$m.inputFingerprint;cssSha256=$css;libJsSha256=(Get-FileHash (Join-Path $old 'SillyTavern/dist/prebuilt/current/lib.js')).Hash;scope='fresh official dependencies, source and prebuilt assets only'}|ConvertTo-Json|Set-Content (Join-Path $env:FROST_LEGACY_QA_TEMP 'evidence/assets.json')
+      - name: Exercise router-only historical format against the exact new native code
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $old=Join-Path $env:FROST_LEGACY_QA_TEMP 'legacy-program'
+          $new=Join-Path $env:GITHUB_WORKSPACE 'reviewed-native'
+          node tools/legacy-compatibility-qa.mjs $old $new > (Join-Path $env:FROST_LEGACY_QA_TEMP 'evidence/compatibility.json')
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          $r=Get-Content (Join-Path $env:FROST_LEGACY_QA_TEMP 'evidence/compatibility.json') -Raw|ConvertFrom-Json
+          if(($r.guardSelfChecks -join ',') -ne 'http2.connect,dns.lookup,dns.promises.resolve6,worker_threads.Worker'){throw 'Required process-local guard self-check failed'}
+          if($r.result -ne 'passed' -or $r.mode -ne 'router-parser-only' -or $r.networkOrProcessAttempts.Count -ne 0 -or $r.checks.s0.webAndQQExactBusinessLinks -ne 18 -or $r.checks.solo.afterRollbackWriteRows -ne 6 -or $r.checks.group.afterRollbackWriteRows -ne 7){throw 'Wrong compatibility scope/result'}
+          foreach($k in @('qq-private','qq-group')){ $q=$r.checks.$k; if($q.oldJournalWrittenRows -ne 3 -or $q.afterNativeJournalRows -ne 4 -or $q.afterRollbackOldJournalRows -ne 5 -or !$q.wrongAccountDenied -or !$q.oldJournalWritesAgainAfterNativeAndNativeReadsAgain -or !$q.oldFieldsPreserved -or !$q.sameOriginalCanonicalPath){throw 'Wrong QQ reciprocal format scope/result'} }
+          if(!$r.checks.solo.oldRouterContinuesWritingAfterNativeAndNativeReadsAgain -or !$r.checks.group.oldRouterContinuesWritingAfterNativeAndNativeReadsAgain -or !$r.checks.cards.originalCardHashesUnchanged){throw 'Wrong reciprocal data or card preservation result'}
+      - name: Build clean private-path-free legacy host without executing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $old=Join-Path $env:FROST_LEGACY_QA_TEMP 'legacy-program'
+          $new=Join-Path $env:GITHUB_WORKSPACE 'reviewed-native'
+          $env:RUSTUP_TOOLCHAIN='1.100.1'
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          $env:CARGO_HOME=Join-Path $env:FROST_LEGACY_QA_TEMP 'fresh-cargo-home'
+          $env:CARGO_TARGET_DIR=Join-Path $env:FROST_LEGACY_QA_TEMP 'fresh-legacy-target'
+          if((Test-Path $env:CARGO_HOME)-or(Test-Path $env:CARGO_TARGET_DIR)){throw 'Expected fresh legacy Cargo paths'}
+          $homePath=[Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+          $rust=(rustup which rustc).Trim()
+          $privacy=Join-Path $new 'tools/d12-native-privacy.mjs'
+          $env:CARGO_ENCODED_RUSTFLAGS=(node $privacy flags $homePath $old $env:CARGO_TARGET_DIR $env:CARGO_HOME (Split-Path (Split-Path $rust -Parent) -Parent))
+          if($LASTEXITCODE -or !$env:CARGO_ENCODED_RUSTFLAGS){throw 'Legacy privacy flags failed'}
+          cargo fetch --locked --manifest-path (Join-Path $old 'desktop-app/src-tauri/Cargo.toml')
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          cargo build --release --features tauri/custom-protocol --offline --locked --manifest-path (Join-Path $old 'desktop-app/src-tauri/Cargo.toml')
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node $privacy scan (Join-Path $env:CARGO_TARGET_DIR 'release/frost-courtyard.exe') $homePath > (Join-Path $env:FROST_LEGACY_QA_TEMP 'evidence/host-privacy.json')
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+      - name: Retain QA evidence only; no legacy host/credentials/user data
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: legacy-source-format-qa
+          path: |
+            ${{ env.FROST_LEGACY_QA_TEMP }}/evidence/source.json
+            ${{ env.FROST_LEGACY_QA_TEMP }}/evidence/assets.json
+            ${{ env.FROST_LEGACY_QA_TEMP }}/evidence/compatibility.json
+            ${{ env.FROST_LEGACY_QA_TEMP }}/evidence/host-privacy.json
+          if-no-files-found: error
