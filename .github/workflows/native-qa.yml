@@ -40,6 +40,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ steps.lock.outputs.node }}
+      - name: Allocate a canonical ordinary fixture root before the strict path tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $candidate=Join-Path $env:RUNNER_TEMP 'frost-native-fixtures'
+          if(Test-Path -LiteralPath $candidate){throw 'Expected a new hosted fixture root'}
+          [IO.Directory]::CreateDirectory($candidate)|Out-Null
+          $canonical=(node -p "require('node:fs').realpathSync.native(process.argv[1])" $candidate).Trim()
+          if($LASTEXITCODE -or !$canonical){throw 'Could not identify the actual ordinary fixture root'}
+          foreach($key in 'FROST_QA_TEMP','TEMP','TMP','TMPDIR'){"$key=$canonical" >> $env:GITHUB_ENV}
       - name: Verify actual Node, compiler and isolated source behavior
         shell: pwsh
         run: |
@@ -63,7 +73,7 @@ jobs:
           $homePath=[Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
           $cargoDir=if($env:CARGO_HOME){$env:CARGO_HOME}else{Join-Path $homePath '.cargo'}
           $rustPath=(rustup which rustc).Trim()
-          $env:CARGO_TARGET_DIR=Join-Path $env:RUNNER_TEMP 'native-target'
+          $env:CARGO_TARGET_DIR=Join-Path $env:FROST_QA_TEMP 'native-target'
           $env:CARGO_ENCODED_RUSTFLAGS=(node tools/d12-native-privacy.mjs flags $homePath $env:GITHUB_WORKSPACE $env:CARGO_TARGET_DIR $cargoDir (Split-Path (Split-Path $rustPath -Parent) -Parent))
           if($LASTEXITCODE -or !$env:CARGO_ENCODED_RUSTFLAGS){throw 'Native privacy flags failed.'}
           cargo test --features custom-protocol --locked --manifest-path desktop-app/src-tauri/Cargo.toml
@@ -77,12 +87,12 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if(Test-Path SillyTavern){throw 'Unexpected ST checkout'}
-          $out=Join-Path $env:RUNNER_TEMP 'native-program'
+          $out=Join-Path $env:FROST_QA_TEMP 'native-program'
           $node=(Get-Command node.exe).Source
           node --disable-warning=ExperimentalWarning --experimental-vm-modules tools/d6-native-projection.mjs stage $out
           if($LASTEXITCODE){exit $LASTEXITCODE}
           New-Item -ItemType Directory -Path (Join-Path $out node)|Out-Null
-          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'native-target/release/frost-courtyard.exe') -Destination (Join-Path $out 'Frost Courtyard.exe')
+          Copy-Item -LiteralPath (Join-Path $env:FROST_QA_TEMP 'native-target/release/frost-courtyard.exe') -Destination (Join-Path $out 'Frost Courtyard.exe')
           Copy-Item -LiteralPath $node -Destination (Join-Path $out 'node/node.exe')
           Copy-Item -LiteralPath (Join-Path (Split-Path $node -Parent) LICENSE) -Destination (Join-Path $out 'node/LICENSE')
           npm.cmd ci --prefix (Join-Path $out tavern-kit) --omit=dev --ignore-scripts --no-audit --no-fund
