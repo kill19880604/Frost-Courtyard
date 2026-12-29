@@ -30,20 +30,21 @@ export function createFixture({write=false,owned=false}={}){
     runtime.push('tavern-kit/core/role-world-bindings.mjs','tavern-kit/native-workspace/library-actions.mjs','tavern-kit/native-workspace/media-library.mjs','tavern-kit/workspace/media-query.mjs','tavern-kit/characters/role-vault.mjs','tavern-kit/characters/card-transfer-routes.mjs','tavern-kit/core/worldbook-service.mjs','extensions/courtyard-workspace/native-workspace/media-panel.js','extensions/courtyard-workspace/native-workspace/library-panel.js','extensions/courtyard-workspace/neko-emblem.png');
     if(write)runtime.push('tavern-kit/native-workspace/fixture-turns.mjs','tavern-kit/adapters/native-prompt-boundary.mjs','tavern-kit/core/prompt-compiler.mjs','tavern-kit/core/conversation.mjs','tavern-kit/core/contracts.mjs','tavern-kit/core/chat-provider.mjs','tavern-kit/adapters/openai-compatible-provider.mjs','tavern-kit/adapters/tool-stream.mjs','tavern-kit/adapters/frozen-lore-1_19/index.mjs','tavern-kit/adapters/frozen-lore-1_19/scan.mjs','tavern-kit/adapters/dialogue-examples.mjs','tavern-kit/core/worldbook-bindings.mjs');
     // Follow only explicit relative source imports from the curated runtime roots (no real Data, external packages or ST).
-    runtime.push('extensions/courtyard-workspace/native-workspace/connection-admin-panel.js','extensions/courtyard-workspace/native-workspace/qq-panel.js','extensions/courtyard-workspace/native-workspace/tools-panel.js','extensions/courtyard-workspace/native-workspace/tools.css','extensions/courtyard-workspace/native-workspace/history-panel.js','extensions/courtyard-workspace/native-workspace/settings-panel.js','extensions/courtyard-workspace/native-workspace/settings.css');
+    runtime.push('extensions/courtyard-workspace/native-workspace/chat-image-panel.js','extensions/courtyard-workspace/native-workspace/connection-admin-panel.js','extensions/courtyard-workspace/native-workspace/qq-panel.js','extensions/courtyard-workspace/native-workspace/tools-panel.js','extensions/courtyard-workspace/native-workspace/tools.css','extensions/courtyard-workspace/native-workspace/history-panel.js','extensions/courtyard-workspace/native-workspace/settings-panel.js','extensions/courtyard-workspace/native-workspace/settings.css');
     for(const name of ['openai','gemini','deepseek','claude'])runtime.push('extensions/courtyard-workspace/portraits/'+name+'.webp');
     const closure=new Set(runtime);for(const n of closure){
        if(!/^(?:tavern-kit|extensions\/courtyard-workspace)\//.test(n)||n.includes('..'))throw Error('fixture runtime outside source');
        copy(program,n);
-       if(!n.startsWith('tavern-kit/')||!n.endsWith('.mjs'))continue;const code=fs.readFileSync(path.join(source,n),'utf8');
+       if(!(n.startsWith('tavern-kit/')&&n.endsWith('.mjs')||/^extensions\/courtyard-workspace\/(?:drawing-[^/]+|bridge-client|model-catalog|search-core|endpoints)\.js$/.test(n)))continue;const code=fs.readFileSync(path.join(source,n),'utf8');
        for(const m of code.matchAll(/(?:from\s*|import\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"\r\n]+\.(?:mjs|js))['"]/g)){
           if(n==='tavern-kit/native-workspace/server.mjs'&&((!write||owned)&&m[1]==='./fixture-turns.mjs'||!owned&&m[1]==='./owned-turns.mjs'))continue;
-          closure.add(path.posix.normalize(path.posix.join(path.posix.dirname(n),m[1])));
+          const dep=path.posix.normalize(path.posix.join(path.posix.dirname(n),m[1]));if(!dep.startsWith('tavern-kit/')&&!dep.startsWith('extensions/courtyard-workspace/'))throw Error('fixture import outside approved code roots: '+dep);closure.add(dep);
        }
     }
     if(owned){
        for(const leaf of ['package.json','tiktoken.cjs','tiktoken_bg.cjs','tiktoken_bg.wasm'])copy(program,'tavern-kit/node_modules/tiktoken/'+leaf);
        for(const leaf of ['package.json','dist/index.mjs'])copy(program,'tavern-kit/node_modules/image-size/'+leaf);
+       const zod='tavern-kit/node_modules/zod';fs.cpSync(path.join(source,zod),path.join(program,zod),{recursive:true,errorOnExist:true,force:false});
     }
     const web=path.join(storage,'Data','Settings','Web','default-user');fs.mkdirSync(web,{recursive:true});
     const roles=path.join(storage,'Data','Characters','Web','characters'),chats=path.join(storage,'Data','Conversations','Web','chats'),worlds=path.join(storage,'Data','Memories','Web','worlds'),avatars=path.join(storage,'Data','Characters','Web','User Avatars');
@@ -90,8 +91,15 @@ async function fixtureProvider(){
     const server=http.createServer(async(req,res)=>{
         if(req.url!=='/v1/chat/completions'||req.method!=='POST'){res.statusCode=404;return res.end();}
         let input='';for await(const chunk of req)input+=chunk;const body=JSON.parse(input);requests.push(body);
-        const text=body.messages.at(-1).content;res.setHeader('Content-Type','text/event-stream');
-        if(body.messages[0]?.content?.includes('会话档案整理器')){res.end(frame({content:'合成已确认的本会话摘要。'})+frame({},'stop')+'data: [DONE]\n\n');return;}
+        const last=body.messages.at(-1).content,text=typeof last==='string'?last:last.filter(x=>x.type==='text').map(x=>x.text).join(' ');res.setHeader('Content-Type','text/event-stream');
+        
+        let drawingRequest=null;try{const j=JSON.parse(text);if(typeof j?.画面需求==='string'&&typeof j?.当前工作流==='string')drawingRequest=j;}catch{}
+        if(drawingRequest){
+            const report='[REFERENCES] {"sources":[],"characters":[]}\nA quiet library at dusk, a single silver firefly illuminating a jade figurine, cool layered paper and warm reflected light.';
+            if(drawingRequest.画面需求.includes('停止写词')){res.write(frame({content:report.slice(0,12)}));await new Promise(resolve=>setTimeout(resolve,1500));if(res.destroyed)return;res.end(frame({content:report.slice(12)})+frame({},'stop')+'data: [DONE]\n\n');}
+            else res.end(frame({content:report})+frame({},'stop')+'data: [DONE]\n\n');return;
+        }
+if(body.messages[0]?.content?.includes('会话档案整理器')){res.end(frame({content:'合成已确认的本会话摘要。'})+frame({},'stop')+'data: [DONE]\n\n');return;}
         res.write(frame({content:'合成'}));
         if(text.includes('断流'))return res.end();
         if(text.includes('停止'))await new Promise(resolve=>setTimeout(resolve,1200));
@@ -127,6 +135,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     const lines=readline.createInterface({input:process.stdin,terminal:false});
     for await(const line of lines){
         if(line==='restart'){await service.stop();service=await startFixture(fixture);console.log(JSON.stringify(info()));}
+        else if(line==='writer-wire'){const all=service.providerRequests.map(b=>{const c=b.messages.at(-1)?.content,text=typeof c==='string'?c:c?.filter(x=>x.type==='text').map(x=>x.text).join(' ');let input;try{input=JSON.parse(text);}catch{return null;}return typeof input?.画面需求==='string'?{model:b.model,effort:b.reasoning_effort,imageCount:Array.isArray(c)?c.filter(x=>x.type==='image_url').length:0,description:input.画面需求}:null;}).filter(Boolean);console.log(JSON.stringify(all));}
         else if(line==='snapshot')console.log(JSON.stringify(info()));
         else if(line==='advance-a'&&fixture.write){const f=path.join(fixture.chats,'actor-a','原历史.jsonl');withSessionLock(f,()=>fs.appendFileSync(f,JSON.stringify({name:'另一个合成窗口',is_user:false,is_system:false,mes:'另一窗口新记录'})+'\n'));console.log(JSON.stringify(info()));}
         else if(line==='stop')break;

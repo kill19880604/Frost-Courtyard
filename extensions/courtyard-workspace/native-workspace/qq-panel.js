@@ -9,11 +9,11 @@ const field=(s,v,type='text',options)=>{const l=e('label'),x=e(options?'select':
  if(type==='checkbox')x.checked=!!v;else x.value=v??'';return {l,x};};
 const labels={queued:'等待',working:'处理中',sending:'正在发送',held:'暂停待核对',review:'需人工核对',failed:'失败',done:'完成',skipped:'已取消'};
 const modes=[['off','不启用'],['preview','快速'],['quality','高质量']];
-const sources=[['inherit','跟随已保存模型'],['custom','自定义兼容接口'],['deepseek','DeepSeek'],['agy','Antigravity']];
+const sources=[['inherit','跟随已保存模型'],['custom','自定义兼容接口'],['deepseek','DeepSeek'],['agy','Antigravity'],['work','ChatGPT Work']];
 const efforts=['auto','none','minimal','low','medium','high','xhigh','max','ultra'].map(x=>[x,x]);
 const finite=(n,d)=>Number.isFinite(n)?n:d;
 export async function showNativeQQ(ctx){
- const {host,api,say,alive}=ctx;let state=null,conn=null,contacts=[],page='status',busy=false,dirty=false;
+ const {host,api,say,alive}=ctx;let state=null,conn=null,login=null,contacts=[],page='status',busy=false,dirty=false;
  const locked=v=>{dirty=v;ctx.lock(v||busy);};
  const run=f=>async(...args)=>{if(busy||!alive())return;busy=true;ctx.lock(true);host.inert=true;
   try{await f(...args);}catch(err){if(alive())say(err?.message||'QQ 操作未完成，未切换账号。',true);}
@@ -21,9 +21,12 @@ export async function showNativeQQ(ctx){
  function readScope(){const a=state?.account||state?.preferenceAccount;if(!/^\d{5,13}$/.test(a||'')||!Number.isSafeInteger(state?.revision)||state.revision<0)throw Error('没有核验的 QQ 账号版本，请先刷新。');
   if(state.account&&state.preferenceAccount&&state.account!==state.preferenceAccount)throw Error('活动账号与已保存设置不一致，未套用另一个账号。');
   return {qqAccount:a,revision:state.revision};}
+ function readLoginScope(){const a=state?.account||state?.preferenceAccount||'';if(a&&!/^\d{5,13}$/.test(a)||!Number.isSafeInteger(state?.revision)||state.revision<0||state.account&&state.preferenceAccount&&state.account!==state.preferenceAccount)throw Error('当前 QQ 账号代次尚未核验。');return {qqAccount:a,revision:state.revision};}
+ function approvedControl(v){if(typeof v!=='string'||v.length>140)return null;try{const u=new URL(v);return u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)&&!u.username&&!u.password&&!u.search&&!u.hash&&(u.port==='3080'&&u.pathname==='/'||u.port==='6099'&&['/webui','/webui/'].includes(u.pathname))?u.href:null;}catch{return null;}}
  async function load(renderNow=true){const [s,c]=await Promise.all([api('qq-state'),api('qq-connection')]);if(!alive())return;
    if(!s||!Array.isArray(s.bindings)||!Array.isArray(s.jobs)||!Array.isArray(s.characters)||typeof s.synthetic!=='boolean')throw Error('QQ 协调器没有提供完整状态。');
-   const old=state;state=s;conn=c;
+   const old=state;state=s;conn=c;login=null;
+   try{const scope=readLoginScope(),v=await api('qq-login-state',scope);if(!alive())return;if(v?.account!==scope.qqAccount||v?.revision!==scope.revision||typeof v.canOpenControl!=='boolean'||v.canQr!==false||v.canRestore!==false)throw Error();login=v;}catch{}
    if(old&&(old.account!==s.account||old.preferenceAccount!==s.preferenceAccount))contacts=[];
    if(renderNow)render();
  }
@@ -44,10 +47,15 @@ export async function showNativeQQ(ctx){
   const prepare=button('准备 QQ 连接',()=>confirm('确认启动已配置 QQ 连接',state.synthetic?'仅准备本次隔离连接，不会联系真实 QQ。':'会使用当前已保存的本机 QQ 协议设置。不会选择其他账号或自动重发待核对消息。',async()=>{await api('qq-prepare',{confirmed:true});await load();say('已请求准备连接；实际状态以协调器回执为准。');}));prepare.disabled=!!state.preparing||!!state.online;
   const enabled=!state.desiredEnabled,enable=button(enabled?'启用自动回复':'暂停自动回复',()=>confirm(enabled?'确认启用回复':'确认暂停回复',enabled?'启用明确授权的已绑定会话；不意味着历史待核对消息会自动重发。':'停止接收新的待回复任务。运行中的任务及送达状态请单独核对。',async()=>{replace(await api('qq-enabled',{...readScope(),enabled}));say(enabled?'已保存启用设置。':'已保存暂停设置。');}));
   enable.disabled=!scoped;info.append(bar(prepare,enable));if(state.error)info.append(e('p',state.error));host.append(info);
+  const loginText=state.synthetic?'隔离验收禁止打开外部 QQ 客户端控制页。':login?.mode==='external-control'?'扫码、首次登录和账号恢复由已配置的 QQ 协议组件负责；本窗口只提供明确的外部本机控制入口，不冒充组件登录。':'该组件本机控制地址尚未确认；请在组件自身窗口处理扫码或账号恢复。';
+  const access=box('QQ 登录 / 扫码 / 账号恢复',e('p',loginText),e('p','本窗口不会自动扫码、恢复账号、打开另一个账号或显示登录密钥。'));
+  access.dataset.qqLogin=state.synthetic?'synthetic-disabled':login?.mode||'unavailable';
+  if(!state.synthetic&&login?.canOpenControl===true){const open=button('准备打开本机 QQ 组件控制页',()=>confirm('确认打开本机组件控制页','此动作只请求已配置的本机控制地址。实际登录和扫码必须由你在组件页面操作。',async()=>{const scope=readLoginScope(),v=await api('qq-login-action',{...scope,action:'open-control',confirmed:true}),u=approvedControl(v?.controlUrl);if(!u||v.account!==scope.qqAccount||v.revision!==scope.revision||v.canOpenControl!==true||!access.isConnected)throw Error('当前组件控制地址或账号代次未通过核验。');const a=e('a','前往已确认的本机控制页');a.href=u;a.target='_blank';a.rel='noopener noreferrer';access.append(a);say('已核验本机地址，点击链接后由你在组件自身页面登录。');}));access.append(open);}else{const unavailable=button('本机组件登录入口暂不可用',()=>{});unavailable.disabled=true;access.append(unavailable);}
+  host.append(access);
  }
  function bindingView(){
   let scope;try{scope=readScope();}catch{scope=null;}
-  const list=e('div');list.className='cw-native-list';for(const b of state.bindings){const x=button((b.label||b.target)+' · '+(b.kind==='group'?'群聊':'私聊')+' · '+(b.enabled?'已启用':'已暂停'),()=>editBinding(b));x.dataset.qqBinding=b.id;x.append(e('small',b.character+' · '+(b.model||'继承模型')));x.disabled=!scope;list.append(x);}
+  const list=e('div');list.className='cw-native-list';for(const b of state.bindings){const x=button((b.label||b.target)+' · '+(b.kind==='group'?'群聊':'私聊')+' · '+(b.enabled?'已启用':'已暂停'),()=>editBinding(b));x.dataset.qqBinding=b.id;x.append(e('small',b.character+' · '+(b.model||'继承模型')));x.disabled=!scope;const h=button('查看 '+(b.label||b.target)+' 的 QQ 历史',run(()=>viewHistory(b)));h.disabled=!scope;list.append(bar(x,h));}
   if(!state.bindings.length)list.append(e('p','尚无此账号的已绑定会话。'));
   const add=button('添加会话绑定',()=>editBinding(null));add.disabled=!scope||!state.characters.length;
   const contactList=e('div');contactList.className='cw-native-list';const sync=refresh=>run(async()=>{const r=await api('qq-contacts',{...readScope(),refresh});if(!alive())return;if(r.account!==readScope().qqAccount)throw Error('联系人账号不一致。');contacts=r.contacts??[];render();say(r.errors?.length?'部分联系人当前不可读。':'仅显示本账号联系人。');});
@@ -55,6 +63,28 @@ export async function showNativeQQ(ctx){
   read.disabled=refresh.disabled=!scope;
   for(const c of contacts){const x=button((c.label||c.target)+' · '+c.target,()=>editBinding(null,c));x.dataset.qqContact=c.id||c.target;x.disabled=!scope||!state.characters.length;contactList.append(x);}
   host.append(box('已保存会话',list,add),box('当前账号联系人',bar(read,refresh),contactList));
+ }
+
+ async function viewHistory(binding,cursor=null){
+   const scope=readScope(),r=await api('qq-history',{...scope,id:binding.id,...(cursor?{historyRevision:cursor.historyRevision,end:cursor.end}:{})});if(!alive())return;
+   if(r.account!==scope.qqAccount||r.id!==binding.id||!Array.isArray(r.rows)||typeof r.historyRevision!=='string')throw Error('QQ 原历史回执不属于当前绑定。');
+   const rows=e('div');rows.className='cw-native-library';const back=button('返回 QQ 绑定列表',()=>{page='bindings';render();});
+   const older=button('更早 QQ 消息',run(()=>viewHistory(binding,{historyRevision:r.historyRevision,end:r.start})));older.disabled=!r.hasOlder;
+   const newer=button('刷新最新 QQ 历史',run(()=>viewHistory(binding)));const header=box(binding.label||binding.target,e('p','当前 QQ 账号：'+r.account+' · '+(r.associated?'原已关联历史（只读）':'原绑定历史（只读）')),e('p','记录总数 '+r.total+' · 当前 '+r.start+'–'+r.end),bar(back,older,newer));
+   for(const m of r.rows){const card=box(m.role==='user'?'QQ 收到的消息':m.role==='manual'?'人工回复':m.role==='assistant'?'机器人回复':'原消息',e('p',m.text+(m.truncated?'…（预览截断）':'')));card.dataset.qqHistoryRow=String(m.index);
+      if(m.time)card.append(e('small',String(m.time)));
+      for(const a of m.attachments||[]){const b=button(a.title||'查看原图',run(async()=>{
+         const image=await api('qq-history-media',{...scope,id:binding.id,historyRevision:r.historyRevision,index:m.index,attachment:a.index});
+         if(!alive()||!card.isConnected)return;
+         if(!['image/png','image/jpeg','image/webp','image/gif'].includes(image?.mime)||typeof image.data!=='string')throw Error('未取得已确认原 QQ 图片。');
+         const bin=atob(image.data),bytes=Uint8Array.from(bin,ch=>ch.charCodeAt(0)),src=URL.createObjectURL(new Blob([bytes],{type:image.mime})),im=e('img');im.alt=a.title||'收到的 QQ 图片';im.src=src;const media=e('div');media.className='cw-native-history-media';media.append(im);b.after(media);b.disabled=true;
+         const ob=new MutationObserver(()=>{if(!im.isConnected){URL.revokeObjectURL(src);ob.disconnect();}});ob.observe(document.body,{childList:true,subtree:true});
+       }));b.disabled=!a.available;card.append(b);}
+      if(m.imageCount>(m.attachments||[]).length)card.append(e('p','另有未完成本机保存的 QQ 图片，不自动联网获取。'));
+      rows.append(card);
+   }
+   if(!r.rows.length)rows.append(e('p','此账号这份已保存的绑定目前没有历史记录。'));
+   host.replaceChildren(header,rows);locked(false);say('仅从当前账号及已关联的原位历史读取；没有触发发送、改绑或迁移。');
  }
  function editBinding(b,contact=null){
   const scope=readScope(),f={};locked(true);

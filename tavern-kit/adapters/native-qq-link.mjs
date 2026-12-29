@@ -8,7 +8,7 @@ const fail=(status,message)=>Object.assign(Error(message),{status,statusCode:sta
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
 const str=(v,n=180)=>typeof v==='string'&&v.length>0&&v.length<=n&&!v.includes('\0');
 const id=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(s),qq=s=>typeof s==='string'&&/^[1-9]\d{4,12}$/.test(s);
-const ids=['state','connection','contacts','prepare','bind','enabled','job'];
+const ids=['state','connection','contacts','prepare','bind','enabled','job','history','history-media','login-state','login-action'];
 const scoped=['account','revision'];
 const allowedBinding=[...scoped,'kind','target','character','label','enabled','source','model','effort','imageMode','voiceMode','voiceSpeed','webSearch','split','segmentLength','contextK'];
 function grantCheck(g){if(!hex(g?.token)||!id(g?.runId))throw fail(503,'缺少本次 QQ 协调授权。');}
@@ -16,7 +16,14 @@ function validate(op,b){
  if(!ids.includes(op)||!b||typeof b!=='object')throw fail(400,'未知 QQ 管理操作。');
  if(op==='state'||op==='connection'){if(!exact(b,[]))throw fail(400,'不接受读操作的任意字段。');return;}
  if(op==='prepare'){if(!exact(b,['confirmed'])||b.confirmed!==true)throw fail(400,'必须明确请求连接 QQ。');return;}
+ if(op==='login-state'||op==='login-action'){
+  if(!(b.account===''||qq(b.account))||!Number.isSafeInteger(b.revision)||b.revision<0)throw fail(400,'需要当前账号和已读取设置版本。');
+  if(op==='login-state'&&!exact(b,scoped)||op==='login-action'&&(!exact(b,[...scoped,'action','confirmed'])||b.action!=='open-control'||b.confirmed!==true))throw fail(400,'只允许明确请求标准外部 QQ 组件控制页面。');
+  return;
+ }
  if(!qq(b.account)||!Number.isSafeInteger(b.revision)||b.revision<0)throw fail(400,'需要当前账号和已读取设置版本。');
+ if(op==='history'){if(!exact(b,[...scoped,'id','historyRevision','end'])||!/^[a-f0-9]{20}$/.test(b.id)||b.historyRevision!==undefined&&!hex(b.historyRevision)||b.end!==undefined&&(!Number.isSafeInteger(b.end)||b.end<0||!hex(b.historyRevision)))throw fail(400,'QQ 原历史会话或分页版本无效。');}
+ if(op==='history-media'){if(!exact(b,[...scoped,'id','historyRevision','index','attachment'])||!/^[a-f0-9]{20}$/.test(b.id)||!hex(b.historyRevision)||!Number.isSafeInteger(b.index)||b.index<0||!Number.isSafeInteger(b.attachment)||b.attachment<0||b.attachment>=4)throw fail(400,'QQ 原历史附件位置无效。');}
  if(op==='contacts'){if(!exact(b,[...scoped,'refresh'])||typeof b.refresh!=='boolean')throw fail(400,'联系人操作参数无效。');}
  if(op==='enabled'){if(!exact(b,[...scoped,'enabled'])||typeof b.enabled!=='boolean')throw fail(400,'必须确认全局开启或暂停。');}
  if(op==='bind'){
@@ -51,6 +58,9 @@ function result(op,r,synthetic){
  if(op==='connection')return {...pick(r,['backend','provider','transport','tokenConfigured','managedLogin','state','connected','nativeReady']),endpoint:endpoint(r.onebotUrl),synthetic};
  if(op==='contacts')return {...pick(r,['account','updated']),contacts:(r.contacts||[]).slice(0,6000).map(x=>pick(x,['id','kind','target','label'])),errors:(r.errors||[]).map(()=> '部分联系人读取失败，请重新同步。').slice(0,2)};
  if(op==='prepare')return {ok:r.ok===true};
+ if(op==='history')return {...pick(r,['account','id','historyRevision','start','end','total','hasOlder','associated']),rows:(r.rows||[]).map(x=>({...pick(x,['index','role','time','text','truncated','imageCount']),attachments:(x.attachments||[]).map(a=>pick(a,['index','kind','title','available']))}))};
+ if(op==='history-media')return pick(r,['mime','data']);
+ if(op==='login-state'||op==='login-action')return pick(r,['account','revision','provider','mode','connected','controlUrl','canOpenControl','canQr','canRestore']);
  throw fail(400,'未知结果类型。');
 }
 const reply=(res,status,v)=>{if(!res.destroyed){res.writeHead(status,{'content-type':'application/json;charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(v));}};
@@ -71,7 +81,7 @@ export function createNativeQQLink({grant,port,synthetic,fetcher=fetch}){
  async function request(op,b={}){validate(op,b);const signal=AbortSignal.timeout(30000),h=await fetcher(url+'/_native-backend/v1/health',{headers,signal,redirect:'error',cache:'no-store'});if(!h.ok)throw fail(503,'本机 QQ 后台未确认。');const v=await h.json();if(v.appIdentity!=='frost-native-bridge'||v.protocol!==1||v.runId!==grant.runId||v.synthetic!==synthetic)throw fail(409,'QQ 后台并非本次启动的协调器。');
   const r=await fetcher(url+base+op,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(b),signal,redirect:'error',cache:'no-store'});
   if(!r.ok){await r.body?.cancel();throw fail(r.status,r.status===409?'QQ 状态已变化，请刷新。':'QQ 后台拒绝操作或未就绪。');}
-  const parts=[];let bytes=0;for await(const a of r.body){bytes+=a.length;if(bytes>8*1024*1024)throw fail(413,'QQ 回执过大。');parts.push(a);}const reply=JSON.parse(Buffer.concat(parts).toString('utf8'));if(reply.runId!==grant.runId)throw fail(409,'后台启动代次已变化。');return reply.data;
+  const parts=[];let bytes=0;for await(const a of r.body){bytes+=a.length;if(bytes>(op==='history-media'?10:8)*1024*1024)throw fail(413,'QQ 回执过大。');parts.push(a);}const reply=JSON.parse(Buffer.concat(parts).toString('utf8'));if(reply.runId!==grant.runId)throw fail(409,'后台启动代次已变化。');return reply.data;
  }
- return Object.freeze({request,state:()=>request('state'),connection:()=>request('connection'),contacts:b=>request('contacts',b),prepare:b=>request('prepare',b),bind:b=>request('bind',b),enabled:b=>request('enabled',b),job:b=>request('job',b)});
+ return Object.freeze({request,state:()=>request('state'),connection:()=>request('connection'),contacts:b=>request('contacts',b),prepare:b=>request('prepare',b),bind:b=>request('bind',b),enabled:b=>request('enabled',b),job:b=>request('job',b),history:b=>request('history',b),historyMedia:b=>request('history-media',b),loginState:b=>request('login-state',b),loginAction:b=>request('login-action',b)});
 }

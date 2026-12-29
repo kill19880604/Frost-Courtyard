@@ -10,7 +10,7 @@ const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 // about provider token billing or frozen ST equality, and does not change model.
 export function createPortableNativeBudget(providerModelId){
  if(typeof providerModelId!=='string'||!providerModelId.trim())throw bad('必须保留明确的上游模型标识。');
- const local=createFrozenOpenAIBudget({providerModelId:'gpt-4o'});
+ const local=createFrozenOpenAIBudget({providerModelId:'gpt-4o',ownedMultitext:true});
  const use=method=>(value,options)=>{
   if(options?.modelId!==providerModelId)throw bad('规划单位的供应商模型绑定已变化。');
   return local[method](value,{modelId:'gpt-4o'});
@@ -28,7 +28,7 @@ export function createNativeTurnAssembler({resolveProfile}={}){
   const limit=p.tokenBudget;
   if(!integer(limit,64,2_000_000))throw bad('当前模型未设置可用输入预算（上下文减输出保留）。');
   if(p.availableExampleTokens!=null&&!integer(p.availableExampleTokens,0,limit))throw bad('示例预算超出了该模型输入预算。');
-  const budget=p.budgetAdapter||(p.budgetMode==='portable-native-v1'?createPortableNativeBudget(p.modelId):createFrozenOpenAIBudget({providerModelId:p.modelId,allowVersionedGptAlias:true}));
+  const budget=p.budgetAdapter||(p.budgetMode==='portable-native-v1'?createPortableNativeBudget(p.modelId):createFrozenOpenAIBudget({providerModelId:p.modelId,allowVersionedGptAlias:true,ownedMultitext:true}));
   try{
    if(!budget||typeof budget.countTokens!=='function'||typeof budget.countMessageTokens!=='function'||typeof budget.countExampleTokens!=='function')throw bad('需要本机预算器，不将字符数冒充服务商 token。');
    const result=await compileOwnedNativeTurn({...p,roleDir:p.roleDir||path.join(p.dataRoot,'characters'),worldDir:p.worldDir||path.join(p.dataRoot,'worlds'),

@@ -49,7 +49,7 @@ export async function showHistoryTools(ctx,{roleId=null,historyId=null,revision=
  }
  async function read(id,cursor=null){
   const r=await api('group-window',{...common(),historyId:id,...(cursor?{revision:cursor.revision,end:cursor.end}:{})});if(!alive())return;
-  const msgs=el('div'),bar=wrap();for(const m of r.rows){const n=el('article');n.className='cw-native-message';n.append(el('strong',m.name),el('p',m.mes+(m.shortened?'…':'')),btn('编辑群消息第 '+m.number+' 条',run(()=>editMessage(id,r.revision,m.number))));msgs.append(n);}
+  const msgs=el('div'),bar=wrap();for(const m of r.rows){const n=el('article');n.className='cw-native-message';n.append(el('strong',m.name),el('p',m.mes+(m.shortened?'…':'')),btn('编辑群消息第 '+m.number+' 条',run(()=>editMessage(id,r.revision,m.number))));ctx.renderGroupAttachments(n,m,group,id,r.revision);msgs.append(n);}
   const prev=btn('更早的群消息',run(()=>read(id,{revision:r.revision,end:r.start}))),next=btn('更新的群消息',run(()=>read(id,{revision:r.revision,end:Math.min(r.total,r.end+24)})));
   prev.disabled=r.start===0;next.disabled=r.end>=r.total;bar.append(prev,next,btn('返回群会话列表',groupList));
   if(group.active!==id.slice(0,-6))bar.append(btn('设为群当前会话',run(async()=>{group=await api('group-choose',{...common(),historyId:id});if(alive()){await read(id);say('群当前会话已更改。');}})));

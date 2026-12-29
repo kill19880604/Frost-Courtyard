@@ -1,7 +1,7 @@
 // Authenticated Web-side adapter translating the reserved Web account to explicit QQ account.
 // Browser never sees the per-run backend grant or invokes the Bridge directly.
 export const nativeQQRoutes=Object.freeze({
- 'qq-state':[],'qq-connection':[],
+ 'qq-state':[],'qq-connection':[],'qq-login-state':['qqAccount','revision'],'qq-login-action':['qqAccount','revision','action','confirmed'],'qq-history':['qqAccount','revision','id','historyRevision','end'],'qq-history-media':['qqAccount','revision','id','historyRevision','index','attachment'],
  'qq-contacts':['qqAccount','revision','refresh'],
  'qq-prepare':['confirmed'],
  'qq-bind':['qqAccount','revision','kind','target','character','label','enabled','source','model','effort','imageMode','voiceMode','voiceSpeed','webSearch','split','segmentLength','contextK'],
@@ -17,11 +17,15 @@ export function createNativeQQRoutes(link){
    switch(route){
       case 'qq-state':return link.state();
       case 'qq-connection':return link.connection();
+      case 'qq-login-state':return link.loginState(payload);
+      case 'qq-login-action':return link.loginAction(payload);
       case 'qq-contacts':return link.contacts(payload);
       case 'qq-prepare':return link.prepare(payload);
       case 'qq-bind':return link.bind(payload);
       case 'qq-enabled':return link.enabled(payload);
       case 'qq-job':return link.job(payload);
+      case 'qq-history':return link.history(payload);
+      case 'qq-history-media':return link.historyMedia(payload);
    }
  };
 }

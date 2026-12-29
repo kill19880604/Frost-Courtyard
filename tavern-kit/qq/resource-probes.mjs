@@ -240,9 +240,11 @@ export function createEngineResourceHandlers({ endpoints, root,env = process.env
 
     async verifyVoiceIdle(meta) {
       try {
-        const hRes = await fetcher(endpoints.voiceUrl + '/health', { signal: AbortSignal.timeout(3000) });
+        const vtok=String(env.TAVERN_VOICE_TOKEN||'').trim();
+        const hRes = await fetcher(endpoints.voiceUrl + '/health', { signal: AbortSignal.timeout(3000),...(vtok&&{headers:{'X-Tavern-Token':vtok}}) });
         if (!hRes.ok) return { idle: false, reason: 'http_error', error: `语音服务状态码 ${hRes.status}` };
         const h = await hRes.json();
+        if(managedInstallation(root,env)&&(h?.appIdentity!=='frost-native-voice'||h?.protocol!==1||h?.runId!==env.TAVERN_RUN_ID||h?.synthetic!==false))return {idle:false,reason:'voice_identity_unverified',error:'未确认本轮受管原生语音服务。'};
         return h?.busy === false ? { idle:true, reason:'voice_idle' } : { idle:false, reason:'voice_busy_or_unknown', error:'尚未确认语音服务空闲。' };
       } catch (err) {
         return isConnRefused(err) && !meta?.submission ? { idle: true, reason: 'process_exited' } : { idle: false, reason: 'probe_failed', error: err.message };

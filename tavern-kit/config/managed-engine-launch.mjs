@@ -12,6 +12,7 @@ try{
  if(!spec?.managed)throw Error('缺少独立运行许可。');
  if(!path.isAbsolute(spec.exe)||!path.isAbsolute(spec.cwd))throw Error('入口合同不完整。');
  const relative=p=>path.relative(root,p).replaceAll(path.sep,'/')||'.';
+ if(id==='comfyui'&&(relative(spec.exe)!=='engines/comfyui/python/python.exe'||relative(spec.cwd)!=='.'||JSON.stringify(spec.args)!==JSON.stringify(['-I','-B','-S','tavern-kit/drawing/managed_comfy_entry.py','--listen','127.0.0.1','--port','@FROST_SERVICE_PORT@','--disable-auto-launch','--disable-partner-nodes','--offline'])))throw Error('必须使用受管绘图固定程序和资料路径启动入口。');
  // Fixed arguments cannot contain the mutable profile or be supplied by a browser.
  console.log(JSON.stringify({schema:1,releaseId:spec.releaseId,id,executable:relative(spec.exe),cwd:relative(spec.cwd),fixedArgs:spec.args}));
 }catch{process.stderr.write('媒体组件没有完整独立批准或程序合同已发生变化。\n');process.exitCode=3;}

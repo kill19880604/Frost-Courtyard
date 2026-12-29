@@ -61,9 +61,18 @@ jobs:
           if((Get-FileHash -Algorithm SHA256 -LiteralPath $node).Hash -ne $l.nodeWindowsX64Sha256 -or (Get-AuthenticodeSignature -LiteralPath $node).Status -ne 'Valid' -or (npm.cmd -v) -ne '${{ steps.lock.outputs.npm }}'){throw 'Pinned Node/npm provenance differs.'}
           npm.cmd ci --prefix tavern-kit --omit=dev --ignore-scripts --no-audit --no-fund
           if($LASTEXITCODE){exit $LASTEXITCODE}
-          node --test tools/d6-native-projection.test.mjs tavern-kit/qq/tests/history-window.test.mjs tavern-kit/qq/tests/native-settings.test.mjs tavern-kit/qq/tests/native-connection-admin.test.mjs tavern-kit/qq/tests/native-workspace-primary-book.test.mjs tavern-kit/qq/tests/managed-engine-contract.test.mjs tavern-kit/qq/tests/native-workspace-d6.test.mjs tavern-kit/qq/tests/native-workspace-library.test.mjs tavern-kit/qq/tests/native-workspace-history-tools.test.mjs tavern-kit/qq/tests/native-history-mutations.test.mjs tavern-kit/qq/tests/native-workspace-role-cards.test.mjs tavern-kit/qq/tests/native-workspace-group-turns.test.mjs tavern-kit/qq/tests/native-workspace-turns.test.mjs tavern-kit/qq/tests/native-acp-link.test.mjs tavern-kit/qq/tests/d6-native-tools.test.mjs tavern-kit/qq/tests/d6-native-media-link.test.mjs tavern-kit/qq/tests/frozen-openai-budget.test.mjs tavern-kit/qq/tests/native-memory-history-g2.test.mjs
+          node --test tools/d6-native-projection.test.mjs tavern-kit/qq/tests/history-window.test.mjs tavern-kit/qq/tests/native-settings.test.mjs tavern-kit/qq/tests/native-connection-admin.test.mjs tavern-kit/qq/tests/native-workspace-primary-book.test.mjs tavern-kit/qq/tests/managed-engine-contract.test.mjs tavern-kit/qq/tests/native-workspace-d6.test.mjs tavern-kit/qq/tests/native-workspace-library.test.mjs tavern-kit/qq/tests/native-workspace-history-tools.test.mjs tavern-kit/qq/tests/native-history-mutations.test.mjs tavern-kit/qq/tests/native-workspace-role-cards.test.mjs tavern-kit/qq/tests/native-workspace-group-turns.test.mjs tavern-kit/qq/tests/native-workspace-turns.test.mjs tavern-kit/qq/tests/native-acp-link.test.mjs tavern-kit/qq/tests/d6-native-tools.test.mjs tavern-kit/qq/tests/d6-native-media-link.test.mjs tavern-kit/qq/tests/frozen-openai-budget.test.mjs tavern-kit/qq/tests/native-memory-history-g2.test.mjs tavern-kit/qq/tests/native-workspace-images.test.mjs tavern-kit/qq/tests/native-workspace-tools-turn.test.mjs tavern-kit/qq/tests/native-workspace-assistant-media.test.mjs tavern-kit/qq/tests/native-workspace-qq-history.test.mjs tavern-kit/qq/tests/native-qq-login.test.mjs tools/recovery-public-eligibility.test.mjs tools/recovery-public-tree.test.mjs
           if($LASTEXITCODE){exit $LASTEXITCODE}
           rustup toolchain install '${{ steps.lock.outputs.rust }}' --profile minimal
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+      - name: Exercise only the managed media first-party CPU contracts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $py=(Get-Command py.exe -ErrorAction Stop).Source
+          & $py -3 -I -B -S tools/test-managed-voice-entry.py
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          & $py -3 -I -B -S tools/test-managed-comfy-entry.py
           if($LASTEXITCODE){exit $LASTEXITCODE}
       - name: Build private-path-clean native host from locked Rust in this runner
         shell: pwsh

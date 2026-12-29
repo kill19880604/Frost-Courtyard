@@ -66,8 +66,11 @@ import {takeNativeGatewayGrant} from '../gateway/server.mjs';
 import {takeNativeBackendGrant,createNativeAcpBackplane} from '../adapters/native-acp-link.mjs';
 import {createNativeMediaBackplane} from '../adapters/native-media-link.mjs';
 import {createNativeQQBackplane} from '../adapters/native-qq-link.mjs';
+import {nativeQQLogin} from './native-qq-login.mjs';
 import {createNativeProviderAdminBackplane} from '../adapters/native-provider-admin-link.mjs';
 import {createNativeWorkService,createSyntheticWorkHost} from '../adapters/native-work-service.mjs';
+import {createNativeWebToolBackplane} from '../adapters/native-web-tool-link.mjs';
+import {createSyntheticWebAgentExecutors} from '../native-workspace/synthetic-agent-tools.mjs';
 import {createSyntheticAcpTransport} from '../agy/synthetic-native-acp.mjs';
 import {createNativeSettings} from '../native-workspace/native-settings.mjs';
 import {assertNativeWebGroup} from '../native-workspace/group-boundary.mjs';
@@ -320,21 +323,26 @@ export function startQQServer({
     return [st.dev,st.ino,st.size,st.mtimeNs,st.ctimeNs].join(':');};
   function readCanonicalNativeSelection(scope){
     const selected=createNativeSettings({settingsFile:()=>path.join(source,'settings.json')})('settings-read');
+    if(scope.actorId==='drawing-writer'&&scope.roleId==='frost-native-drawing-writer.png'&&/^drawing-[a-f0-9-]{36}$/.test(scope.conversationId))return selected;
     // Both group index/member and single-role chat are independently proved by the Bridge; no user-supplied paths.
     if(scope.actorId.startsWith('group:')){const g=assertNativeWebGroup(source,{groupId:scope.actorId.slice(6),conversationId:scope.conversationId,roleId:scope.roleId});return {...selected,revision:[selected.revision,g.revision,nativeFileStamp(g.file),nativeFileStamp(path.join(g.dirs.characters,scope.roleId))].join(':')};}
     const d=resolveS0RoleDataDirectories({root:source,chats:path.join(source,'chats'),characters:path.join(source,'characters')},{storageRoot:runtime===liveRuntime?resolvedPaths.storageRoot:undefined,channel:'Web',kinds:['chats','characters']});
     const folder=path.join(d.chats,path.parse(scope.roleId).name);nativeFileStamp(folder,true);
     return {...selected,revision:[selected.revision,nativeFileStamp(path.join(d.characters,scope.roleId)),nativeFileStamp(path.join(folder,scope.conversationId+'.jsonl'))].join(':')};
   }
-  const nativeBackend=nativeGrant?createNativeAcpBackplane({grant:nativeGrant,synthetic:syntheticAcp,getService:()=>{
+  const nativeWebTools=nativeGrant?createNativeWebToolBackplane({grant:nativeGrant,synthetic:syntheticAcp,getAgent:()=>agent,readScope:readCanonicalNativeSelection,lifetimeSignal:lifetime.signal,contextFor(scope,requestId,config){
+    const role=characters().find(c=>c.file===scope.roleId);if(!role)throw Object.assign(Error('工具角色不存在。'),{statusCode:403});const grouped=scope.actorId.startsWith('group:');
+    return {key:'native-web:'+JSON.stringify([scope,requestId]),channel:'web',state:{runs:[]},config:{...config,voiceSpeed:1,image:imageDefaults()},origin:{chatId:scope.conversationId,avatar:grouped?'':scope.roleId,characterAvatar:scope.roleId,groupId:grouped?scope.actorId.slice(6):null,name:role.name}};
+  }}):null;
+  const nativeBackend=nativeGrant?createNativeAcpBackplane({grant:nativeGrant,synthetic:syntheticAcp,resolveToolPort:(...a)=>nativeWebTools?.resolve(...a),getService:()=>{
     if(syntheticTransport)return agy;
-    if(runtime!==liveRuntime)return nativeCandidate?.agyService||null;
+    if(runtime!==liveRuntime)return nativeCandidate?.agyService||(agyOptions?.client&&agyOptions?.quota?agy:null);
     // No adoption of unapproved AGY executable or quota helper, even after model selection.
     if(!requireManagedEngine('agy-acp',{root})||!requireManagedEngine('agy-usage',{root}))return null;
     return agy;
   },readSelected:readCanonicalNativeSelection}):null;
   const syntheticWork=syntheticAcp?createSyntheticWorkHost():null;
-  const nativeWork=nativeGrant?createNativeAcpBackplane({grant:nativeGrant,synthetic:syntheticAcp,source:'work',readSelected:readCanonicalNativeSelection,getService:async()=>{
+  const nativeWork=nativeGrant?createNativeAcpBackplane({grant:nativeGrant,synthetic:syntheticAcp,source:'work',resolveToolPort:(...a)=>nativeWebTools?.resolve(...a),readSelected:readCanonicalNativeSelection,getService:async()=>{
     if(syntheticWork)return syntheticWork.getService();
     if(runtime!==liveRuntime||!nativeGatewayGrant)return null;
     await ensureEngine('gateway',{signal:lifetime.signal});return createNativeWorkService({resolveBinding:modelsRoutes.nativeWorkGatewayBinding});
@@ -1019,7 +1027,44 @@ export function startQQServer({
     if(op==='state')return snapshot();
     if(op==='connection')return localQQJson('GET','/api/connection');
     if(op==='prepare')return localQQJson('POST','/api/prepare',{});
-    const owner=checkPreferenceWrite(b,op==='job'&&b.action==='skip'||op==='enabled'&&b.enabled===false);
+    if(op==='login-state'||op==='login-action')return nativeQQLogin({backend,bot,preference:committedReplyPreferences(),synthetic:syntheticAcp,request:b,open:op==='login-action'});
+    const owner=checkPreferenceWrite(b,op==='history'||op==='history-media'||op==='job'&&b.action==='skip'||op==='enabled'&&b.enabled===false);
+    if(op==='history'||op==='history-media'){
+      if(bot.online&&bot.account!==owner)throw Object.assign(Error('活动 QQ 账号已变化，未读取旧历史。'),{statusCode:409});
+      const binding=accountBinding(state,owner,b.id);
+      if(!binding||binding.account!==owner||!(/^[a-f0-9]{20}$/).test(binding.id)||
+        binding.legacyHistoryId!==undefined&&binding.legacyHistoryId!==null&&binding.legacyHistoryId!==''&&!(/^[a-f0-9]{20}$/).test(binding.legacyHistoryId))
+        throw Object.assign(Error('历史不属于当前已核验的绑定或既有关联。'),{statusCode:403});
+      const actualId=binding.legacyHistoryId||binding.id,sourceFile=directHistoryFile(actualId,owner);
+      const physical=p=>fs.realpathSync.native(p),same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
+      if(!same(physical(storeDir),path.resolve(storeDir)))throw Object.assign(Error('QQ 资料根未知。'),{statusCode:403});
+      const st=fs.lstatSync(sourceFile,{throwIfNoEntry:false});if(st&&(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size>32*1024*1024||!same(physical(sourceFile),path.resolve(sourceFile))))throw Object.assign(Error('QQ 历史文件未核验。'),{statusCode:403});
+      // Read canonical live journal projection without workspace registerHistory
+      // or migrations; neither showing nor opening a row writes media/QQ records.
+      const rows=history(binding.id,owner);
+      if(!Array.isArray(rows)||rows.length>100000)throw Object.assign(Error('QQ 原历史超出当前读取边界。'),{statusCode:413});
+      const historyRevision=createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+      checkPreferenceWrite(b,true);
+      if(b.historyRevision!==undefined&&b.historyRevision!==historyRevision)throw Object.assign(Error('QQ 原历史已改变，请刷新。'),{statusCode:409});
+      const refs=row=>Array.isArray(row?.inputMedia)?row.inputMedia.filter(x=>x?.type==='image').slice(0,4):[];
+      function chosenRef(row,index){
+        const item=refs(row)[index];if(!item||typeof item.url!=='string'||item.source!=='upload'||item.vision_input!==true)return null;
+        const choices=[binding.id,...(binding.legacyHistoryId?[binding.legacyHistoryId]:[])];
+        for(const conversationId of choices){const prefix='/user/images/qq-incoming/'+owner+'/'+conversationId+'/';if(item.url.startsWith(prefix)&&/^[a-f0-9-]{36}\.(?:jpeg|png|webp|gif)$/.test(item.url.slice(prefix.length)))return {conversationId,item};}
+        return null;
+      }
+      if(op==='history-media'){
+        const ref=chosenRef(rows[b.index],b.attachment);if(!ref)throw Object.assign(Error('选定历史附件不存在或没有已核定的本机映射。'),{statusCode:404});
+        const [img]=readScopedNativeQQImages({dataRoot:data,storageRoot:resolvedPaths.managed?resolvedPaths.storageRoot:undefined,scope:{channel:'qq',accountId:owner,conversationId:ref.conversationId,roleId:binding.character,actorId:binding.target},items:[ref.item],expected:1});
+        checkPreferenceWrite(b,true);const seen=history(binding.id,owner);if(createHash('sha256').update(JSON.stringify(seen)).digest('hex')!==historyRevision)throw Object.assign(Error('QQ 历史已更新。'),{statusCode:409});
+        return {mime:img.mimeType,data:img.data};
+      }
+      const end=b.end===undefined?rows.length:Math.min(rows.length,b.end),start=Math.max(0,end-50);
+      return {account:owner,id:binding.id,historyRevision,start,end,total:rows.length,hasOlder:start>0,associated:!!binding.legacyHistoryId,rows:rows.slice(start,end).map((row,k)=>{
+        const content=typeof row.text==='string'?row.text:Array.isArray(row.output)?row.output.filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text).join('\n'):'';
+        return {index:start+k,role:['user','assistant','manual'].includes(row.role)?row.role:'unknown',time:Number.isFinite(row.time)?row.time:typeof row.time==='string'?row.time.slice(0,40):null,text:content.slice(0,12000),truncated:content.length>12000,imageCount:Number.isInteger(row.imageCount)?row.imageCount:0,attachments:refs(row).map((_,index)=>({index,kind:'image',title:'收到的 QQ 图片 '+(index+1),available:!!chosenRef(row,index)}))};
+      })};
+    }
     if(op==='contacts'){const r=await localQQJson('GET','/api/contacts?refresh='+(b.refresh?'1':'0'));checkPreferenceWrite(b);if(r.account!==owner)throw Object.assign(Error('联系人账号发生变化。'),{statusCode:409});return r;}
     if(op==='bind'){
       if(!characters().some(r=>r.file===b.character))throw Object.assign(Error('角色不属于当前 Web 资料。'),{statusCode:422});
@@ -1057,10 +1102,15 @@ export function startQQServer({
   }
   async function handleRequest(req, res) {
     try {
+      if(req.url==='/_native-acp-tool/v1'){
+        if(req.method!=='POST'||req.headers.host!=='127.0.0.1:'+req.socket.localPort||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||['origin','cookie','referer','sec-fetch-site'].some(k=>req.headers[k]!==undefined)||!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{error:'仅允许当前 ACP 本机工具会话。'});
+        await agy.handleNativeTool(req,res,await bodyJson(req,64*1024),{signal:responseSignal(res)});return;
+      }
       if(String(req.url||'').startsWith('/_native-backend/')){
         if(lifetime.signal.aborted||!nativeBackend)return json(res,503,{error:'当前安装没有已授权的原生后台。'});
         if(await nativeQQ?.handle(req,res))return;
         if(await nativeProviders?.handle(req,res))return;
+        if(await nativeWebTools?.handle(req,res))return;
         if(await nativeWork?.handle(req,res))return;
         if(await nativeMedia?.handle(req,res))return;
         if(await nativeBackend.handle(req,res))return;
@@ -1316,6 +1366,7 @@ export function startQQServer({
       if (await tasks.handle(req, res, url, body)) return;
       if (await workspace.handle(req, res, url, body)) return;
       if (url.pathname.startsWith('/api/agy/')) {
+        if(nativeNoSt&&runtime===liveRuntime&&url.pathname==='/api/agy/tool')return json(res,410,{error:'原生 ACP 工具必须通过本轮专用授权。'});
         if(nativeCold&&['/api/agy/chat'].includes(url.pathname))return json(res,410,{error:'原生主站对话必须通过已授权后台会话。'});
         if(syntheticAcp&&['/api/agy/login','/api/agy/drawing'].includes(url.pathname))return json(res,503,{error:'隔离合成资料不能登录或调用真实引擎。'});
         if (!webOrigins.has(origin)) return json(res, 403, { error: '请在网页酒馆操作反重力通道。' });
@@ -1511,6 +1562,10 @@ export function startQQServer({
             const previous = accountBinding(state, account, binding.id);
             binding.scopedId = binding.id;
             if (previous) binding.id = previous.id;
+            if(previous?.legacyHistoryId!==undefined&&previous.legacyHistoryId!==null&&previous.legacyHistoryId!==''){
+              if(!/^[a-f0-9]{20}$/.test(previous.legacyHistoryId)||previous.account!==account)throw Object.assign(Error('原历史关联记录不完整，未覆盖绑定。'),{statusCode:409});
+              binding.legacyHistoryId=previous.legacyHistoryId;
+            }
             binding.bindingVersion = (previous?.bindingVersion || 0) + 1;
             if (previous && previous.character !== binding.character) throw Error('已有会话的角色已固定，本版本不支持更换，以免混入旧记忆。');
             if(nativeNoSt&&runtime===liveRuntime)provisionNativeQQBinding({webRoot:source,qqRoot:data,storageRoot:resolvedPaths.storageRoot,binding});else provisionBinding(binding);
@@ -1915,9 +1970,9 @@ export function startQQServer({
   agent = createAgentService({
     root,
     tasks: tasks.hub,
-    resourceManager: runtime!==liveRuntime && injectedAgentExecutors?null:resourceManager,
+    resourceManager: (runtime!==liveRuntime && injectedAgentExecutors)||syntheticQQ?null:resourceManager,
     ensureEngine,
-    ...(runtime!==liveRuntime && injectedAgentExecutors ? {executors:injectedAgentExecutors}:{}),
+    ...(runtime!==liveRuntime && injectedAgentExecutors ? {executors:injectedAgentExecutors}:syntheticQQ?{executors:createSyntheticWebAgentExecutors({source,storageRoot:resolvedPaths.storageRoot})}:{}),
     workspace: workspace.store,
     search,
     characterArchive: { matchText: matchAllCharacters },
@@ -2068,7 +2123,7 @@ export function startQQServer({
     return stopping ??= (async () => {
       // 1. Stop accepting new messages, dispatching, waits, timers, and SSE immediately.
       lifetime.abort();
-      nativeBackend?.close();nativeWork?.close();syntheticWork?.close();
+      nativeBackend?.close();nativeWork?.close();nativeWebTools?.close();syntheticWork?.close();
       modelsRoutes.cancelModelDownload();
       resourceManager.close();
       qqChannel.disconnect();

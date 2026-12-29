@@ -21,6 +21,7 @@ export async function prepareWebCompaction({profileRoot,scope,groupId,historyId,
  if(previous.revision!=='missing'&&(previous.value.version!==1||previous.value.identity!==identity||!Array.isArray(previous.value.receipts)))throw bad('摘要不属于本角色或会话。');
  const old=previous.value,receipts=old.receipts||[],replay=receipts.find(r=>r.id===requestId);
  if(replay){if(!forced||replay.command!==sha(userText)||replay.revision!==revision)throw bad('重复的压缩请求不属于同一历史版本。');return {history,manual:true,replayed:true,text:replay.text,compaction:replay.compaction};}
+ if(history.some(m=>Array.isArray(m.content))){if(forced)throw bad('历史含原始图片，暂不把视觉历史交给只读文字摘要器。原历史完整保留。');return {history,compaction:null};}
  const rows=history.map(m=>{if(typeof m.content!=='string')throw bad('历史包含无法保真的图片或附件；保留原始记录。');return {is_user:m.role==='user',name:m.name||m.role,mes:m.content};});
  const budget=/^gpt[-.]/i.test(config.modelId)?createFrozenOpenAIBudget({providerModelId:config.modelId,allowVersionedGptAlias:true}):createPortableNativeBudget(config.modelId);
  let seq=0,generation=null;

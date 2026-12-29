@@ -18,10 +18,12 @@ const clean = (value, max = 240) => typeof value === 'string'
   ? value.normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, max)
   : '';
 
-export function readSafetensorsHeader(filePath, { verifyData = false } = {}) {
+export function readSafetensorsHeader(filePath, { verifyData = false, expectedFileIdentity = null } = {}) {
   let fd;
   try {
     fd = fs.openSync(filePath, 'r');
+    const identity=()=>{const s=fs.fstatSync(fd,{bigint:true});return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs,s.nlink].join(':');};
+    if(expectedFileIdentity!==null&&identity()!==expectedFileIdentity)return null;
     const fileSize = fs.fstatSync(fd).size;
     if (fileSize < 10) return null;
     const lenBuf = Buffer.alloc(8);
@@ -63,6 +65,7 @@ export function readSafetensorsHeader(filePath, { verifyData = false } = {}) {
       if(cursor!==dataBytes)return null;
     }
     const keys = allKeys.slice(0, 60);
+    if(expectedFileIdentity!==null&&identity()!==expectedFileIdentity)return null;
     return { metadata, keys };
   } catch {
     return null;
@@ -155,6 +158,9 @@ function extractTriggerWords(header, sidecar, relativeName = '') {
   }
   return [...new Set(candidates.filter(Boolean))].slice(0, 4).join(', ');
 }
+// Native catalog shares the original architecture/tag interpretation but never
+// consults a mutable sidecar or writes overrides when only browsing data.
+export {detectFamily as detectLoraFamily,extractTriggerWords as extractLoraTriggers};
 
 function findPreviewFile(filePath) {
   const stem = filePath.slice(0, -'.safetensors'.length);

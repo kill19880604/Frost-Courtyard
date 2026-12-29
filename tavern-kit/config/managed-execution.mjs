@@ -14,7 +14,7 @@ const equalPath=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCa
 const deny=(id,reason)=>Object.assign(Error(id+'：'+reason+'；未执行该引擎。请在正式安装管理中核验独立组件。'),{code:'ENGINE_UNVERIFIED',statusCode:503});
 const expectedArgs={
  'agy-acp':['acp'],'agy-usage':['usage','--json'],'agy-login':['login'],
- 'agy-mcp':['tavern-kit/agy/tavern-mcp.mjs'], 'gateway':['tavern-kit/gateway/server.mjs'],
+ 'agy-mcp':['tavern-kit/agy/tavern-mcp.mjs'], 'gateway':['tavern-kit/gateway/server.mjs'], voice:['-I','-B','-S','tavern-kit/voice/managed_voice_entry.py'],
 };
 const grants=new Map();
 export function managedInstallation(root=defaultRoot,env=process.env){
@@ -146,6 +146,12 @@ export function requireManagedEngine(id,{root=defaultRoot,env=process.env,expect
   if(requestedCwd&&!equalPath(cwd,requestedCwd))throw Error('拒绝自定义工作目录。');
   const components=new Set([engine.component]);
   if(id==='comfyui'){
+    if(marker.desktopTopology==='native-no-st'||engine.executable==='engines/comfyui/python/python.exe'){
+     const expected=['-I','-B','-S','tavern-kit/drawing/managed_comfy_entry.py','--listen','127.0.0.1','--port','@FROST_SERVICE_PORT@','--disable-auto-launch','--disable-partner-nodes','--offline'];
+     if(engine.executable!=='engines/comfyui/python/python.exe'||(engine.cwd||'.')!=='.'||JSON.stringify(args)!==JSON.stringify(expected)||!['tavern-kit/drawing/managed_comfy_entry.py','engines/comfyui/source/main.py'].every(n=>engine.entryFiles.includes(n))||engine.pluginRoot!=='engines/comfyui/source/custom_nodes'||engine.pluginIds?.length!==1)throw Error('原生绘图必须走固定的受管程序和数据路径启动入口。');
+     const nativePlugin=execution.plugins[engine.pluginIds[0]];
+     if(nativePlugin?.root!=='engines/comfyui/source/custom_nodes/comfyui-anima-3-8B')throw Error('原生绘图动态节点必须固定于独立批准的 Anima 节点目录。');
+    }
     if(!Array.isArray(engine.pluginIds)||typeof engine.pluginRoot!=='string')throw Error('ComfyUI 动态节点闭包未独立批准。');
     const pluginRoot=relative(engine.pluginRoot),enabledRoots=new Set();
     const {target}=ordinary(root,pluginRoot,'dir');
@@ -159,7 +165,24 @@ export function requireManagedEngine(id,{root=defaultRoot,env=process.env,expect
     }
     for(const item of fs.readdirSync(target,{withFileTypes:true}))if(!item.isDirectory()||item.isSymbolicLink()||!enabledRoots.has(pluginRoot+'/'+item.name))throw Error('ComfyUI 节点目录存在未批准动态程序。');
   }
-  if(id==='voice' && engine.dataLoaderVerified!==true)throw Error('语音现有权重的安全数据装载方式尚未独立验收。');
+  if(id==='voice'){
+   const required=['tavern-kit/voice/managed_voice_entry.py','tavern-kit/voice/managed_voice_backend.py','engines/media/ffmpeg.exe','engines/media/ffprobe.exe','engines/voice/model-receipt.json','engines/voice/source/frost-managed-voice-overlay.json'];
+   if(engine.dataLoaderVerified!==true||engine.executable!=='engines/voice/python/python.exe'||(engine.cwd||'.')!=='.'||required.some(n=>!engine.entryFiles.includes(n)))throw Error('语音必须使用固定可信 Python、媒体工具、独审数据装载和批准文件闭包。');
+   const dataReceiptPath=pinnedFile(root,ledger,required.at(-2));
+   if(fs.statSync(dataReceiptPath).size>2*1024*1024)throw Error('本机语音模型数据收据过大。');
+   const dataReceipt=JSON.parse(fs.readFileSync(dataReceiptPath,'utf8'));
+   if(dataReceipt.schema!==1||dataReceipt.kind!=='frost-local-voice-model-receipt'||dataReceipt.loader!=='forced-weights-only-v1'||dataReceipt.version!=='v5turbo'||dataReceipt.backend!=='gpt-sovits-v5'||!obj(dataReceipt.files)||!obj(dataReceipt.speaker)||!obj(dataReceipt.presets))throw Error('本机语音固定模型数据收据无效。');
+   const overlayPath=pinnedFile(root,ledger,required.at(-1));
+   if(fs.statSync(overlayPath).size>128*1024)throw Error('语音源适配收据过大。');
+   const overlay=JSON.parse(fs.readFileSync(overlayPath,'utf8'));
+   if(overlay.schema!==1||overlay.kind!=='frost-managed-voice-v1'||overlay.loader!=='forced-weights-only-v1'||overlay.sourceCommit!=='b4570b876f5c086819ba84e3215472733c6a7b70'||!obj(overlay.patches)||Object.keys(overlay.patches).length!==7)throw Error('语音独审源适配合同不完整。');
+   const overlayFiles=['tools/portable_runtime.py','GPT_SoVITS/TTS_infer_pack/TTS.py','GPT_SoVITS/process_ckpt.py','GPT_SoVITS/text/LangSegmenter/langsegmenter.py','GPT_SoVITS/text/chinese2.py','GPT_SoVITS/text/g2pw/onnx_api.py','GPT_SoVITS/text/g2pw/utils.py'];
+   if(overlayFiles.some(n=>!Object.hasOwn(overlay.patches,'engines/voice/source/'+n)))throw Error('语音源适配清单与受管入口不符。');
+   for(const [leaf,row] of Object.entries(overlay.patches)){
+    if(!leaf.startsWith('engines/voice/source/')||row.patchedSha256!==ledger.files[leaf]?.sha256||row.patchedBytes!==ledger.files[leaf]?.bytes||!declared.has(ledger.files[leaf]?.component))throw Error('语音批准源适配字节与发行不一致。');
+    pinnedFile(root,ledger,leaf);
+   }
+  }
   for(const leaf of engine.entryFiles){pinnedFile(root,ledger,leaf);if(!declared.has(ledger.files[leaf].component))throw Error('入口脚本不属于能力组件或声明依赖。');}
   if(['agy-mcp','gateway'].includes(id)&&!engine.entryFiles.includes(expectedArgs[id][0]))throw Error('服务入口脚本不在字节闭包。');
   if(id==='gateway'&&(engine.executable!=='node/node.exe'||(engine.cwd||'.')!=='.'))throw Error('订阅网关必须使用槽内已批准 Node 和固定目录。');

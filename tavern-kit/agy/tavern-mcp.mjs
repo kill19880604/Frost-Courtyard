@@ -35,8 +35,9 @@ async function bridgeJson(route, body, { timeoutMs = 30_000 } = {}) {
     body = { session: SESSION, action: body ? 'save' : url.pathname.endsWith('/recall') ? 'recall' : 'list', ...Object.fromEntries(url.searchParams), ...body };
     route = '/api/agy/memory';
   }
-  const tok = readBridgeToken();
-  const baseHeaders = { Origin: BRIDGE_ORIGIN, ...(tok ? { 'X-Tavern-Token': tok } : {}) };
+  let baseHeaders;
+  if(NATIVE_TOOLS){const target=new URL(BRIDGE_URL);if(!SESSION||route!=='/api/agy/tool'||body?.session!==SESSION||target.protocol!=='http:'||target.hostname!=='127.0.0.1'||!target.port||target.pathname!=='/'||target.username||target.password||target.search||target.hash)throw Error('原生 ACP 工具仅能访问当前回合的固定本机入口。');route='/_native-acp-tool/v1';baseHeaders={'X-Frost-Acp-Tool-Session':SESSION};}
+  else{const tok=readBridgeToken();baseHeaders={Origin:BRIDGE_ORIGIN,...(tok?{'X-Tavern-Token':tok}:{})};}
   const init = body === undefined
     ? { method: 'GET', headers: baseHeaders, signal: AbortSignal.timeout(timeoutMs) }
     : {
@@ -45,7 +46,7 @@ async function bridgeJson(route, body, { timeoutMs = 30_000 } = {}) {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       };
-  const res = await fetch(BRIDGE_URL + route, init);
+  const res = await fetch(BRIDGE_URL + route, {...init,redirect:'error'});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(data.error || `霜庭服务返回 HTTP ${res.status}`);
   return data;

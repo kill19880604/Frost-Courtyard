@@ -9,6 +9,7 @@ import {randomBytes} from 'node:crypto';
 import {createNativeAcpLink} from '../../adapters/native-acp-link.mjs';
 import {createNativeQQLink} from '../../adapters/native-qq-link.mjs';
 import {createNativeProviderAdminLink} from '../../adapters/native-provider-admin-link.mjs';
+import {createNativeWebToolLink} from '../../adapters/native-web-tool-link.mjs';
 import {buffer} from 'node:stream/consumers';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -351,6 +352,45 @@ test('native QQ group inherits explicitly selected Work model (not legacy custom
  flip=true;x.inject('work-account-switch',[],'20002','乙');s=await until(x.state,s=>s.jobs.length>=2&&['done','review','failed'].includes(s.jobs.at(-1)?.status));assert.equal(s.jobs.at(-1).status,'review');assert.equal(x.writes.length,1);assert.equal(x.workerStarts(),0);
  assert.deepEqual(requests,[{model:'gpt-6.2-sol',effort:'high',kind:'group',channel:'qq',rev:'synthetic-account:1'},{model:'gpt-6.2-sol',effort:'high',kind:'group',channel:'qq',rev:'synthetic-account:1'}]);assert.doesNotMatch(JSON.stringify(x.saved()),new RegExp(key));
 });
+
+test('native Work Web multimodal plan uses canonical scoped AgentService for search/image/speech and only authoritative artifacts',async t=>{
+ const grant={token:randomBytes(32).toString('hex'),runId:'qa-tools-'+randomBytes(6).toString('hex')},modelId='gpt-6.2-sol',permissions={webSearch:true,imageMode:'preview',voiceMode:'preview'},seen=[];
+ let x;x=await integration(t,{nativeCandidate:{owned:true,backendGrant:grant,syntheticAcp:true},agentExecutors:makeExecutors(()=>x.dir,seen),async seed(d){seed(d);
+   fs.mkdirSync(path.join(d,'chats','A'),{recursive:true});fs.writeFileSync(path.join(d,'chats','A','tool.jsonl'),'{}\n');
+   fs.writeFileSync(path.join(d,'settings.json'),JSON.stringify({oai_settings:{reasoning_effort:'high',openai_max_context:8192,openai_max_tokens:512,work_model:modelId},extension_settings:{courtyardWorkspace:{nativeProviderSource:'work',nativeTurnTools:permissions}}}));}});
+ const tools=createNativeWebToolLink({grant,port:x.backendPort(),synthetic:true}),link=createNativeAcpLink({grant,port:x.backendPort(),synthetic:true,source:'work'});
+ const scope={channel:'web',accountId:'default-user',conversationId:'tool',roleId:'A.png',actorId:'A.png'},signal=new AbortController().signal,requestId='work-model-tool';
+ const port=await tools.allocate({scope,requestId,config:permissions,assertCurrent(){},signal}),lease=link.allocate({scope,source:'work',modelId});try{
+  const req={scope,modelId,effort:'high',providerId:'work-native',accountRef:lease.accountRef,signal},admission=await link.get('work-native').admit(req),frames=[];
+  for await(const e of admission.generate({...req,requestId,webSearch:true,metadata:{toolPort:port},messages:[{role:'system',content:'合成角色'},{role:'user',content:'搜索资料，画图，再语音。'}],currentMessageIndex:1}))frames.push(e);
+  const done=frames.at(-1);assert.equal(done.type,'done');assert.deepEqual(seen.map(x=>x.step),['search','image','speech']);assert.equal(done.artifacts.length,2);
+  const verified=await port.confirm([{type:'text',text:done.text},...done.artifacts]);assert.deepEqual(verified.filter(x=>x.type!=='text'),done.artifacts);assert.equal(x.transportStarts(),0);assert.equal(x.writes.length,0);
+  await assert.rejects(port.confirm([{type:'image',url:'/user/images/not-own.png'}]));
+ }finally{port.release();lease.release();}
+ await assert.rejects(tools.allocate({scope,requestId,config:permissions,assertCurrent(){},signal}),/拒绝/);
+});
+
+test('production-shaped isolated Web ACP multi-image plus model tool plan uses narrow per-session MCP authority, three canonical tools, no broad token or external service',async t=>{
+ const grant={token:randomBytes(32).toString('hex'),runId:'web-acp-tools-'+randomBytes(6).toString('hex')},modelId='gemini-synthetic-interface',permissions={webSearch:true,imageMode:'preview',voiceMode:'preview'},seen=[],captured=[];let x,toolTicket;
+ const account=new AbortController(),quota={config:{groupEnabled:true,defaultModel:modelId},captureAccount:()=>({generation:7,signal:account.signal}),async refresh(){},evaluate:()=>({allowed:true}),snapshot:()=>({})};
+ const client={alive:true,generation:2,async createSession(opts){const env=Object.fromEntries(opts.mcpServers[0].env.map(x=>[x.name,x.value]));toolTicket=env.TAVERN_TOOL_SESSION;assert.equal(env.TAVERN_MCP_NATIVE_TOOLS,'1');assert.equal(env.TAVERN_BRIDGE_TOKEN,undefined);assert.equal(opts.permissionPolicy,'native_tavern_tools');assert.equal(opts.modelId,modelId);assert.equal(opts.thoughtLevel,'high');return {sessionId:'fake-acp-web',availableModels:[]};},async prompt(id,parts,{onChunk}){
+   captured.push(...parts);for(let i=0;i<calls.length;i++){const [name,args]=calls[i],r=await fetch('http://127.0.0.1:'+x.backendPort()+'/_native-acp-tool/v1',{method:'POST',headers:{'Content-Type':'application/json','X-Frost-Acp-Tool-Session':toolTicket},body:JSON.stringify({session:toolTicket,name,args,id:'web-acp-'+i})});assert.equal(r.status,200,await r.text());}
+   onChunk?.('合成 ACP 工具完成');return {stopReason:'end_turn',text:'合成 ACP 工具完成'};
+ },async closeSession(){},close(){}};
+ x=await integration(t,{agyOptions:{client,quota},agentExecutors:makeExecutors(()=>x.dir,seen),nativeCandidate:{owned:true,backendGrant:grant},async seed(d){seed(d);fs.mkdirSync(path.join(d,'chats','A'),{recursive:true});fs.writeFileSync(path.join(d,'chats','A','agy-tool.jsonl'),'{}\n');
+   fs.writeFileSync(path.join(d,'settings.json'),JSON.stringify({oai_settings:{reasoning_effort:'high',openai_max_context:8192,openai_max_tokens:512},extension_settings:{courtyardWorkspace:{agyModel:modelId,nativeTurnTools:permissions}}}));}});
+ const tools=createNativeWebToolLink({grant,port:x.backendPort(),synthetic:false}),link=createNativeAcpLink({grant,port:x.backendPort(),synthetic:false});
+ const scope={channel:'web',accountId:'default-user',conversationId:'agy-tool',roleId:'A.png',actorId:'A.png'},signal=new AbortController().signal,requestId='web-acp-vision-tools',image={type:'image_url',image_url:{url:'data:image/png;base64,'+png.toString('base64')}};
+ const p=await tools.allocate({scope,requestId,config:permissions,assertCurrent(){},signal}),lease=link.allocate({scope,source:'agy',modelId});try{
+  const req={scope,modelId,effort:'high',providerId:'agy-native',accountRef:lease.accountRef,signal},admission=await link.get('agy-native').admit(req),frames=[];
+  for await(const e of admission.generate({...req,requestId,webSearch:true,metadata:{toolPort:p},messages:[{role:'system',content:'合成角色'},{role:'user',content:[{type:'text',text:'旧照片'},image]},{role:'assistant',content:'已看'},{role:'user',content:[{type:'text',text:'搜索画图语音'},image]}],currentMessageIndex:3}))frames.push(e);
+  const done=frames.at(-1);assert.equal(done.type,'done');assert.equal(captured.filter(p=>p.type==='image').length,2);assert.deepEqual(seen.map(s=>s.step),['search','image','speech']);assert.equal(done.artifacts.length,2);
+  assert.equal((await p.confirm([{type:'text',text:done.text},...done.artifacts])).length,3);assert.equal(x.writes.length,0);
+ }finally{p.release();lease.release();}
+ const late=await fetch('http://127.0.0.1:'+x.backendPort()+'/_native-acp-tool/v1',{method:'POST',headers:{'Content-Type':'application/json','X-Frost-Acp-Tool-Session':toolTicket},body:JSON.stringify({session:toolTicket,name:'tavern_plan',args:{steps:[],goal:'late'},id:'late'})});assert.equal(late.status,403);
+});
+
+
 
 
 

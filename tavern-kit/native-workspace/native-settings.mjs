@@ -26,15 +26,17 @@ export function readNativeSelection(s){
  const n=o.openai_max_context,m=o.openai_max_tokens,context=check(n,65,2e6,true)?n:null,output=check(m,1,2e6-64,true)?m:null;
  const temper=check(o.temp_openai,0,2)?o.temp_openai:null,topP=check(o.top_p_openai,0,1)?o.top_p_openai:null;
  const sys=typeof o.main_prompt==='string'?o.main_prompt:'',example=typeof o.new_example_chat_prompt==='string'?o.new_example_chat_prompt:'';
+ const configured=cw.nativeTurnTools,mode=v=>['off','preview','quality'].includes(v)?v:'off';
+ const tools={webSearch:configured?.webSearch===true,imageMode:mode(configured?.imageMode),voiceMode:mode(configured?.voiceMode)};
  const fmt=cw.nativeFormattingV1;
  const systemTemplate=typeof fmt?.systemTemplate==='string'&&fmt.systemTemplate!==''?fmt.systemTemplate:null;
  return {source,modelId,effort,context,output,tokenBudget:context!==null&&output!==null&&context-output>=64?context-output:null,
-  systemPrompt:sys,systemTemplate,exampleSeparator:example,temperature:temper,topP,
+  systemPrompt:sys,systemTemplate,exampleSeparator:example,temperature:temper,topP,tools,
   params:source==='deepseek'?{...(output!==null?{max_tokens:output}:{}),...(temper!==null?{temperature:temper}:{}),...(topP!==null?{top_p:topP}:{})}:{},
   theme:portraitProvider(source,modelId),supportsSampling:source==='deepseek',selectionOnly:true};
 }
 function saveSection(s,section,p){
- if(!obj(p))fail(400,'无有效草稿。');const permitted={connection:['source','modelId','effort'],parameters:['context','output','temperature','topP'],format:['systemPrompt','systemTemplate','exampleSeparator']}[section];
+ if(!obj(p))fail(400,'无有效草稿。');const permitted={connection:['source','modelId','effort'],parameters:['context','output','temperature','topP','webSearch','imageMode','voiceMode'],format:['systemPrompt','systemTemplate','exampleSeparator']}[section];
  if(!Array.isArray(permitted)||!Object.keys(p).length||Object.keys(p).some(k=>!permitted.includes(k)))fail(400,'不接受该设置字段。');
  const o=safeObject(s,'oai_settings'),x=safeObject(s,'extension_settings'),cw=safeObject(x,'courtyardWorkspace'),current=readNativeSelection(s);
  if(section==='connection'){
@@ -49,6 +51,10 @@ function saveSection(s,section,p){
    if(own(p,'topP')){if(!check(p.topP,0,1))fail(400,'Top P 范围是 0–1。');o.top_p_openai=p.topP;}
   }
   o.openai_max_context=p.context;o.openai_max_tokens=p.output;
+  if(['webSearch','imageMode','voiceMode'].some(k=>own(p,k))){
+   if(typeof p.webSearch!=='boolean'||!['off','preview','quality'].includes(p.imageMode)||!['off','preview','quality'].includes(p.voiceMode))fail(400,'工具必须是明确开启的受限搜索及预设绘图/语音档。');
+   cw.nativeTurnTools={webSearch:p.webSearch,imageMode:p.imageMode,voiceMode:p.voiceMode};
+  }
  }else{
   if(own(p,'systemPrompt')){if(!small(p.systemPrompt,131072))fail(400,'系统提示词太长或含非法字符。');o.main_prompt=p.systemPrompt;}
   if(own(p,'systemTemplate')){if(!template(p.systemTemplate))fail(400,'模板只支持已列出的占位符，不执行脚本或控制语句。');safeObject(cw,'nativeFormattingV1').systemTemplate=p.systemTemplate;}

@@ -79,9 +79,9 @@ async function probeHardware(root) {
   return { gpu, ramTotalGB, ramFreeGB, diskFreeGB, tier, recommendation };
 }
 
-async function pingJson(url, timeoutMs = 2000) {
+async function pingJson(url, timeoutMs = 2000,headers) {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs),redirect:'error',...(headers&&{headers}) });
     if (!res.ok) return null;
     return await res.json().catch(() => ({ ok: true }));
   } catch {
@@ -587,7 +587,7 @@ export function createModelsAndProvidersRoutes({
     const voiceProfilePath = path.join(voiceDir, 'profile.json');
     let voiceProfile = null;
     try {
-      if (fs.existsSync(voiceProfilePath)) voiceProfile = JSON.parse(fs.readFileSync(voiceProfilePath, 'utf8'));
+      if (!managed&&fs.existsSync(voiceProfilePath)) voiceProfile = JSON.parse(fs.readFileSync(voiceProfilePath, 'utf8'));
     } catch {}
     const voiceWeights = [];
     const modelDir=managed?paths.voiceSpeakerModelsDir || path.join(dataDir,'unavailable-managed-voice-weights'):path.join(voiceDir,'models');
@@ -604,7 +604,7 @@ export function createModelsAndProvidersRoutes({
     const referenceReady = Boolean(
       activeProfile && activeProfile.text && safeStat(path.join(voiceSamplesDir, activeProfile.file)).exists
     );
-    const weightsReady = voiceWeights.length === 0 ? true : voiceWeights.every(w => w.installed);
+    const weightsReady = managed ? false : voiceWeights.length === 0 ? true : voiceWeights.every(w => w.installed);
     return {
       envExists: managed ? managedEngineStatus('voice',{root,verifyClosure:false}).state==='enabled' : fs.existsSync(path.join(root, 'voice-env', 'Scripts', 'python.exe')),
       voiceProfile,
@@ -621,7 +621,7 @@ export function createModelsAndProvidersRoutes({
     const [hardware, comfyHealth, voiceHealth] = await Promise.all([
       probeHardware(root),
       (()=>{try{assertManagedProtocol('comfyui',comfyUrl,{root});return pingJson(comfyUrl+'/system_stats',2000);}catch{return null;}})(),
-      (()=>{try{assertManagedProtocol('voice',voiceUrl,{root});return pingJson(voiceUrl+'/health',2000);}catch{return null;}})(),
+      (()=>{try{assertManagedProtocol('voice',voiceUrl,{root});const tok=String(process.env.TAVERN_VOICE_TOKEN||'').trim();return pingJson(voiceUrl+'/health',2000,tok?{'X-Tavern-Token':tok}:undefined);}catch{return null;}})(),
     ]);
 
     const loraCount = (() => {
@@ -736,6 +736,7 @@ export function createModelsAndProvidersRoutes({
         activeVoiceName: voiceHealth?.voice_name || voiceDisk.voiceProfile?.name || '本机音色',
         referenceName: voiceHealth?.reference_name || '',
         weights: voiceDisk.weights,
+        ...(managed&&{modelVerification:voiceHealth?.modelVerification||'not-verified',models:voiceHealth?.models||{preview:false,quality:false}}),
         profiles: voiceDisk.profiles,
       },
       external: {

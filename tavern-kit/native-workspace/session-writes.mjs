@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID,createHash,randomBytes} from 'node:crypto';
+import {validatePickedImages,imageDigests,historyMessageContent,stageCommittedImages,assistantMedia} from './chat-attachments.mjs';
 import {assertNativeWebGroup} from './group-boundary.mjs';
 import {parseSnapshotBytes,revisionOf,withSessionLock,expectSnapshot} from '../core/session-repository.mjs';
 const fail=(status,code,message)=>{throw Object.assign(Error(message),{status,statusCode:status,code});};
@@ -90,8 +91,8 @@ function updateObject(raw,offset,key,value){
     return span?[span.start,span.finish,JSON.stringify(value)]:[object.close,object.close,(object.list.length?',':'')+JSON.stringify(key)+':'+JSON.stringify(value)];
 }
 const unsupportedExtra=extra=>extra?.display_text!==undefined||extra?.media?.length||extra?.image||extra?.audio||extra?.attachments?.length||extra?.reasoning||extra?.tool_invocations;
-function validateEditable(row){
-    if(!object(row)||typeof row.mes!=='string'||row.mes.length>maxEdit||row.is_system===true||typeof row.is_user!=='boolean'||unsupportedExtra(row.extra))
+function validateEditable(row,{allowMedia=false}={}){
+    if(!object(row)||typeof row.mes!=='string'||row.mes.length>maxEdit||row.is_system===true||typeof row.is_user!=='boolean'||(allowMedia?unsupportedExtra({...row.extra,media:undefined,image:undefined,audio:undefined}):unsupportedExtra(row.extra)))
         fail(422,'chat-row-unsupported','当前消息含未接管媒体或复杂格式；不覆盖原文。');
     if(row.swipes!==undefined||row.swipe_id!==undefined){
         if(!Array.isArray(row.swipes)||!Number.isInteger(row.swipe_id)||row.swipe_id<0||row.swipe_id>=row.swipes.length||
@@ -192,33 +193,36 @@ export function createNativeSessionWrites({profileRoot,roleData,historyFile,acto
             const result=publish(path.join(dir,id),bytes);return {roleId,historyId:id,revision:result.revision,state:'created',replayed:result.replayed};
         });
     }
-    function turnReplay(snapshot,requestId,userText){
+    function turnReplay(snapshot,requestId,userText,images=[]){
         const matches=snapshot.rows.filter(row=>row?.extra?.[marker]?.id===requestId);
         if(!matches.length)return null;
-        if(matches.length!==2||matches[0].is_user!==true||matches[1].is_user!==false||matches[0].mes!==userText)
+        if(matches.length!==2||matches[0].is_user!==true||matches[1].is_user!==false||matches[0].mes!==userText||JSON.stringify(matches[0].extra?.[marker]?.images??[])!==JSON.stringify(imageDigests(images)))
             fail(409,'turn-receipt-conflict','同一请求已存在不匹配回执，不重复生成。');
         return {revision:snapshot.revision,text:matches[1].mes,replayed:true};
     }
-    function prepareTurn({roleId,historyId,revision,requestId,userText}){
-        validateOperation(requestId);assertPlainTransforms(roleId);if(!safeText(userText)||!revisionPattern.test(revision??''))fail(400,'turn-request','生成输入或版本无效。');
+    function prepareTurn({roleId,historyId,revision,requestId,userText,images=[]}){
+        images=validatePickedImages(images);validateOperation(requestId);assertPlainTransforms(roleId);if(!safeText(userText)||!revisionPattern.test(revision??''))fail(400,'turn-request','生成输入或版本无效。');
         const file=historyFile(roleId,historyId),snapshot=inspect(file);
-        const replay=turnReplay(snapshot,requestId,userText);if(replay)return {replay};
+        const replay=turnReplay(snapshot,requestId,userText,images);if(replay)return {replay};
         if(snapshot.revision!==revision)fail(409,'chat-changed','原会话已更新，未发起生成。');
-        const history=snapshot.rows.slice(1).map(row=>{validateEditable(row);if(row.swipes||row.extra?.reasoning||row.extra?.tool_invocations)fail(422,'turn-history-unsupported','当前独立生成试点不接管复杂候选或工具历史。');
-            return {role:row.is_user?'user':'assistant',content:row.mes};});
-        return {file,snapshot,history};
+        const mediaBudget={bytes:0,count:0},history=snapshot.rows.slice(1).map(row=>{validateEditable(row,{allowMedia:true});if(row.swipes||row.extra?.reasoning||row.extra?.tool_invocations)fail(422,'turn-history-unsupported','当前独立生成试点不接管复杂候选或工具历史。');
+            return {role:row.is_user?'user':'assistant',content:historyMessageContent(profileRoot,row,row.mes,mediaBudget)};});
+        return {file,snapshot,history,images};
     }
-    function appendTurn({roleId,historyId,revision,requestId,userText,assistantText,createdAt,modelId,loreState}){
-        validateOperation(requestId);assertPlainTransforms(roleId);if(!safeText(assistantText)||!safeText(userText))fail(400,'turn-text','未收到可保存的完整回复。');
+    function appendTurn({roleId,historyId,revision,requestId,userText,assistantText,createdAt,modelId,loreState,images=[],artifacts=[]}){
+        validateOperation(requestId);assertPlainTransforms(roleId);if(!(safeText(assistantText)||assistantText===''&&Array.isArray(artifacts)&&artifacts.length>0)||!safeText(userText))fail(400,'turn-text','未收到可保存的完整回复。');
         const file=historyFile(roleId,historyId),time=timestamp(createdAt),role=roleData(roleId);
         return withSessionLock(file,()=>{
-            const now=inspect(file),replay=turnReplay(now,requestId,userText);
+            const now=inspect(file),replay=turnReplay(now,requestId,userText,images);
             if(replay)return {roleId,historyId,...replay};
             if(now.revision!==revision)fail(409,'chat-changed','生成期间原会话已更新，未覆盖或追加旧范围。');
-            const receipt={id:requestId,baseRevision:revision};
-            const bytes=appendBytes(now,[message(username(),true,userText,time,{[marker]:receipt}),message(role.name,false,assistantText,time,{[marker]:receipt,model:modelId,...(loreState?{frost_native_lore:loreState}:{})})]);
-            parseSnapshotBytes(bytes);writeAtomic(file,bytes);const next=revisionOf(bytes);expectSnapshot(file,next);
+            const receipt={id:requestId,baseRevision:revision,...(images.length?{images:imageDigests(images)}:{})};
+              const generated=assistantMedia(profileRoot,artifacts),staged=stageCommittedImages(profileRoot,['solo',roleId,historyId],requestId,images);let replaced=false;
+              try{
+            const bytes=appendBytes(now,[message(username(),true,userText,time,{[marker]:receipt,...(staged.media.length?{media:staged.media,media_display:'list',inline_image:true}:{})}),message(role.name,false,assistantText,time,{[marker]:receipt,model:modelId,...(generated.length?{media:generated,media_display:'list',inline_image:true}:{}),...(loreState?{frost_native_lore:loreState}:{})})]);
+            parseSnapshotBytes(bytes);writeAtomic(file,bytes);replaced=true;staged.finish();const next=revisionOf(bytes);expectSnapshot(file,next);
             return {roleId,historyId,revision:next,text:assistantText,replayed:false};
+            }catch(e){if(!replaced)try{if(inspect(file).revision===now.revision)staged.rollback();}catch{/* uncertain terminal: keep attachment bytes */}throw e;}
         });
     }
     return {openEdit,saveEdit,cancelEdit:({roleId,historyId,editToken})=>{get(editToken,roleId,historyId);drop(editToken);return {cancelled:true};},createChat,prepareTurn,appendTurn};
@@ -227,30 +231,33 @@ export function createNativeSessionWrites({profileRoot,roleData,historyFile,acto
 // The group and chat directories follow the same global lock order as group import/rename.
 function groupFor(profileRoot,b){return assertNativeWebGroup(profileRoot,{groupId:b.groupId,roleId:b.roleId,conversationId:b.historyId?.endsWith('.jsonl')?b.historyId.slice(0,-6):null,groupRevision:b.groupRevision});}
 function groupReplay(s,b){const rows=s.rows.filter(x=>x?.extra?.[marker]?.id===b.requestId);if(!rows.length)return null;
- if(rows.length!==2||rows[0].mes!==b.userText||rows[0].is_user!==true||rows[1].is_user!==false||rows[1].extra?.frost_native_group?.roleId!==b.roleId||rows[1].extra.frost_native_group.groupId!==b.groupId)fail(409,'group-request-replay','该请求已经有不同角色或正文的回执。');
+ if(rows.length!==2||rows[0].mes!==b.userText||JSON.stringify(rows[0].extra?.[marker]?.images??[])!==JSON.stringify(imageDigests(b.images??[]))||rows[0].is_user!==true||rows[1].is_user!==false||rows[1].extra?.frost_native_group?.roleId!==b.roleId||rows[1].extra.frost_native_group.groupId!==b.groupId)fail(409,'group-request-replay','该请求已经有不同角色或正文的回执。');
  return {revision:s.revision,text:rows[1].mes,replayed:true};
 }
 export function prepareNativeGroupTurn(profileRoot,b){
+ const images=validatePickedImages(b.images??[]);
  validateOperation(b.requestId);if(!safeText(b.userText)||!revisionPattern.test(b.revision??'')||!revisionPattern.test(b.groupRevision??''))fail(400,'group-turn','缺原群和会话版本。');
  const g=groupFor(profileRoot,b),snapshot=inspect(g.file),replay=groupReplay(snapshot,b);if(replay)return {replay};
  if(snapshot.revision!==b.revision)fail(409,'group-chat-changed','群中的聊天已经更改，未请求模型。');
- const history=snapshot.rows.slice(1).map(row=>{
-    validateEditable(row);if(row.swipes||row.extra?.reasoning||row.extra?.tool_invocations)fail(422,'group-history-complex','群历史含未支持的候选或工具类型。');
+ const mediaBudget={bytes:0,count:0},history=snapshot.rows.slice(1).map(row=>{
+    validateEditable(row,{allowMedia:true});if(row.swipes||row.extra?.reasoning||row.extra?.tool_invocations)fail(422,'group-history-complex','群历史含未支持的候选或工具类型。');
     const roleId=row.extra?.frost_native_group?.roleId||row.original_avatar||null;
     const speaker=row.is_user?'群聊用户':typeof row.name==='string'?row.name.slice(0,128):'旧历史角色';
     const isOwn=!row.is_user&&roleId===b.roleId;
-    return {role:isOwn?'assistant':'user',content:isOwn?row.mes:'【'+speaker+(roleId&&g.group.members.includes(roleId)?' / '+roleId:'')+'】\n'+row.mes};
+    return {role:isOwn?'assistant':'user',content:historyMessageContent(profileRoot,row,isOwn?row.mes:'【'+speaker+(roleId&&g.group.members.includes(roleId)?' / '+roleId:'')+'】\n'+row.mes,mediaBudget)};
  });
- return {file:g.file,group:g,snapshot,history};
+ return {file:g.file,group:g,snapshot,history,images};
 }
 export function commitNativeGroupTurn(profileRoot,b){
- const g=groupFor(profileRoot,b);validateOperation(b.requestId);if(!safeText(b.userText)||!safeText(b.assistantText)||!safeText(b.roleName))fail(400,'group-turn-text','群回复缺可靠文字。');
+ const g=groupFor(profileRoot,b);validateOperation(b.requestId);if(!safeText(b.userText)||!(safeText(b.assistantText)||b.assistantText===''&&Array.isArray(b.artifacts)&&b.artifacts.length>0)||!safeText(b.roleName))fail(400,'group-turn-text','群回复缺可靠文字。');
  return withSessionLock(g.index,()=>withSessionLock(g.file,()=>{
    g.assertCurrent();const now=inspect(g.file),replay=groupReplay(now,b);if(replay)return {...replay,historyId:b.historyId,groupId:b.groupId,roleId:b.roleId};if(now.revision!==b.revision)fail(409,'group-chat-changed','群历史在生成时已更新，没覆盖旧内容。');
-   const time=timestamp(b.createdAt),receipt={id:b.requestId,baseRevision:b.revision},speaker={groupId:b.groupId,roleId:b.roleId};
-   const user=message('群聊用户',true,b.userText,time,{[marker]:receipt}),assistant=message(b.roleName,false,b.assistantText,time,{[marker]:receipt,model:b.modelId,frost_native_group:speaker,...(b.loreState?{frost_native_lore:b.loreState}:{})});
-   assistant.original_avatar=b.roleId;const bytes=appendBytes(now,[user,assistant]);parseSnapshotBytes(bytes);writeAtomic(g.file,bytes);const revision=revisionOf(bytes);expectSnapshot(g.file,revision);
+   const images=validatePickedImages(b.images??[]),time=timestamp(b.createdAt),receipt={id:b.requestId,baseRevision:b.revision,...(images.length?{images:imageDigests(images)}:{})},speaker={groupId:b.groupId,roleId:b.roleId};
+   const generated=assistantMedia(profileRoot,b.artifacts??[]),staged=stageCommittedImages(profileRoot,['group',b.groupId,b.historyId],b.requestId,images);let replaced=false;try{
+   const user=message('群聊用户',true,b.userText,time,{[marker]:receipt,...(staged.media.length?{media:staged.media,media_display:'list',inline_image:true}:{})}),assistant=message(b.roleName,false,b.assistantText,time,{[marker]:receipt,model:b.modelId,frost_native_group:speaker,...(generated.length?{media:generated,media_display:'list',inline_image:true}:{}),...(b.loreState?{frost_native_lore:b.loreState}:{})});
+   assistant.original_avatar=b.roleId;const bytes=appendBytes(now,[user,assistant]);parseSnapshotBytes(bytes);writeAtomic(g.file,bytes);replaced=true;staged.finish();const revision=revisionOf(bytes);expectSnapshot(g.file,revision);
    return {groupId:b.groupId,roleId:b.roleId,historyId:b.historyId,revision,text:b.assistantText,replayed:false};
+   }catch(e){if(!replaced)try{if(inspect(g.file).revision===now.revision)staged.rollback();}catch{}throw e;}
  }));
 }
 

@@ -44,9 +44,13 @@ export function validateExecution(exe,files,components,release){
   for(const arg of row.fixedArgs){need(typeof arg==='string'&&!/[\x00-\x1f\\:<>"|&;`$%!]/.test(arg)&&arg.length<=2048&&!path.isAbsolute(arg)&&!/(?:^|=)\//.test(arg)&&!arg.includes('..')&&!/^(?:-e|-p|--eval|--print|--require|--import|--loader|--experimental-loader|--inspect)(?:=|$)/i.test(arg),'Unsafe fixed process argument');}
   if(key==='agy-mcp'){need(row.entryFiles.includes('tavern-kit/agy/tavern-mcp.mjs')&&JSON.stringify(row.fixedArgs)===JSON.stringify(['tavern-kit/agy/tavern-mcp.mjs']),'Unapproved AGY MCP entrypoint');}
   if(key==='gateway'){need(row.executable==='node/node.exe'&&row.cwd==='.'&&row.entryFiles.includes('tavern-kit/gateway/server.mjs')&&JSON.stringify(row.fixedArgs)===JSON.stringify(['tavern-kit/gateway/server.mjs']),'Native Work gateway must be the approved Node and one fixed first-party entry');}
+  if(key==='voice'){
+   const required=['tavern-kit/voice/managed_voice_entry.py','tavern-kit/voice/managed_voice_backend.py','engines/media/ffmpeg.exe','engines/media/ffprobe.exe','engines/voice/model-receipt.json','engines/voice/source/frost-managed-voice-overlay.json'];
+   need(row.dataLoaderVerified===true&&row.executable==='engines/voice/python/python.exe'&&row.cwd==='.'&&JSON.stringify(row.fixedArgs)===JSON.stringify(['-I','-B','-S',required[0]])&&required.every(n=>row.entryFiles.includes(n)),'Native voice requires independent data-loader approval plus one fixed interpreter/entry, local asset receipt, FFmpeg and source overlay');
+  }
   if(key==='comfyui'&&Object.hasOwn(files,'tavern-kit/config/managed-engine-launch.mjs')){
-    const args=row.fixedArgs,pos=args.indexOf('--port'),listen=args.indexOf('--listen');
-    need(pos>=0&&args[pos+1]==='@FROST_SERVICE_PORT@'&&listen>=0&&args[listen+1]==='127.0.0.1'&&args.includes('--disable-auto-launch')&&args.filter(x=>x==='@FROST_SERVICE_PORT@').length===1,'Native ComfyUI must use its host-assigned loopback port');
+    const expected=['-I','-B','-S','tavern-kit/drawing/managed_comfy_entry.py','--listen','127.0.0.1','--port','@FROST_SERVICE_PORT@','--disable-auto-launch','--disable-partner-nodes','--offline'];
+    need(row.executable==='engines/comfyui/python/python.exe'&&row.cwd==='.'&&JSON.stringify(row.fixedArgs)===JSON.stringify(expected)&&['tavern-kit/drawing/managed_comfy_entry.py','engines/comfyui/source/main.py'].every(n=>row.entryFiles.includes(n))&&row.pluginRoot==='engines/comfyui/source/custom_nodes'&&row.pluginIds?.length===1&&exe.plugins?.[row.pluginIds[0]]?.state==='enabled'&&exe.plugins[row.pluginIds[0]].root==='engines/comfyui/source/custom_nodes/comfyui-anima-3-8B','Native ComfyUI must use the exact protected bootstrap, host-assigned loopback and approved plugin root');
   }
 
   if(key==='lora-download'){

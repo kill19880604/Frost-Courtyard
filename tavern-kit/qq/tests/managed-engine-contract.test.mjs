@@ -153,3 +153,29 @@ test('B model data format test only: real safetensors header parser accepts beni
  const wrong=path.join(x.storage,'synthetic-invalid.safetensors');fs.writeFileSync(wrong,'synthetic-not-a-valid-tensor-container');assert.equal(readSafetensorsHeader(wrong,{verifyData:true}),null);
  const state=managedEngineStatus('voice',{root:x.root,env:x.env});assert.equal(state.state,'disabled');
 });
+
+test('B managed native voice requires exact fixed entry, protected media tools, approved model receipt and all seven source overlay hashes',t=>{
+ const x=fixture(t),base='engines/voice/source/';
+ const entry=['tavern-kit/voice/managed_voice_entry.py','tavern-kit/voice/managed_voice_backend.py','engines/media/ffmpeg.exe','engines/media/ffprobe.exe','engines/voice/model-receipt.json',base+'frost-managed-voice-overlay.json'];
+ const exe='engines/voice/python/python.exe',args=['-I','-B','-S',entry[0]];
+ x.component('voice',['engines/voice','engines/media','tavern-kit/voice']);
+ x.add(exe,'synthetic executable bytes (never launched)','voice');
+ for(const leaf of entry.slice(0,4))x.add(leaf,'synthetic entry fixture','voice');
+ x.add(entry[4],JSON.stringify({schema:1,kind:'frost-local-voice-model-receipt',loader:'forced-weights-only-v1',version:'v5turbo',backend:'gpt-sovits-v5',speaker:{gpt:'Speakers/qa.ckpt',sovits:'Speakers/qa.pth'},files:{},presets:{preview:{steps:4,cfg:1},quality:{steps:16,cfg:2}}}),'voice');
+ const names=['tools/portable_runtime.py','GPT_SoVITS/TTS_infer_pack/TTS.py','GPT_SoVITS/process_ckpt.py','GPT_SoVITS/text/LangSegmenter/langsegmenter.py','GPT_SoVITS/text/chinese2.py','GPT_SoVITS/text/g2pw/onnx_api.py','GPT_SoVITS/text/g2pw/utils.py'];
+ const patches={};
+ for(const rel of names){const full=base+rel;const v='synthetic overlay '+rel;x.add(full,v,'voice');patches[full]={patchedSha256:sha(v),patchedBytes:Buffer.byteLength(v)};}
+ const overlay={schema:1,kind:'frost-managed-voice-v1',loader:'forced-weights-only-v1',sourceCommit:'b4570b876f5c086819ba84e3215472733c6a7b70',patches};
+ x.add(entry.at(-1),JSON.stringify(overlay),'voice');
+ x.enable('voice','voice',exe,'.',args,entry,{dataLoaderVerified:true});
+ x.save();
+ const spec=requireManagedEngine('voice',{root:x.root,env:x.env});assert.deepEqual(spec.args,args);
+ const row=x.execution.engines.voice;
+ for(const change of [{dataLoaderVerified:false},{fixedArgs:['-I','-B','-S','tavern-kit/voice/server.py']},{cwd:'engines/voice'},{entryFiles:entry.slice(0,-1)}]){
+  x.execution.engines.voice={...row,...change};assert.throws(()=>validateExecution(x.execution,x.ledger.files,x.ledger.components,x.marker.releaseId));
+ }
+ x.execution.engines.voice=row;
+ overlay.patches[base+names[0]].patchedSha256=sha('not the installed source');
+ x.add(entry.at(-1),JSON.stringify(overlay),'voice');x.save();
+ assert.throws(()=>requireManagedEngine('voice',{root:x.root,env:x.env}),{code:'ENGINE_UNVERIFIED'});
+});

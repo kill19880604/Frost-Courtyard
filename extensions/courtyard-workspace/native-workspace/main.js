@@ -2,6 +2,7 @@ import {createIcon} from './icons.js';
 import {cwConfirm} from './modal.js';
 import {setupDesktopShell,notifyDesktopReady} from './desktop-shell.js';
 
+import {createChatImagePicker,renderHistoryAttachments} from './chat-image-panel.js';
 import {showNativeQQ} from './qq-panel.js';
 import {showNativeTools} from './tools-panel.js';
 import {showHistoryTools} from './history-panel.js';
@@ -53,11 +54,17 @@ function startPage(page,heading,focus=true){
     return ticket;
 }
 const current=ticket=>ticket===sequence;
+async function historyAsset(input){
+    const r=await fetch('/native-api/history-media-bytes',{method:'POST',headers:{'Content-Type':'application/json','X-Frost-Native-Session':proof},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000),body:JSON.stringify({version:1,account,...input})});
+    if(!r.ok){const e=await r.json();throw Error(e.message||'未能读取已登记的原附件。');}return r.blob();
+}
 async function libraryPage(page,heading,render){
     if(!profile||profile.readonly)return;const ticket=startPage(page,heading),host=text('div','','cw-native-library');content.append(host);say('正在读取本机资料…');
     const alive=()=>current(ticket)&&host.isConnected;
     try{
-       const dispose=await render({host,api,say,alive,openRole(roleId){if(alive())return showRole(roleId);},composeGroup(group,historyId,revision,onDone){
+       const dispose=await render({host,api,say,alive,renderGroupAttachments(node,row,group,historyId,revision){
+          renderHistoryAttachments(node,row,index=>historyAsset({groupId:group.id,groupRevision:group.revision,historyId,revision,line:row.number,index}),alive);
+        },openRole(roleId){if(alive())return showRole(roleId);},composeGroup(group,historyId,revision,onDone){
           const memberSet=new Set(group.members.filter(id=>!(group.disabledMembers||[]).includes(id)));const members=profile.roles.filter(r=>memberSet.has(r.id));
           return makeComposer({id:members[0]?.id},historyId,revision,{group,members,onDone,page:'recents'});
         },async openRoleHistory(roleId){if(!alive())return;const data=await api('role',{roleId});if(!alive())return;selectedRole=data;await showHistory();},async openSolo(roleId,historyId){if(!alive())return;const data=await api('role',{roleId});if(!alive())return;selectedRole=data;await openHistory(historyId);},openPage(p){if(!alive())return;if(p==='worlds')return libraryPage('worlds','世界书',showWorldEditor);if(p==='persona')return showPersona();},lock(v){if(alive()){libraryLocked=!!v;nav(page);}},async refreshRoles(){const p=await api('bootstrap');if(alive()&&p.account===account&&Array.isArray(p.roles)){profile=p;if(p.providerTheme)document.body.dataset.cwProvider=p.providerTheme;}}});
@@ -141,7 +148,7 @@ async function openHistory(id,end=undefined){
         if(!current(ticket)||selectedRole?.id!==role.id||selectedHistory!==id)return;
         windowData=data;title.textContent=id;say('读取原文件 '+data.total+' 条消息；'+(data.rows.length?'当前展示 '+(data.start+1)+'–'+data.end+'。':'暂无消息。'));
         const rows=text('section','','cw-native-card');rows.dataset.historyRows='true';
-        for(const row of data.rows){const item=text('article','','cw-native-message');item.append(text('strong',row.name||'消息 '+row.number),text('p',row.mes+(row.shortened?'…（预览截断）':'')));if(!profile.readonly){const edit=action('编辑第 '+row.number+' 条',()=>openEdit(row.number),'pencil');edit.dataset.messageLine=String(row.number);item.append(edit);}rows.append(item);}
+        for(const row of data.rows){const item=text('article','','cw-native-message');item.append(text('strong',row.name||'消息 '+row.number),text('p',row.mes+(row.shortened?'…（预览截断）':'')));if(!profile.readonly)renderHistoryAttachments(item,row,index=>historyAsset({roleId:role.id,historyId:id,revision:data.revision,line:row.number,index}),()=>current(ticket));if(!profile.readonly){const edit=action('编辑第 '+row.number+' 条',()=>openEdit(row.number),'pencil');edit.dataset.messageLine=String(row.number);item.append(edit);}rows.append(item);}
         if(!data.rows.length)rows.append(text('p','原记录暂无消息。'));
         const controls=text('div','','cw-native-actions');
         const older=action('更早消息',()=>openHistory(id,data.start),'chevron-left');older.disabled=data.start===0;
@@ -200,8 +207,14 @@ function makeComposer(role,id,revision,options={}){
     const picker=group?text('label','','cw-native-search'):null;
     const selector=group?document.createElement('select'):null;if(group){picker.append(text('span','本轮由哪位成员回复'),selector);for(const r of members)selector.append(new Option(r.label+' · '+r.id,r.id));}
     const chosen=()=>group?selector.value:role.id;
-    let saved='',draftRevision=null,timer=null,queue=Promise.resolve(),draftError=null;
-    const busy=v=>{if(alive()){libraryLocked=!!v;nav(page);}};
+    let saved='',draftRevision=null,timer=null,queue=Promise.resolve(),draftError=null,attachments=null,heldButtons=[];
+    const busy=v=>{if(alive()){libraryLocked=!!v||!!attachments?.count();nav(page);}};
+    const protect=v=>{
+       if(!alive())return;
+       if(v&&!heldButtons.length){const form=attachments.node.closest('.cw-native-card');heldButtons=[...content.querySelectorAll('button')].filter(b=>!form?.contains(b)).map(b=>[b,b.disabled]);for(const [b]of heldButtons)b.disabled=true;}
+       if(!v){for(const [b,was]of heldButtons)if(b.isConnected)b.disabled=was;heldButtons=[];}busy(false);
+    };
+    if(!oldFixture&&profile.ownedGenerationEnabled)attachments=createChatImagePicker({onChange:protect,say,alive});
     const sync=()=>{const value=area.value;queue=queue.catch(()=>{}).then(async()=>{
        if(draftRevision===null)throw Error('未取得原草稿版本。');if(value===saved)return;
        const receipt=await api(group?'group-draft-put':'draft-put',{...groupArgs,historyId:id,revision:draftRevision,text:value,operationId:crypto.randomUUID()});
@@ -215,12 +228,13 @@ function makeComposer(role,id,revision,options={}){
     const keep=action('保存草稿',()=>void flush().catch(()=>{}),'save');
     const reload=action('重新读取草稿',async()=>{if(activeTurn)return;clearTimeout(timer);timer=null;try{await queue.catch(()=>{});if(!alive())return;if(area.value!==saved&&!await cwConfirm({title:'重新读取草稿',message:'放弃这里尚未保存的输入，读取上一个已保存的草稿？',confirmText:'放弃并读取',danger:true})){if(alive()&&area.value!==saved)timer=setTimeout(()=>void sync().catch(()=>{}),350);return;}if(alive())await loadDraft();}catch(e){if(alive())draftInfo.textContent=e.message;}},'rotate');
     const output=text('p','','cw-native-message');output.hidden=true;const controls=text('div','','cw-native-actions');
-    let requestId=crypto.randomUUID(),originalText='',originalRole='';
+    let requestId=crypto.randomUUID(),originalText='',originalRole='',originalImages='';
     const send=action(oldFixture?'发送合成请求':synthetic?'发送本机测试消息':'发送消息',async()=>{
-        if(activeTurn||!canSend||!area.value.trim()||area.disabled||send.disabled)return;
-        send.disabled=true;area.readOnly=true;try{await flush();}catch{if(alive()){send.disabled=!canSend;area.readOnly=false;}return;}if(!alive())return;
-        if(originalText!==area.value||originalRole!==chosen()){requestId=crypto.randomUUID();originalText=area.value;originalRole=chosen();}
-        const fixed={...groupArgs,roleId:chosen(),historyId:id,revision,requestId,userText:area.value,createdAt:new Date().toISOString()};
+        if(activeTurn||!canSend||(!area.value.trim()&&!attachments?.count())||area.disabled||send.disabled)return;
+        send.disabled=true;area.readOnly=true;attachments?.setDisabled(true);let images=[];try{await flush();if(attachments)images=await attachments.payload();}catch(e){if(alive()){say(e.message,true);send.disabled=!canSend;area.readOnly=false;attachments?.setDisabled(false);}return;}if(!alive())return;
+        const imageId=attachments?.identity()??'',userText=area.value.trim()?area.value:'请简要说明图片里的内容，并读出清晰可见的文字。';
+        if(originalText!==userText||originalRole!==chosen()||originalImages!==imageId){requestId=crypto.randomUUID();originalText=userText;originalRole=chosen();originalImages=imageId;}
+        const fixed={...groupArgs,roleId:chosen(),historyId:id,revision,requestId,userText,...(images.length?{images}:{}),createdAt:new Date().toISOString()};
         const ticket=sequence,turn={fixed};activeTurn=turn;nav(page);if(selector)selector.disabled=true;const previousButtons=[...content.querySelectorAll('button')].filter(b=>b!==stop).map(b=>[b,b.disabled]);for(const [b] of previousButtons)b.disabled=true;send.disabled=true;stop.disabled=false;area.readOnly=true;output.hidden=false;output.textContent='';say(synthetic?'本机测试模型正在生成，不会调用真实模型。':'正在使用当前账号已保存的模型连接…');
         try{
             const response=await fetch('/native-api/turn-start',{method:'POST',headers:{'Content-Type':'application/json','X-Frost-Native-Session':proof},credentials:'same-origin',body:JSON.stringify({account,version:1,...fixed})});
@@ -230,14 +244,14 @@ function makeComposer(role,id,revision,options={}){
                 while((at=pending.indexOf('\n'))>=0){const line=pending.slice(0,at);pending=pending.slice(at+1);if(!line)continue;const ev=JSON.parse(line);
                     if(ev.type==='delta'&&current(ticket))output.textContent=ev.text??output.textContent;
                     if(ev.type==='error')throw Error(ev.message||'没有完成回执。');
-                    if(ev.type==='done'){done=true;if(current(ticket)){activeTurn=null;area.value='';try{await flush();}catch{/* Newer independent draft belongs to its author. */}if(group)await options.onDone();else await openHistory(id);}}
+                    if(ev.type==='done'){done=true;if(current(ticket)){activeTurn=null;area.value='';attachments?.clear();try{await flush();}catch{/* Newer independent draft belongs to its author. */}if(group)await options.onDone();else await openHistory(id);if(ev.result?.historyVisionOmitted>0)say('本轮有 '+ev.result.historyVisionOmitted+' 张较早图片未传入模型（本轮视觉容量已满），原件仍在历史，可明确重新选入。');}}
                 }
             }if(!done)throw Error('连接没有完整完成回执；未自动重新发送。');
         }catch(error){if(current(ticket))say(error.message+' 原输入仍在；不会自动重发。',true);}
-        finally{if(activeTurn===turn)activeTurn=null;nav(page);if(selector)selector.disabled=false;for(const [b,disabled] of previousButtons)b.disabled=disabled;send.disabled=!canSend;stop.disabled=true;area.readOnly=false;}
+        finally{if(activeTurn===turn)activeTurn=null;nav(page);if(selector)selector.disabled=false;for(const [b,disabled] of previousButtons)b.disabled=disabled;send.disabled=!canSend;stop.disabled=true;area.readOnly=false;attachments?.setDisabled(false);}
     },'message');
     const stop=action(oldFixture?'停止合成生成':'停止生成',async()=>{if(!activeTurn)return;const requested=activeTurn;try{const result=await api('turn-cancel',{...(group?{groupId:group.id}:{}),roleId:requested.fixed.roleId,historyId:id,requestId:requested.fixed.requestId});if(activeTurn===requested)say(result.cancelled?'已发出停止，等待原请求终态。':'没有当前生成；请核对原历史。');}catch(error){if(activeTurn===requested)say(error.message,true);}},'square');
-    send.disabled=!canSend;stop.disabled=true;controls.append(...(canSend?[send,stop]:[]),keep,reload);return card(canSend?(synthetic?'本机合成聊天':'霜庭对话'):'会话草稿',...(picker?[picker]:[]),label,draftInfo,output,controls,
+    send.disabled=!canSend;stop.disabled=true;controls.append(...(canSend?[send,stop]:[]),keep,reload);return card(canSend?(synthetic?'本机合成聊天':'霜庭对话'):'会话草稿',...(picker?[picker]:[]),label,...(attachments?[attachments.node]:[]),draftInfo,output,controls,
         ...(canSend?[]:[text('p',synthetic?'当前没有本机测试模型；草稿可以保留，但不会使用真实连接。':'模型连接尚未配置。','cw-native-muted')]));
     
 }

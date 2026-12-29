@@ -2,6 +2,7 @@
 // the exact bytes used for the list's revision, never a durable replacement.
 import fs from 'node:fs';
 import path from 'node:path';
+import {historyMediaRefs,describeHistoryMedia} from './history-media.mjs';
 import {createHash} from 'node:crypto';
 const STRIDE=32, MAX_ROWS=1_000_000, MAX_WINDOW=3*1024*1024, CACHE_SIZE=48;
 const cache=new Map();
@@ -56,7 +57,7 @@ export function openHistoryWindow(p,{limit=24}={}){
 export function readHistoryWindow(p,options={}){
     return windowAt(p,options,false);
 }
-async function windowAt(p,{revision,end,limit=24},opening){
+async function windowAt(p,{revision,end,limit=24,includeMediaRefs=false},opening){
     if((!opening&&!/^[0-9a-f]{64}$/.test(revision||''))||!Number.isInteger(limit)||limit<1||limit>32||end!==undefined&&(!Number.isSafeInteger(end)||end<0))throw fail(400,'HISTORY_CURSOR','预览位置无效。');
     if(fs.lstatSync(p).isSymbolicLink()||fs.realpathSync.native(p).toLowerCase()!==path.resolve(fs.realpathSync.native(path.dirname(p)),path.basename(p)).toLowerCase())throw fail(400,'HISTORY_PATH','不读取外部链接。');
     const fh=await fs.promises.open(p,'r');
@@ -79,7 +80,8 @@ async function windowAt(p,{revision,end,limit=24},opening){
             const x=records[line-block*STRIDE];
             let v;try{v=JSON.parse(x);}catch{}
             const msg=typeof v?.mes==='string'?v.mes:null;
-            rows.push({number:line,name:typeof v?.name==='string'?v.name.slice(0,96):'',mes:msg===null?'（这行没有可安全预览的消息正文）':msg.slice(0,500),shortened:msg!==null&&msg.length>500});
+            const attachments=includeMediaRefs?historyMediaRefs(v):describeHistoryMedia(v);
+            rows.push({...(attachments.length?{attachments}:{}),number:line,name:typeof v?.name==='string'?v.name.slice(0,96):'',mes:msg===null?'（这行没有可安全预览的消息正文）':msg.slice(0,500),shortened:msg!==null&&msg.length>500});
         }
         return {revision:index.revision,total,start,end:until,rows,windowBytes:wanted,coldBytes};
     }finally{await fh.close();}

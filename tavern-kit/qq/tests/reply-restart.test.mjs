@@ -159,7 +159,7 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
   assert.equal((await state()).enabled, true);
   loginAllowed = true;
   await until(state, value => value.online);
-  inject(); await wait(70);
+  inject(); await until(state, value => value.queue.waiting === 1);
   assert.equal((await state()).queue.waiting, 1);
   await heartbeat();
   const early = await claim();

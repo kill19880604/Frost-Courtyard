@@ -7,6 +7,7 @@ import {requireManagedEngine,managedEngineStatus} from '../config/managed-execut
 import {resolveTavernPaths} from '../config/paths.mjs';
 import {DRAWING_ENGINES,drawingParameters} from '../drawing/workflow.mjs';
 import {fixtureTile,silentFixture} from '../native-workspace/tools.mjs';
+import {createNativeLoraCatalog} from '../drawing/native-lora-catalog.mjs';
 
 const BASE='/_native-backend/v1/media/',health='/_native-backend/v1/health',MAX=32*1024**2;
 const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -23,7 +24,7 @@ async function body(req){
 }
 function recipe(k,r){
   if(k==='image'){
-    if(!exact(r,['engine','width','height','steps','cfg','seed','prompt','negativePrompt'])||!Object.hasOwn(DRAWING_ENGINES,r.engine)||!Number.isSafeInteger(r.seed))throw fail(400,'媒体引擎或参数无效。');
+    if(!exact(r,['engine','width','height','steps','cfg','seed','prompt','negativePrompt','loras'])||!Object.hasOwn(DRAWING_ENGINES,r.engine)||!Number.isSafeInteger(r.seed))throw fail(400,'媒体引擎或参数无效。');
     return drawingParameters(r);
   }
   if(k!=='voice'||!exact(r,['mode','speed','text'])||!['preview','quality'].includes(r.mode)||typeof r.text!=='string'||!r.text.trim()||r.text.length>3000||r.text.includes('\0')||
@@ -60,6 +61,7 @@ function reply(res,status,b){if(!res.destroyed){res.writeHead(status,{'content-t
 export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getAgent,taskHub,getResourceManager,source,lifetimeSignal,env=process.env}={}){
   grantCheck(grant);if(typeof synthetic!=='boolean'||!taskHub||typeof getDrawing!=='function'||typeof getAgent!=='function')throw fail(503,'媒体后台缺少受管资源服务。');
   const jobs=new Map();
+  const loras=()=>createNativeLoraCatalog({paths:resolveTavernPaths({root,env}),synthetic});
   const engine=k=>k==='image'?'comfyui':'voice';
   const admit=k=>{if(synthetic)return;if(!requireManagedEngine(engine(k),{root,env}))throw fail(503,'媒体引擎没有托管许可。');};
   function status(job){
@@ -90,14 +92,19 @@ export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getA
   }
   function start(b){
     if(!exact(b,['requestId','kind','recipe','mode'])||!uuid(b.requestId)||b.mode!==(synthetic?'fixture':'generate'))throw fail(403,'资料环境与媒体执行方式不一致。');
-    const spec=recipe(b.kind,b.recipe),key=sha(JSON.stringify([b.kind,b.mode,spec]));
+    let input=b.recipe;
+    if(b.kind==='image'&&b.recipe?.loras!==undefined){
+      if(!Array.isArray(b.recipe.loras))throw fail(400,'LoRA 必须是明确选择的列表。');
+      if(b.recipe.loras.length)input={...b.recipe,loras:loras().select(b.recipe.engine,b.recipe.loras)};
+    }
+    const spec=recipe(b.kind,input),key=sha(JSON.stringify([b.kind,b.mode,spec]));
     const old=jobs.get(b.requestId);if(old){if(old.key!==key)throw fail(409,'同一任务不能更换参数。');return status(old);}
     admit(b.kind);if(jobs.size>=5000)throw fail(429,'媒体后台已达到本轮队列上限，请重启已空闲的应用。');
     if(!synthetic){const approvedPaths=resolveTavernPaths({root,env});if(approvedPaths.desktopTopology==='native-no-st')mediaDirectory(source,b.kind,approvedPaths);}
     const j={id:b.requestId,kind:b.kind,spec,key,created:Date.now(),status:'queued',phase:'等待已批准的本机引擎',controller:new AbortController()};
     if(!synthetic&&j.kind==='image'){
       const d=getDrawing();if(!d?.start)throw fail(503,'原绘图服务未初始化。');
-      const begun=d.start(b.recipe);if(!uuid(begun.id))throw fail(502,'原绘图服务未返回任务编号。');j.drawingId=begun.id;
+      const begun=d.start(input);if(!uuid(begun.id))throw fail(502,'原绘图服务未返回任务编号。');j.drawingId=begun.id;
       jobs.set(j.id,j);
     }else{
       const task=taskHub.create({kind:j.kind==='image'?'image':'audio',label:j.kind==='image'?'隔离绘图':'语音工具',scope:'native/default-user/tools',phase:'准备中',channel:'web',cancellable:true});
@@ -109,6 +116,10 @@ export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getA
   }
   async function op(name,b){
     if(lifetimeSignal?.aborted)throw fail(503,'媒体后台正在关闭。');
+    if(name==='loras'){
+      if(!exact(b,[]))throw fail(400,'LoRA 目录仅接受本账号的查询。');
+      return loras().list();
+    }
     if(name==='state'){
       if(!exact(b,[]))throw fail(400,'未知媒体状态参数。');
       const values=Object.fromEntries(['image','voice'].map(k=>[k,synthetic?{state:'fixture'}:managedEngineStatus(engine(k),{root,env,verifyClosure:false})]));
@@ -142,7 +153,7 @@ export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getA
     try{
       if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||req.headers.host!=='127.0.0.1:'+req.socket.localPort||
         ['origin','cookie','referer','sec-fetch-site'].some(k=>req.headers[k]!==undefined)||!eq(req.headers['x-frost-native-backend'],grant.token)||req.headers['x-frost-native-run']!==grant.runId)throw fail(403,'无法确认本机后台与此窗口的启动代次。');
-      if(req.method!=='POST'||!['state','start','status','cancel','confirm','result'].includes(p.slice(BASE.length)))throw fail(404,'未知媒体接口。');
+      if(req.method!=='POST'||!['state','start','status','cancel','confirm','result','loras'].includes(p.slice(BASE.length)))throw fail(404,'未知媒体接口。');
       const data=await op(p.slice(BASE.length),await body(req));reply(res,200,{runId:grant.runId,data});
     }catch(e){const code=Number.isInteger(e.statusCode)?e.statusCode:Number.isInteger(e.status)?e.status:503;reply(res,code,{error:code===503?'媒体或其批准运行时未就绪。':String(e.message||'媒体操作失败。').slice(0,200)});}
     return true;
@@ -160,6 +171,6 @@ export function createNativeMediaLink({grant,port,synthetic,fetcher=fetch}={}){
     const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;if(n>(operation==='result'?MAX*2:1024**2))throw fail(413,'媒体回执过大。');chunks.push(chunk);}
     const reply=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(reply.runId!==grant.runId)throw fail(409,'媒体启动代次不一致。');return reply.data;
   }
-  return Object.freeze({state:()=>request('state'),start:(b,signal)=>request('start',b,signal),status:id=>request('status',{requestId:id}),cancel:id=>request('cancel',{requestId:id}),result:id=>request('result',{requestId:id}),confirm:id=>request('confirm',{requestId:id})});
+  return Object.freeze({state:()=>request('state'),loras:()=>request('loras'),start:(b,signal)=>request('start',b,signal),status:id=>request('status',{requestId:id}),cancel:id=>request('cancel',{requestId:id}),result:id=>request('result',{requestId:id}),confirm:id=>request('confirm',{requestId:id})});
 }
 

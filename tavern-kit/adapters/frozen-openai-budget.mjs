@@ -42,7 +42,7 @@ export function frozenImageCost(url,quality='auto'){
  if(({jpg:'image/jpeg',gif:'image/gif',webp:'image/webp'})[dims.type]!==match[1])throw bad('图像声明类型不符。');
  return imageBudgetDimensions(dims.width,dims.height,quality);
 }
-export function createFrozenOpenAIBudget({providerModelId,queryModel=providerModelId,imageQuality='auto',allowVersionedGptAlias=false}={}){
+export function createFrozenOpenAIBudget({providerModelId,queryModel=providerModelId,imageQuality='auto',allowVersionedGptAlias=false,ownedMultitext=false}={}){
  if(providerModelId!==queryModel)throw bad('冻结预算必须显式绑定本次用户选定模型，而不是另一个默认模型。');
  const tokenizerModel=resolveReviewedFrozenTokenizer(queryModel,{allowVersionedGptAlias}),encoding=tiktoken.encoding_for_model(tokenizerModel);
  let disposed=false;
@@ -63,17 +63,17 @@ export function createFrozenOpenAIBudget({providerModelId,queryModel=providerMod
   if(name!=null&&typeof name!=='string')throw bad('消息 speaker 格式无效。');
   if(typeof message.content==='string')return !message.content&&!name?0:singleFull({role:message.role,content:message.content,...(name?{name}:{})})-2;
   if(!Array.isArray(message.content))throw bad('不支持此消息内容。');
-  let content='',media=0,hasText=false;
+  let content='',media=0,hasText=false,extraText=0;
   for(const p of message.content){
-   if(p?.type==='text'&&typeof p.text==='string'&&Object.keys(p).every(k=>['type','text'].includes(k))){if(hasText)throw bad('多个文本片段尚无冻结 token 计数对照。');content=p.text;hasText=true;}
+   if(p?.type==='text'&&typeof p.text==='string'&&Object.keys(p).every(k=>['type','text'].includes(k))){if(hasText){if(!ownedMultitext)throw bad('多个文本片段尚无冻结 token 计数对照。');extraText+=encoding.encode(p.text).length+1;}else {content=p.text;hasText=true;}}
    else if(p?.type==='image_url'&&typeof p.image_url?.url==='string'&&Object.keys(p.image_url).every(k=>['url','detail'].includes(k)))media+=frozenImageCost(p.image_url.url,p.image_url.detail||imageQuality);
    else throw bad('此媒体 token 尚未审核。');
   }
-  const base=content||name?singleFull({role:message.role,content,...(name?{name}:{})})-2:0;
-  return base+media;
+  const base=content||name||extraText?singleFull({role:message.role,content,...(name?{name}:{})})-2:0;
+  return base+media+extraText;
  };
  return Object.freeze({
-  modelId:providerModelId,tokenizerModel,profile:'st-1.19-openai-budget-v1',upstreamBillingVerified:false,
+  modelId:providerModelId,tokenizerModel,profile:ownedMultitext?'frost-native-budget-multitext-v1':'st-1.19-openai-budget-v1',upstreamBillingVerified:false,
   countTokens(value,options){check(options);return value?singleFull({content:String(value)}):0;},
   countMessageTokens(messages,options){check(options);if(!Array.isArray(messages))throw bad('预算需要完整消息计划。');return messages.reduce((n,m)=>n+countOne(m),0);},
   countExampleTokens(message,options){check(options);return countOne(message);},

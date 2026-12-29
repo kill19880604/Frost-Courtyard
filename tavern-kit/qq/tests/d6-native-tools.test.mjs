@@ -35,3 +35,62 @@ test('isolated native TaskHub returns real inert PNG/WAV bytes and cancellation;
  await assert.rejects(real.run('tools-run',{requestId:randomUUID(),kind:'image',mode:'generate',recipe:data.image}),{status:503});
  assert.equal((await real.run('tools-state',{})).total,0);
 });
+
+test('native drawing writer is durable, bound to the exact settings/model, explicit and cancel-safe',async t=>{
+ const {opts,w}=fixture(t);
+ const records=[];let pending=false;
+ const writer=async({requestId,engine,description,referenceImages,expected,signal})=>{
+   records.push({requestId,engine,description,referenceImages,expected});
+   if(pending)await wait(5000,undefined,{signal});
+   return {source:expected.source,effort:expected.effort,modelId:expected.modelId,prompt:'synthetic complete neutral landscape',negativePrompt:'synthetic blur'};
+ };
+ const run=createNativeTools({...opts,drawingWriter:()=>writer});
+ const initial=await run('tools-state',{});assert.equal(initial.writing.available,true);assert.equal(initial.writing.recent.length,0);assert.equal(initial.writing.selection.modelId,'gpt-6.2-astra');
+ const {source,modelId,effort,settingsRevision}=initial.writing.selection,expected={source,modelId,effort,settingsRevision};
+ const make=()=>({requestId:randomUUID(),engine:'anima-aesthetic',description:'合成中性山间场景',referenceImages:[],expected});
+ const p=make();assert.equal((await run('tools-writer-start',p)).status,'queued');assert.equal(records.length,0);
+ const untilWriter=async(id,terminal)=>{for(let i=0;i<60;i++){const v=await run('tools-writer-status',{requestId:id});if(v.status===terminal)return v;await wait(40);}throw Error('no writer state '+terminal);};
+ const done=await untilWriter(p.requestId,'done');assert.equal(done.result.prompt,'synthetic complete neutral landscape');assert.equal(done.modelId,modelId);
+ assert.equal(records.length,1);assert.deepEqual(records[0].expected,expected);
+ assert.equal((await run('tools-writer-start',p)).status,'done');assert.equal(records.length,1);
+ await assert.rejects(run('tools-writer-start',{...p,description:'different'}),{status:409});
+ assert.equal(fs.readFileSync(path.join(w,'frost-tools-v1','writer-'+p.requestId+'.json'),'utf8').includes(p.description),false);
+ assert.equal((await run('tools-state',{})).drafts.image.revision,'missing');
+ const reopened=createNativeTools({...opts,drawingWriter:()=>writer});assert.deepEqual((await reopened('tools-writer-status',{requestId:p.requestId})).result,done.result);
+ const bad=make();bad.referenceImages=[{mimeType:'image/png',data:Buffer.from('malformed').toString('base64')}];
+ await assert.rejects(run('tools-writer-start',bad),e=>e.status===422||e.status===400);
+ pending=true;const c=make();await run('tools-writer-start',c);await untilWriter(c.requestId,'running');
+ assert.equal((await reopened('tools-writer-status',{requestId:c.requestId})).status,'not-owned');assert.equal((await reopened('tools-writer-start',c)).status,'not-owned');
+ assert.equal((await run('tools-writer-cancel',{requestId:c.requestId})).cancelled,true);assert.equal((await untilWriter(c.requestId,'cancelled')).result,null);
+ assert.equal(records.length,2);
+ fs.writeFileSync(opts.settingsFile(),JSON.stringify({username:'Synthetic',main_api:'openai',oai_settings:{chat_completion_source:'custom',custom_model:'other',reasoning_effort:'high'}}));
+ await assert.rejects(run('tools-writer-start',make()),{status:409});
+ assert.equal(records.length,2);
+ const noWriter=createNativeTools(opts),state=await noWriter('tools-state',{});assert.equal(state.writing.available,false);
+ const s=state.writing.selection;await assert.rejects(noWriter('tools-writer-start',{...make(),expected:{source:s.source,modelId:s.modelId,effort:s.effort,settingsRevision:s.settingsRevision}}),{status:503});
+});
+
+test('native LoRA partial catalog preserves draft selections and compiles exact owned engine names',async t=>{
+ const {opts}=fixture(t);let available=true,writerCalls=[];
+ const loraName='anima/synthetic.safetensors',engineName=path.join('anima','synthetic.safetensors');
+ const mediaLink={state:async()=>({synthetic:true,values:{image:{state:'fixture'},voice:{state:'fixture'}},resources:{}}),loras:async()=>({items:available?[{name:loraName,engineName,label:'Synthetic A',family:'anima',compatibleEngines:['anima-aesthetic','anima-turbo'],triggers:['synthetic cue']}]:[],partial:true,errorCount:1})};
+ const writer=async r=>{writerCalls.push(r);return {...r.expected,prompt:'synthetic mountain landscape',synthetic:true};};
+ const run=createNativeTools({...opts,mediaLink,drawingWriter:()=>writer});
+ const state=await run('tools-state',{});assert.equal(state.loras.available,true);assert.equal(state.loras.partial,true);assert.equal(state.loras.items[0].name,loraName);
+ const selected=[{name:loraName,strength:.75,trigger:'synthetic cue'}],design={...state.drafts.image.recipe,engine:'anima-aesthetic',prompt:'synthetic trees',loras:selected};
+ const draft=await run('tools-draft',{kind:'image',recipe:design,revision:'missing'});assert.deepEqual(draft.recipe.loras,selected);
+ const id=randomUUID();await run('tools-run',{kind:'image',mode:'prepare',requestId:id,recipe:design});await until(run,id);
+ const graph=(await run('tools-result',{requestId:id})).result.payload.workflow;
+ assert(Object.values(graph).some(x=>x.class_type==='LoraLoaderModelOnly'&&x.inputs.lora_name===engineName&&x.inputs.strength_model===.75));
+ await assert.rejects(run('tools-run',{kind:'image',mode:'prepare',requestId:randomUUID(),recipe:{...design,engine:'krea2-turbo'}}),{status:409});
+ await assert.rejects(run('tools-run',{kind:'image',mode:'prepare',requestId:randomUUID(),recipe:{...design,loras:[{...selected[0],name:'../bad.safetensors'}]}}),{status:400});
+ const {source,modelId,effort,settingsRevision}=state.writing.selection,expected={source,modelId,effort,settingsRevision};
+ const writeId=randomUUID(),payload={requestId:writeId,engine:'anima-aesthetic',description:'中性合成树景',loras:selected,expected};
+ await run('tools-writer-start',payload);
+ for(let i=0;i<40;i++){const x=await run('tools-writer-status',{requestId:writeId});if(x.status==='done')break;await wait(50);}
+ assert.equal((await run('tools-writer-status',{requestId:writeId})).status,'done');assert.deepEqual(writerCalls[0].loras,selected);
+ available=false;await run('tools-loras',{});
+ await assert.rejects(run('tools-run',{kind:'image',mode:'prepare',requestId:randomUUID(),recipe:design}),{status:409});
+ await assert.rejects(run('tools-writer-start',{...payload,requestId:randomUUID()}),{status:409});
+ assert.equal(writerCalls.length,1);assert.deepEqual((await run('tools-state',{})).drafts.image.recipe.loras,selected);
+});

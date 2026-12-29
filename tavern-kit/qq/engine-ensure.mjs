@@ -4,7 +4,9 @@ import {managedInstallation,managedSupervisor,recordManagedEngineGrant,assertMan
 export async function localServiceOnline(address) {
   try {
     if(managedInstallation()){const target=new URL(address);assertManagedProtocol(target.pathname==='/health'?'voice':'comfyui',target.origin); }
-    const response = await fetch(address, { signal: AbortSignal.timeout(1500) });
+    const target=new URL(address),voice=target.pathname==='/health'&&target.origin===('http://127.0.0.1:'+String(process.env.TAVERN_VOICE_PORT||''));
+    const token=voice?String(process.env.TAVERN_VOICE_TOKEN||'').trim():'';
+    const response = await fetch(address, { signal: AbortSignal.timeout(1500),redirect:'error',...(token&&{headers:{'X-Tavern-Token':token}}) });
     await response.body?.cancel();
     return response.ok;
   } catch {

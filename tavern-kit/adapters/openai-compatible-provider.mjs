@@ -106,7 +106,7 @@ export function createChatCompletionsProvider({id, resolveBinding, fetcher=fetch
     if(input.images?.length && !capabilities.includes('vision'))throw unavailable('此连接不支持视觉。');
     if(effort && effort!=='auto' && !reasoningField)throw unavailable('该提供方无已验证的思考档位映射。');
     const messages=structuredClone(input.messages || []);
-    if(input.images?.length && !Array.isArray(messages.at(-1)?.content))throw unavailable('图片尚未组装到目标消息；已停止以免丢图。');
+    if(input.images?.length && !Array.isArray(messages[Number.isInteger(input.currentMessageIndex)?input.currentMessageIndex:messages.length-1]?.content))throw unavailable('图片尚未组装到目标消息；已停止以免丢图。');
     const usingTools=Boolean(requestedPort && enabled),scope=usingTools?validateScope(input.scope):input.scope;
     if(usingTools && (!requestId || typeof requestId!=='string' || typeof binding.assertCurrent!=='function' || !(binding.credentialRevision!=null || binding.generation!=null)))
       throw unavailable('工具通道要求固定的请求、凭据代次与账号范围。');

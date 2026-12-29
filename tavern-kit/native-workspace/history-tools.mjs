@@ -2,11 +2,12 @@ import fs from 'node:fs';import path from 'node:path';
 import {revisionOf,withSessionLock} from '../core/session-repository.mjs';
 import {readGroupSnapshot,editGroupSnapshot,insertGroupDocument,createGroupDocument} from '../core/group-sessions.mjs';
 import {openHistoryWindow,readHistoryWindow} from '../core/history-window.mjs';
+import {readRecordedMedia} from './chat-attachments.mjs';
 import {createChatDrafts} from './chat-drafts.mjs';
 import {independentChatBytes,publishChatBytes,nativeGroupMessage} from './session-writes.mjs';
 const cap=16*1024*1024;
 export const historyToolRoutes={
- 'recent-list':[],'group-message-open':['groupId','groupRevision','historyId','revision','line'],'group-message-save':['groupId','groupRevision','historyId','revision','line','text'],'group-draft-get':['groupId','historyId','groupRevision'],'group-draft-put':['groupId','historyId','groupRevision','text','revision','operationId'],'group-create':['operationId','name','members'],'group-members':['groupId','groupRevision','members'],'group-chat-new':['groupId','groupRevision','operationId'],'group-list':[],'group-read':['groupId'],'group-window':['groupId','historyId','groupRevision','revision','end'],'group-choose':['groupId','historyId','groupRevision'],'group-title':['groupId','groupRevision','title'],
+ 'history-media-bytes':['roleId','groupId','groupRevision','historyId','revision','line','index'],'recent-list':[],'group-message-open':['groupId','groupRevision','historyId','revision','line'],'group-message-save':['groupId','groupRevision','historyId','revision','line','text'],'group-draft-get':['groupId','historyId','groupRevision'],'group-draft-put':['groupId','historyId','groupRevision','text','revision','operationId'],'group-create':['operationId','name','members'],'group-members':['groupId','groupRevision','members'],'group-chat-new':['groupId','groupRevision','operationId'],'group-list':[],'group-read':['groupId'],'group-window':['groupId','historyId','groupRevision','revision','end'],'group-choose':['groupId','historyId','groupRevision'],'group-title':['groupId','groupRevision','title'],
  'history-export':['roleId','groupId','groupRevision','historyId','revision'],'history-import':['roleId','groupId','groupRevision','operationId','data'],'history-branch':['roleId','groupId','groupRevision','historyId','revision','end','operationId'],
 };
 const fail=(status,msg)=>{throw Object.assign(Error(msg),{status,code:'native-history'});};
@@ -60,6 +61,13 @@ export function createHistoryTools({resolveDirs,profileRoot,catalog,historyList,
     return {total:all.length,items:all.sort((a,b)=>b.modifiedMs-a.modifiedMs||a.historyId.localeCompare(b.historyId)).slice(0,75)};
   }
   if(name==='group-window'){const {file}=groupContext(b);if(b.end!==undefined&&!b.revision)fail(400,'翻页缺少原版本。');return b.revision?readHistoryWindow(file,{revision:b.revision,end:b.end,limit:24}):openHistoryWindow(file,{limit:24});}
+  if(name==='history-media-bytes'){
+    conditional(b);const f=b.groupId!==undefined?groupContext(b).file:historyFile(b.roleId,b.historyId);
+    if(!Number.isSafeInteger(b.line)||b.line<1||!Number.isInteger(b.index)||b.index<0)fail(400,'原附件位置无效。');
+    const result=await readHistoryWindow(f,{revision:b.revision,end:b.line,limit:1,includeMediaRefs:true}),row=result.rows[0];
+    if(row?.number!==b.line||!row.attachments?.[b.index])fail(404,'原历史条目没有该附件。');
+    return readRecordedMedia(profileRoot,row.attachments[b.index]);
+  }
   if(name==='group-title'||name==='group-choose'){
     const select=name==='group-choose',{d,g,chat}=groupContext(b,select);
     if(!select&&(typeof b.title!=='string'||!b.title.trim()||b.title.length>160||/[\x00-\x1f]/.test(b.title)))fail(400,'请填写 1 至 160 字的群名。');

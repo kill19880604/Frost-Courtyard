@@ -48,6 +48,13 @@ export async function showNativeSettings(ctx){
    sampling=state.supportsSampling;
    if(sampling){v.temperature=field(form,'temperature','温度 (0–2)',state.temperature,'number');v.topP=field(form,'topP','Top P (0–1)',state.topP,'number');}
    form.append(e('p',sampling?'已填写的采样值随下一次 DeepSeek 请求发送。':'当前连接自行管理采样，本页只更改本机编排的输入／输出预算。'));
+   form.append(e('h3','当前账号的对话工具'));
+   v.webSearch=field(form,'webSearch','联网搜索',state.tools?.webSearch?'true':'false','text',[['false','关闭'],['true','允许受管安全搜索']]);
+   const mediaModes=[['off','关闭'],['preview','快速预览'],['quality','质量优先']];
+   v.imageMode=field(form,'imageMode','消息中的配图工具',state.tools?.imageMode||'off','text',mediaModes);
+   v.voiceMode=field(form,'voiceMode','消息中的语音工具',state.tools?.voiceMode||'off','text',mediaModes);
+   form.append(e('p','默认全关。仅向支持且已批准的模型提供对应受限工具；不会自行启动未知程序或借用真实账户。'));
+
   }else{
    v.systemPrompt=field(form,'systemPrompt','系统提示词',state.systemPrompt,'textarea');
    v.systemTemplate=field(form,'systemTemplate','上下文模板（空白使用默认拼接）',state.systemTemplate,'textarea');
@@ -64,7 +71,7 @@ export async function showNativeSettings(ctx){
   actions.append(submit,cancel);form.append(actions,status);
   form.oninput=()=>{setDirty(true);controls();const admin=pane.querySelector(':scope > div:last-child');if(tab==='connection'&&admin)admin.inert=true;status.textContent='尚未保存；离开前请保存或放弃草稿。';};
   form.onsubmit=async ev=>{ev.preventDefault();if(busy||!alive())return;const patch={};
-   for(const [key,n] of Object.entries(v)){if(n.type==='number'){if(n.value===''){if(n.required){say('请填写数值。',true);return;}continue;}patch[key]=Number(n.value);}else patch[key]=n.value;}
+   for(const [key,n] of Object.entries(v)){if(n.type==='number'){if(n.value===''){if(n.required){say('请填写数值。',true);return;}continue;}patch[key]=Number(n.value);}else patch[key]=key==='webSearch'?n.value==='true':n.value;}
    busy=true;lock(true);form.inert=true;controls();try{const next=await api('settings-save',{revision:state.revision,section:tab,patch});if(!alive())return;
     state=next;busy=false;setDirty(false);render();say('已保存'+names[tab]+'；下次打开仍使用此版本。');
    }catch(error){if(alive()){status.textContent=error.message||'未保存，草稿仍在。';say(status.textContent,true);}}finally{busy=false;if(alive()){form.inert=false;lock(dirty);controls();}}};

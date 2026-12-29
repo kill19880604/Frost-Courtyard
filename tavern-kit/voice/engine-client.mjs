@@ -1,5 +1,5 @@
 // Host-side contract; no model import or GPU load on construction, health or selection polling.
-import {assertManagedProtocol} from '../config/managed-execution.mjs';
+import {assertManagedProtocol,managedInstallation} from '../config/managed-execution.mjs';
 export function createGptSovitsClient({ origin, root,env=process.env,fetcher = fetch, readToken = () => process.env.TAVERN_VOICE_TOKEN || '' }) {
   const base = new URL(origin);
   if (!['http:', 'https:'].includes(base.protocol) || !['localhost','127.0.0.1','[::1]'].includes(base.hostname)) throw Error('语音引擎须使用本机地址。');
@@ -21,7 +21,11 @@ export function createGptSovitsClient({ origin, root,env=process.env,fetcher = f
   return {
     id: 'gpt-sovits',
     describe: () => ({kind:'speech',id:'gpt-sovits',contractMajor:1,features:['reference','synthesize','stop','unload']}),
-    health: signal => call('/health', undefined, signal),
+    async health(signal) {
+      const result=await call('/health',undefined,signal);
+      if(managedInstallation(root,env)&&(result?.appIdentity!=='frost-native-voice'||result?.protocol!==1||result?.runId!==env.TAVERN_RUN_ID||result?.synthetic!==false))throw Object.assign(Error('未取得本轮原生语音服务证明。'),{statusCode:503});
+      return result;
+    },
     async selectProfile({id, audio, text, signal}) {
       const receipt = await call('/reference', {profile_id:id, audio, text}, signal);
       if (receipt?.ok !== true || receipt.applied_profile_id !== id) throw Object.assign(Error('未收到对应音色的切换回执，原样本会继续保留。'),{statusCode:409});

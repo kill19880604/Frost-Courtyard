@@ -862,6 +862,8 @@ impl ServiceManager {
             return Err("媒体入口不是预核准的固定参数。".into());
         }
         if id=="gateway"&&(launch.executable!="node/node.exe"||launch.cwd!="."||launch.fixed_args!=["tavern-kit/gateway/server.mjs"]){return Err("Work 网关不是预核准的唯一项目 Node 入口。".into());}
+        if id=="comfyui"&&(launch.executable!="engines/comfyui/python/python.exe"||launch.cwd!="."||launch.fixed_args!=["-I","-B","-S","tavern-kit/drawing/managed_comfy_entry.py","--listen","127.0.0.1","--port","@FROST_SERVICE_PORT@","--disable-auto-launch","--disable-partner-nodes","--offline"]){return Err("本机绘图不是预核准的唯一受管资料路径原生入口。".into());}
+        if id=="voice"&&(launch.executable!="engines/voice/python/python.exe"||launch.cwd!="."||launch.fixed_args!=["-I","-B","-S","tavern-kit/voice/managed_voice_entry.py"]){return Err("本机语音不是预核准的唯一原生 Python 服务入口。".into());}
         let exe=packaged_media_relative(&self.root,&launch.executable,false)?;
         let cwd=packaged_media_relative(&self.root,&launch.cwd,true)?;
         if !exe.is_file()||!cwd.is_dir()||!is_safe_launcher_exe(&exe){return Err("媒体入口不是槽内已许可的普通可执行文件和目录。".into());}
@@ -887,7 +889,9 @@ impl ServiceManager {
                     &&v.get("protocol").and_then(Value::as_u64)==Some(1)&&v.get("runId").and_then(Value::as_str)==Some(self.run_id.as_str())
                     &&v.get("proof").and_then(Value::as_str)==Some(proof.as_str())&&v.get("synthetic").and_then(Value::as_bool)==Some(false))
             },
-            "voice"=>local_http::probe_json(port,"/health",350).is_some_and(|v|v.get("status").and_then(Value::as_str)==Some("ok")),
+            "voice"=>local_http::request_with_headers(port,"GET","/health",&[("X-Tavern-Token",self.voice_token.as_str())],None,500).ok()
+                .and_then(|r|if r.status==200{serde_json::from_str::<Value>(&r.body).ok()}else{None})
+                .is_some_and(|v|v.get("status").and_then(Value::as_str)==Some("ok")&&v.get("appIdentity").and_then(Value::as_str)==Some("frost-native-voice")&&v.get("protocol").and_then(Value::as_u64)==Some(1)&&v.get("runId").and_then(Value::as_str)==Some(self.run_id.as_str())&&v.get("synthetic").and_then(Value::as_bool)==Some(false)),
             "comfyui"=>local_http::probe_json(port,"/system_stats",350).is_some_and(|v|v.get("system").is_some()&&v.get("devices").is_some()),
             _=>false
         };
@@ -2492,6 +2496,30 @@ fn rotate_logs(dir: &Path, keep: usize) {
 
 #[cfg(test)]
 mod tests {
+    // Process environment is shared across Rust's parallel test threads; a test must
+    // keep the isolation settings in place for the entire manager/worker lifetime.
+    static TEST_ENV_LOCK:std::sync::Mutex<()>=std::sync::Mutex::new(());
+    struct TestEnvironment{
+        _lock:std::sync::MutexGuard<'static,()>,
+        original:Vec<(String,Option<std::ffi::OsString>)>,
+    }
+    impl TestEnvironment{
+        fn acquire()->Self{Self{_lock:TEST_ENV_LOCK.lock().unwrap_or_else(|p|p.into_inner()),original:Vec::new()}}
+        fn capture(&mut self,key:&str){if !self.original.iter().any(|(k,_)|k==key){self.original.push((key.to_string(),std::env::var_os(key)));}}
+        fn set(&mut self,key:&str,value:impl AsRef<std::ffi::OsStr>){self.capture(key);std::env::set_var(key,value);}
+        fn remove(&mut self,key:&str){self.capture(key);std::env::remove_var(key);}
+    }
+    impl Drop for TestEnvironment{fn drop(&mut self){for (k,v) in self.original.drain(..).rev(){if let Some(v)=v{std::env::set_var(k,v);}else{std::env::remove_var(k);}}}}
+    fn cleanup_test_root(root:&std::path::Path,prefix:&str){
+        let target=std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target");
+        if let (Ok(a),Ok(r))=(target.canonicalize(),root.canonicalize()){
+            assert_eq!(a.parent(),Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize().unwrap().as_path()));
+            assert_eq!(r.parent(),Some(a.as_path()));assert!(r.file_name().and_then(|v|v.to_str()).is_some_and(|n|n.starts_with(prefix)));
+            let meta=std::fs::symlink_metadata(root).unwrap();assert!(!meta.file_type().is_symlink());
+            #[cfg(windows)]{use std::os::windows::fs::MetadataExt;assert_eq!(meta.file_attributes()&0x400,0);}
+            std::fs::remove_dir_all(r).unwrap();
+        }
+    }
     #[test]
     fn native_first_slice_does_not_authorize_production_or_other_service_ports(){
         assert_eq!(super::native_workspace_allowed(false,Some("production")).unwrap(),false);
@@ -2575,12 +2603,11 @@ mod tests {
 
     #[test]
     fn env_port_override_rejects_privileged_or_invalid_values() {
-        std::env::set_var("TAVERN_TEST_BAD_PORT", "80");
+        let mut env=TestEnvironment::acquire();
+        env.set("TAVERN_TEST_BAD_PORT", "80");
         assert!(env_port_override("TAVERN_TEST_BAD_PORT").is_err());
-        std::env::set_var("TAVERN_TEST_OK_PORT", "39100");
+        env.set("TAVERN_TEST_OK_PORT", "39100");
         assert_eq!(env_port_override("TAVERN_TEST_OK_PORT").unwrap(), Some(39100));
-        std::env::remove_var("TAVERN_TEST_BAD_PORT");
-        std::env::remove_var("TAVERN_TEST_OK_PORT");
     }
 
     #[test]
@@ -2594,6 +2621,7 @@ mod tests {
 
     #[test]
     fn supervisor_token_auth_and_whitelist_guard() {
+        let mut env=TestEnvironment::acquire();
         let tmp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("test-sup-{}", std::process::id()));
@@ -2601,9 +2629,10 @@ mod tests {
         fs::create_dir_all(tmp_root.join("tavern-kit\\qq")).unwrap();
         fs::write(tmp_root.join("SillyTavern\\server.js"), "// stub").unwrap();
         fs::write(tmp_root.join("tavern-kit\\qq\\server.mjs"), "// stub").unwrap();
-        std::env::set_var("TAVERN_ROOT", &tmp_root);
+        env.set("TAVERN_ROOT",&tmp_root);
+        env.set("TAVERN_DATA_DIR",tmp_root.join("legacy-isolated"));
+        env.remove("TAVERN_WEB_DATA_DIR");
         let mgr = Arc::new(ServiceManager::new().expect("ServiceManager"));
-        std::env::remove_var("TAVERN_ROOT");
 
         let sup_port = mgr.start_supervisor_server().expect("start supervisor");
         // Missing token -> 403
@@ -2688,9 +2717,8 @@ mod tests {
         mgr.shutting_down.store(true, Ordering::SeqCst);
         // Same actual supervisor HTTP server, but exercise the native boundary with
         // non-production fixture data. No optional engine or Work process may spawn.
-        std::env::set_var("TAVERN_ROOT",&tmp_root);
+        env.set("TAVERN_DATA_DIR",tmp_root.join("native-isolated"));
         let mut native=ServiceManager::new().expect("native supervisor fixture");
-        std::env::remove_var("TAVERN_ROOT");
         native.native_readonly=true;
         let native=Arc::new(native);let port=native.start_supervisor_server().unwrap();
         let auth=format!("Bearer {}",native.supervisor_token);let nonce=native.run_id.as_str();
@@ -2708,7 +2736,7 @@ mod tests {
         assert_ne!(native.service_shutdown_token("voice"),native.service_shutdown_token("qq"));
         assert_ne!(native.service_shutdown_token("gateway"),native.shutdown_token);
         native.shutting_down.store(true,Ordering::SeqCst);
-        let _ = fs::remove_dir_all(&tmp_root);
+        cleanup_test_root(&tmp_root,"test-sup-");
     }
 
     #[test]
@@ -2754,19 +2782,19 @@ mod tests {
 
     #[test]
     fn exit_summary_records_managed_external_and_na_port_fields() {
+        let mut env=TestEnvironment::acquire();
         let tmp_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("test-exit-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp_root);
+        if tmp_root.exists(){cleanup_test_root(&tmp_root,"test-exit-");}
         fs::create_dir_all(tmp_root.join("SillyTavern")).unwrap();
         fs::create_dir_all(tmp_root.join("tavern-kit\\qq")).unwrap();
         fs::write(tmp_root.join("SillyTavern\\server.js"), "// stub").unwrap();
         fs::write(tmp_root.join("tavern-kit\\qq\\server.mjs"), "// stub").unwrap();
-        std::env::set_var("TAVERN_ROOT", &tmp_root);
-        std::env::set_var("TAVERN_DATA_DIR", tmp_root.join("isolated"));
+        env.set("TAVERN_ROOT",&tmp_root);
+        env.set("TAVERN_DATA_DIR",tmp_root.join("isolated"));
+        env.remove("TAVERN_WEB_DATA_DIR");
         let mgr = ServiceManager::new().expect("ServiceManager");
-        std::env::remove_var("TAVERN_ROOT");
-        std::env::remove_var("TAVERN_DATA_DIR");
 
         // Simulate one tray hide before full shutdown, plus an external reused gateway and a portless managed helper.
         mgr.record_tray_hide();
@@ -2797,7 +2825,7 @@ mod tests {
         assert_eq!(boot_metrics["trayHideCount"], 1);
         assert_eq!(boot_metrics["exitSummary"]["exitMode"], "full");
         assert_eq!(boot_metrics["exitSummary"]["externalPreserved"], 2);
-        let _ = fs::remove_dir_all(&tmp_root);
+        cleanup_test_root(&tmp_root,"test-exit-");
     }
 
     #[test]

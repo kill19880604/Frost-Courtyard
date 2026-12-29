@@ -30,3 +30,12 @@ test('explicit Work model and effort use native-owned marker, never replace lega
  s=a('settings-save',{revision:s.revision,section:'connection',patch:{source:'deepseek',modelId:'deepseek-v4-pro',effort:'medium'}});
  assert.equal(s.source,'deepseek');native=JSON.parse(fs.readFileSync(f));assert.equal(native.extension_settings.courtyardWorkspace.nativeProviderSource,undefined);
 });
+
+test('native chat tools are explicit saved narrow permissions, not a model-provided arbitrary capability',t=>{
+ const {f,service}=fixture(t),a=service();let s=a('settings-read');assert.deepEqual(s.tools,{webSearch:false,imageMode:'off',voiceMode:'off'});
+ s=a('settings-save',{revision:s.revision,section:'parameters',patch:{context:8192,output:512,webSearch:true,imageMode:'preview',voiceMode:'off'}});
+ assert.deepEqual(s.tools,{webSearch:true,imageMode:'preview',voiceMode:'off'});
+ assert.deepEqual(JSON.parse(fs.readFileSync(f)).extension_settings.courtyardWorkspace.nativeTurnTools,s.tools);
+ assert.throws(()=>a('settings-save',{revision:s.revision,section:'parameters',patch:{context:8192,output:512,webSearch:true,imageMode:'shell',voiceMode:'off'}}),{status:400});
+ assert.throws(()=>a('settings-save',{revision:s.revision,section:'parameters',patch:{context:8192,output:512,webSearch:'true',imageMode:'off',voiceMode:'off'}}),{status:400});
+});

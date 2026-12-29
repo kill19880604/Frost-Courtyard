@@ -16,7 +16,7 @@ export function prepareToolPort(port,input){
  const available=new Map();
  for(const row of catalog){
   if(!names.includes(row?.name))continue; // Arbitrary tools are never advertised.
-  if(row.name==='tavern_search' && (!input.toolPermissions?.webSearch || input.scope.channel!=='qq'))continue;
+  if(row.name==='tavern_search' && (!input.toolPermissions?.webSearch || input.scope.channel==='web'&&port.publicSearchOnly!==true))continue;
   if(available.has(row.name) || !object(row.inputSchema))fail('工具目录合同无效。');
   const schema=structuredClone(row.inputSchema);delete schema.$schema;
   available.set(row.name,{name:row.name,description:String(row.description || ''),parameters:schema});

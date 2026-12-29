@@ -1,0 +1,35 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {once} from 'node:events';import {randomBytes,randomUUID,createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+import {createFixture} from './native-workspace-fixture.mjs';
+import {createNativeReadonlyRepository} from '../../native-workspace/repository.mjs';
+import {createNativeWorkspaceServer} from '../../native-workspace/server.mjs';
+import {createOwnedNativeTurns} from '../../native-workspace/owned-turns.mjs';
+import {createNativeAcpLink} from '../../adapters/native-acp-link.mjs';
+import {createNativeWebToolLink} from '../../adapters/native-web-tool-link.mjs';
+import {createSyntheticWebAgentExecutors} from '../../native-workspace/synthetic-agent-tools.mjs';
+import {startQQServer} from '../server.mjs';
+const root=fileURLToPath(new URL('../../..',import.meta.url)),token=()=>randomBytes(32).toString('hex');
+async function login(origin,boot){const headers={Origin:origin,'Content-Type':'application/json'};const call=(route,b)=>fetch(origin+'/native-api/'+route,{method:'POST',headers,body:JSON.stringify({version:1,account:'default-user',...b})});
+ const r=await call('session',{ticket:boot});headers.Cookie=r.headers.get('set-cookie').split(';')[0];headers['X-Frost-Native-Session']=(await r.json()).proof;const get=async(route,b)=>{const r=await call(route,b),a=await r.json();assert.equal(r.status,200,JSON.stringify(a));return a.data;};await get('bootstrap',{});return {get,call};}
+test('actual native Web Work turn: saved explicit tools execute canonical plan and append authoritative image/audio; next turn does not reread generated media',async t=>{
+ const f=createFixture({write:true,owned:true}),grant={token:token(),runId:'native-tools-'+token().slice(0,8)},d=path.join(f.base,'bridge-fixture');fs.mkdirSync(d);
+ const settingsFile=path.join(f.web,'settings.json'),s=JSON.parse(fs.readFileSync(settingsFile));s.oai_settings.work_model='gpt-6.2-sol';s.extension_settings??={};s.extension_settings.courtyardWorkspace??={};s.extension_settings.courtyardWorkspace.nativeProviderSource='work';s.extension_settings.courtyardWorkspace.nativeTurnTools={webSearch:true,imageMode:'preview',voiceMode:'preview'};fs.writeFileSync(settingsFile,JSON.stringify(s));
+ const index=path.join(f.storage,'Data','Settings','Bridge','workspace.json'),counts={worker:0,qq:0};
+ const runtime={root,base:d,data:d,source:f.web,characters:()=>[{file:'actor-a.png',name:'角色甲'},{file:'actor-b.png',name:'角色乙'}],provisionBinding(){throw Error('unexpected QQ');},prepareAdapter(){counts.qq++;},prepareWorker(){counts.worker++;throw Error('unexpected legacy');},alive:()=>false,stopAll:async()=>{},authorizeWorker(){},releaseWorker(){}};
+ const bridge=startQQServer({runtime,port:0,backend:{mode:'external',onebotUrl:'ws://127.0.0.1:1/forbidden'},workspaceFile:index,nativeCandidate:{owned:true,backendGrant:grant,syntheticAcp:true},agentExecutors:createSyntheticWebAgentExecutors({source:f.web,storageRoot:f.storage})});
+ let web;t.after(async()=>{if(web){web.closeAllConnections();await new Promise(r=>web.close(r));}await bridge.close();f.cleanup();});await once(bridge.server,'listening');const port=bridge.server.address().port;
+ const paths={managed:true,managedProfile:'synthetic',storageRoot:f.storage,webDataDir:f.web,workspaceFile:index},repo=createNativeReadonlyRepository(paths,{writeEnabled:true});
+ const owned=createOwnedNativeTurns(repo,{synthetic:true,work:createNativeAcpLink({grant,port,synthetic:true,source:'work'}),toolsLink:createNativeWebToolLink({grant,port,synthetic:true})});
+ const boot=token();web=createNativeWorkspaceServer({repository:repo,bootToken:boot,probeToken:token(),shutdownToken:token(),runId:grant.runId,ownedTurns:owned});web.listen(0,'127.0.0.1');await once(web,'listening');
+ const {get,call}=await login('http://127.0.0.1:'+web.address().port,boot),who={roleId:'actor-b.png',historyId:'原历史.jsonl'},file=path.join(f.chats,'actor-b',who.historyId),before=fs.readFileSync(file);
+ const turn=async text=>{const snap=await get('history-window',who),r=await call('turn-start',{...who,revision:snap.revision,requestId:randomUUID(),createdAt:new Date().toISOString(),userText:text}),rows=(await r.text()).trim().split('\n').map(JSON.parse);assert.equal(rows.at(-1).type,'done',JSON.stringify(rows));return rows.at(-1).result;};
+ await turn('搜索资料，画图，再语音。');const bytes=fs.readFileSync(file);assert(bytes.subarray(0,before.length).equals(before));
+ const entries=bytes.toString().trim().split('\n').map(JSON.parse),assistant=entries.at(-1);assert.equal(assistant.extra.media.length,2);assert(assistant.extra.media.every(m=>m.source==='generated'&&m.vision_input!==true));
+ assert.equal(assistant.extra.media.filter(m=>m.type==='image').length,1);assert.equal(assistant.extra.media.filter(m=>m.type==='audio').length,1);
+ for(const m of assistant.extra.media)assert(fs.existsSync(path.join(f.web,m.url.slice(1))));
+ await turn('普通聊天');const updated=fs.readFileSync(file,'utf8').trim().split('\n').map(JSON.parse);assert.equal(updated.at(-1).extra.media?.length||0,0);assert.deepEqual(counts,{worker:0,qq:0});
+ const previous=fs.readFileSync(file),expected={source:'work',modelId:'gpt-6.2-sol',effort:'high',settingsRevision:createHash('sha256').update(fs.readFileSync(settingsFile)).digest('hex')};
+ const images=['actor-a.png','actor-b.png'].map(n=>({mimeType:'image/png',data:fs.readFileSync(path.join(f.roles,n)).toString('base64')}));
+ const request={requestId:randomUUID(),engine:'anima-aesthetic',description:'原创成年人在桌前阅读，使用参考色彩与构图，不联网。',referenceImages:images,loras:[{name:'fixture-lora.safetensors',strength:.8,trigger:'frostFixtureTrigger'}],expected};
+ const prompt=await owned.drawingWriter(request);assert.equal(prompt.modelId,expected.modelId);assert.equal(prompt.source,'work');assert.equal(prompt.referenceCount,2);assert.match(prompt.prompt,/synthetic prompt fixture/);assert.match(prompt.prompt,/frostFixtureTrigger/);assert.deepEqual(fs.readFileSync(file),previous);
+ await assert.rejects(owned.drawingWriter(request),/重复调用|登记/);await assert.rejects(owned.drawingWriter({...request,requestId:randomUUID(),expected:{...expected,settingsRevision:'0'.repeat(64)}}),/已改变/);
+});

@@ -15,6 +15,10 @@ const kit='tavern-kit/',ui='extensions/courtyard-workspace/',native=kit+'native-
 const entries=[native,kit+'qq/server.mjs',kit+'gateway/server.mjs',kit+'agy/tavern-mcp.mjs',kit+'config/managed-engine-launch.mjs'];
 const explicit=[
  kit+'package.json',kit+'package-lock.json',kit+'voice/requirements.lock.txt',
+ // The optional managed voice service may be admitted only with its own independently
+ // approved component receipt. These two first-party Python files are frozen inputs;
+ // no interpreter, private reference, model weights or profile is included here.
+ kit+'voice/managed_voice_entry.py',kit+'voice/managed_voice_backend.py',kit+'drawing/managed_comfy_entry.py',
  ...['tavern-image','tavern-search','tavern-speech'].map(s=>kit+'agent/skills/'+s+'/SKILL.md'),
  ...['frozen-lore-1_19','frozen-vision-1_19'].flatMap(s=>['LICENSE','NOTICE.md'].map(n=>kit+'adapters/'+s+'/'+n)),
  ...['background.js','google-reader.js','manifest.json','popup.css','popup.html','popup.js','reference-reader.js','site-grants.js'].map(n=>kit+'search/chrome-extension/'+n),

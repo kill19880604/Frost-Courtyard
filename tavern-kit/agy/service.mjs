@@ -215,7 +215,7 @@ export function createAgyService({
         { name: 'TAVERN_MCP_SCOPE', value: scope || OWNER_MEMORY_SCOPE },
         { name: 'TAVERN_MCP_ALLOW_OWNER', value: allowOwner ? '1' : '0' },
         ...(nativeTools?[{name:'TAVERN_MCP_NATIVE_TOOLS',value:'1'}]:[]),
-        ...(bridgeTok ? [{ name: 'TAVERN_BRIDGE_TOKEN', value: bridgeTok }] : []),
+        ...(!nativeTools&&bridgeTok ? [{ name: 'TAVERN_BRIDGE_TOKEN', value: bridgeTok }] : []),
       ],
     }];
   }
@@ -705,6 +705,11 @@ export function createAgyService({
     return { ok: true, existed: true };
   }
 
+  async function handleNativeTool(req,res,body,{signal}={}){
+    const ticket=req.headers['x-frost-acp-tool-session'];
+    if(typeof ticket!=='string'||!/^[-a-f0-9]{36}$/.test(ticket)||ticket!==body?.session||!activeTools.get(ticket)?.nativeTools)throw Object.assign(Error('原生 ACP 工具没有当前会话授权。'),{statusCode:403});
+    return handleHttp(req,res,new URL('http://127.0.0.1/api/agy/tool'),body,{signal});
+  }
   async function handleHttp(req, res, url, body, { signal } = {}) {
     const route = url.pathname;
     if (!route.startsWith('/api/agy/')) return false;
@@ -973,7 +978,7 @@ export function createAgyService({
     runNativeTurn,
     runQQJob,
     resetSession,
-    handleHttp,
+    handleHttp,handleNativeTool,
     close,
   };
 }

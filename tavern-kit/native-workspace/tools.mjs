@@ -6,7 +6,9 @@ import {TaskHub} from '../tasks/hub.mjs';
 import {DRAWING_ENGINES,drawingParameters,drawingWorkflow} from '../drawing/workflow.mjs';
 import {withSessionLock} from '../core/session-repository.mjs';
 import {readNativeSelection} from './native-settings.mjs';
-export const nativeToolRoutes=Object.freeze({'tools-state':['offset'],'tools-draft':['kind','recipe','revision'],'tools-run':['kind','recipe','mode','requestId'],'tools-cancel':['requestId'],'tools-result':['requestId'],'tools-confirm':['requestId']});
+import {createDrawingWriterJobs} from './drawing-writer-jobs.mjs';
+import {createNativeLoraSelection,normalizeNativeLoras} from './native-lora-selection.mjs';
+export const nativeToolRoutes=Object.freeze({'tools-state':['offset'],'tools-draft':['kind','recipe','revision'],'tools-run':['kind','recipe','mode','requestId'],'tools-cancel':['requestId'],'tools-result':['requestId'],'tools-confirm':['requestId'],'tools-writer-start':['requestId','engine','description','referenceImages','expected','loras'],'tools-loras':[],'tools-writer-status':['requestId'],'tools-writer-cancel':['requestId']});
 const bad=(status,message)=>{throw Object.assign(Error(message),{status,code:'native-tools'});},sha=b=>createHash('sha256').update(b).digest('hex');
 const uid=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
 const str=(v,n)=>typeof v==='string'&&v.length<=n&&!v.includes('\0'),kindOf=k=>{if(!['image','voice'].includes(k))bad(400,'未知工具。');return k;};
@@ -45,13 +47,13 @@ function place(paths){
     return sha(bytes);
   }
   function locked(leaf,fn){ready(true);return withSessionLock(path.join(base,leaf),fn);}
-  const jobs=()=>ready()?fs.readdirSync(base,{withFileTypes:true}).filter(e=>e.isFile()&&e.name.startsWith('job-')&&uid(e.name.slice(4,-5))&&e.name.endsWith('.json')).map(e=>({name:e.name,time:fs.lstatSync(path.join(base,e.name)).mtimeMs})).sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(e=>e.name):[];
+  const jobs=(prefix='job-')=>ready()?fs.readdirSync(base,{withFileTypes:true}).filter(e=>e.isFile()&&e.name.startsWith(prefix)&&uid(e.name.slice(prefix.length,-5))&&e.name.endsWith('.json')).map(e=>({name:e.name,time:fs.lstatSync(path.join(base,e.name)).mtimeMs})).sort((a,b)=>b.time-a.time||a.name.localeCompare(b.name)).map(e=>e.name):[];
   return {read,write,locked,jobs};
 }
 const defaults=kind=>kind==='image'?{engine:'anima-aesthetic',width:832,height:1216,prompt:'',seed:0}:{mode:'preview',speed:1,text:''};
 function recipe(kind,v,complete){
   kindOf(kind);if(!v||typeof v!=='object'||Array.isArray(v))bad(400,'参数必须是对象。');
-  const legal=kind==='image'?['engine','width','height','prompt','negativePrompt','seed','steps','cfg']:['mode','speed','text'];
+  const legal=kind==='image'?['engine','width','height','prompt','negativePrompt','seed','steps','cfg','loras']:['mode','speed','text'];
   if(Object.keys(v).some(k=>!legal.includes(k)))bad(400,'参数中存在未认可的字段。');
   const r={...defaults(kind),...v};
   if(kind==='voice'){
@@ -59,6 +61,7 @@ function recipe(kind,v,complete){
   }else{
     if(!Object.hasOwn(DRAWING_ENGINES,r.engine)||!str(r.prompt,24000)||complete&&!r.prompt.trim()||r.negativePrompt!==undefined&&!str(r.negativePrompt,4000)||!Number.isSafeInteger(r.seed)||r.seed<0)bad(400,'模型、提示词或种子无效。');
     for(const field of ['width','height','steps','cfg'])if(r[field]!==undefined&&(typeof r[field]!=='number'||!Number.isFinite(r[field])))bad(400,'绘图数值无效。');
+    if(r.loras!==undefined)r.loras=normalizeNativeLoras(r.loras);
     try{drawingParameters({...r,prompt:r.prompt.trim()?r.prompt:'draft validation'});}catch(e){bad(422,e.message);}
   }
   return r;
@@ -73,7 +76,7 @@ export function fixtureTile(seed){
   return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ih),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 export function silentFixture(){const b=Buffer.alloc(44+4000);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(4000,40);return b;}
-export function createNativeTools({paths,settingsFile,mediaLink=null}){
+export function createNativeTools({paths,settingsFile,mediaLink=null,drawingWriter=null}){
   let state;
   function core(){
     if(state)return state;
@@ -86,7 +89,9 @@ export function createNativeTools({paths,settingsFile,mediaLink=null}){
       if(b.revision!=='missing'&&!/^[a-f0-9]{64}$/.test(b.revision||''))bad(400,'需要草稿版本。');
       return store.locked(leaf,()=>{const d=readDraft(k);if(d.revision!==b.revision)bad(409,'另一个窗口已更新草稿，没有覆盖。');const revision=store.write(leaf,{kind:k,recipe:s});return {recipe:s,revision};});}
     function selection(){try{const f=settingsFile?.();if(!f)return null;const st=fs.lstatSync(f);if(!st.isFile()||st.size>16*1024**2||st.isSymbolicLink()||st.nlink!==1)return null;
-        const c=readNativeSelection(JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'')));return {model:c.modelId||'',source:c.source||'',effort:c.effort||''};}catch{return null;}}
+        const bytes=fs.readFileSync(f),c=readNativeSelection(JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,'')));return {model:c.modelId||'',modelId:c.modelId||'',source:c.source||'',effort:c.effort||'',settingsRevision:sha(bytes)};}catch{return null;}}
+    const loraSelection=createNativeLoraSelection(mediaLink);
+    const writerJobs=createDrawingWriterJobs({store,selection,writerAccessor:drawingWriter,synthetic,confirmLoras:loraSelection.confirm});
     function update(job,patch){
       const leaf='job-'+job.id+'.json';return store.locked(leaf,()=>{const v=readJob(job.id);if(v.runId!==runId||['done','failed','cancelled'].includes(v.status))return v;
         const out={...v,...patch};store.write(leaf,out);return out;});
@@ -97,7 +102,7 @@ export function createNativeTools({paths,settingsFile,mediaLink=null}){
         ctl.signal.throwIfAborted();
         update(job,{status:'running',phase:'正在编译原工作流或语音请求'});hub.update(task.id,{status:'running',phase:'正在编译原工作流或语音请求'});
         let payload,media,summary;
-        if(job.kind==='image'){const params=drawingParameters(job.recipe),graph=drawingWorkflow(params);payload={format:'comfyui-prompt',workflow:graph,model:params.model,engine:params.engine,seed:params.seed,width:params.width,height:params.height,steps:params.steps};summary=Object.keys(graph).length+' 个原生工作流节点 · '+params.width+'×'+params.height;}
+        if(job.kind==='image'){const params=drawingParameters(job.executionLoras?{...job.recipe,loras:job.executionLoras}:job.recipe),graph=drawingWorkflow(params);payload={format:'comfyui-prompt',workflow:graph,model:params.model,engine:params.engine,seed:params.seed,width:params.width,height:params.height,steps:params.steps};summary=Object.keys(graph).length+' 个原生工作流节点 · '+params.width+'×'+params.height;}
         else{payload={format:'gpt-sovits-request',request:{mode:job.recipe.mode,speed:job.recipe.speed,text:job.recipe.text},speaker:'保留本机已应用音色（本次没有读取参考音）'};summary='已生成可核对的 GPT-SoVITS 请求参数';}
         if(job.mode==='fixture'){const buf=job.kind==='image'?fixtureTile(job.recipe.seed):silentFixture();media={type:job.kind==='image'?'image/png':'audio/wav',bytes:buf.length,sha256:sha(buf),base64:buf.toString('base64')};
           summary=job.kind==='image'?'64×32 合成测试色卡（非模型生成）':'0.125 秒静音 PCM（非语音合成）';}
@@ -137,7 +142,7 @@ export function createNativeTools({paths,settingsFile,mediaLink=null}){
         update(job,{phase:'本机后台受理状态未确认；请刷新或取消，未自动重试。'});throw e;
       }
     }
-    async function start(b){const k=kindOf(b.kind),s=recipe(k,b.recipe,true);if(!uid(b.requestId))bad(400,'需要一次性任务标识。');
+    async function start(b){const k=kindOf(b.kind),s=recipe(k,b.recipe,true);const executionLoras=k==='image'&&s.loras?.length?await loraSelection.forEngine(s.engine,s.loras):undefined;if(!uid(b.requestId))bad(400,'需要一次性任务标识。');
       if(!['prepare','fixture','generate'].includes(b.mode))bad(400,'任务种类无效。');
       if(b.mode==='fixture'&&!synthetic)bad(403,'合成夹具不能运行于正式账号。');
       if(b.mode==='generate'&&synthetic)bad(403,'合成窗口不得调用真实媒体。');
@@ -146,7 +151,7 @@ export function createNativeTools({paths,settingsFile,mediaLink=null}){
       const leaf='job-'+b.requestId+'.json',sig=sha(JSON.stringify([k,b.mode,s]));
       return store.locked(leaf,()=>{const seen=store.read(leaf);if(seen){if(seen.v.signature!==sig)bad(409,'相同请求编号已用于其他参数。');return view(seen.v);}
         const ctrl=new AbortController(),task=hub.create({kind:k,label:label(k),scope:'native/default-user',channel:'web',cancellable:true,phase:'等待本地任务处理',model:{source:b.mode,modelId:s.engine||'GPT-SoVITS v5'}});
-        const job={id:b.requestId,taskId:task.id,runId,account:'default-user',kind:k,mode:b.mode,status:'queued',phase:'本地任务已入队',created:Date.now(),signature:sig,recipe:s};
+        const job={id:b.requestId,taskId:task.id,runId,account:'default-user',kind:k,mode:b.mode,status:'queued',phase:'本地任务已入队',created:Date.now(),signature:sig,recipe:s,...(executionLoras?{executionLoras}:{})};
         try{store.write(leaf,job);}catch(e){hub.update(task.id,{status:'failed'});throw e;}
         active.set(job.id,{ctl:ctrl,taskId:task.id});hub.onCancel(task.id,()=>ctrl.abort());
         setImmediate(()=>void execute(job,ctrl,task).catch(()=>{}));return view(job);
@@ -158,7 +163,11 @@ export function createNativeTools({paths,settingsFile,mediaLink=null}){
         const bridge=mediaLink?await mediaLink.state().catch(()=>null):null,verified=bridge?.synthetic===synthetic;
         const capabilities={image:!synthetic&&verified&&bridge.values.image?.state==='enabled',voice:!synthetic&&verified&&bridge.values.voice?.state==='enabled'};
         const available=capabilities.image||capabilities.voice;
-        return {synthetic,imageModels:Object.entries(DRAWING_ENGINES).map(([id,s])=>({id,label:s.label,weight:s.model,steps:s.steps,cfg:s.cfg})),voiceModes:[{id:'preview',label:'快速'},{id:'quality',label:'高质量'}],writer:selection(),drafts:{image:readDraft('image'),voice:readDraft('voice')},recent,total:jobList.length,resources:{active:active.size,capabilities,backendOwned:verified===true,gpu:verified&&bridge.resources.busy?'共享 TaskHub 的 GPU 正忙':verified&&bridge.resources.reconciling?'共享资源待核对':'没有活动 GPU 租约',live:available,reason:available?'调用经同一宿主批准的原引擎；真实生成仅由明确操作触发。':'模型名保留；没有已验证的真实模型执行通道，不会改走其他服务。'}};}
+        return {synthetic,imageModels:Object.entries(DRAWING_ENGINES).map(([id,s])=>({id,label:s.label,weight:s.model,steps:s.steps,cfg:s.cfg})),voiceModes:[{id:'preview',label:'快速'},{id:'quality',label:'高质量'}],writer:selection(),writing:writerJobs.availability(),loras:await loraSelection.catalog(),drafts:{image:readDraft('image'),voice:readDraft('voice')},recent,total:jobList.length,resources:{active:active.size,capabilities,backendOwned:verified===true,gpu:verified&&bridge.resources.busy?'共享 TaskHub 的 GPU 正忙':verified&&bridge.resources.reconciling?'共享资源待核对':'没有活动 GPU 租约',live:available,reason:available?'调用经同一宿主批准的原引擎；真实生成仅由明确操作触发。':'模型名保留；没有已验证的真实模型执行通道，不会改走其他服务。'}};}
+      case 'tools-loras':return loraSelection.catalog(true);
+      case 'tools-writer-start':return writerJobs.start(b);
+      case 'tools-writer-status':return writerJobs.status(b.requestId);
+      case 'tools-writer-cancel':return writerJobs.cancel(b.requestId);
       case 'tools-draft':return saveDraft(b);
       case 'tools-run':return start(b);
       case 'tools-cancel':{const job=readJob(b.requestId),a=active.get(job.id);if(!a)return {cancelled:false,task:view(job)};
