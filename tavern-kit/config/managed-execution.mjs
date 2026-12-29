@@ -14,7 +14,7 @@ const equalPath=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCa
 const deny=(id,reason)=>Object.assign(Error(id+'：'+reason+'；未执行该引擎。请在正式安装管理中核验独立组件。'),{code:'ENGINE_UNVERIFIED',statusCode:503});
 const expectedArgs={
  'agy-acp':['acp'],'agy-usage':['usage','--json'],'agy-login':['login'],
- 'agy-mcp':['tavern-kit/agy/tavern-mcp.mjs'],
+ 'agy-mcp':['tavern-kit/agy/tavern-mcp.mjs'], 'gateway':['tavern-kit/gateway/server.mjs'],
 };
 const grants=new Map();
 export function managedInstallation(root=defaultRoot,env=process.env){
@@ -161,7 +161,8 @@ export function requireManagedEngine(id,{root=defaultRoot,env=process.env,expect
   }
   if(id==='voice' && engine.dataLoaderVerified!==true)throw Error('语音现有权重的安全数据装载方式尚未独立验收。');
   for(const leaf of engine.entryFiles){pinnedFile(root,ledger,leaf);if(!declared.has(ledger.files[leaf].component))throw Error('入口脚本不属于能力组件或声明依赖。');}
-  if(id==='agy-mcp'&&!engine.entryFiles.includes(expectedArgs[id][0]))throw Error('MCP 入口脚本不在字节闭包。');
+  if(['agy-mcp','gateway'].includes(id)&&!engine.entryFiles.includes(expectedArgs[id][0]))throw Error('服务入口脚本不在字节闭包。');
+  if(id==='gateway'&&(engine.executable!=='node/node.exe'||(engine.cwd||'.')!=='.'))throw Error('订阅网关必须使用槽内已批准 Node 和固定目录。');
   if(verifyClosure)verifyComponents(root,ledger,components);
   let systemTool;
   if(id==='lora-download'){
@@ -185,7 +186,7 @@ export function managedChildEnvironment(spec,env=process.env){
  if(!spec?.managed)return env;
  const cleaned={...env};
  for(const key of Object.keys(cleaned)){
-  if(/^(?:NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONHOME|PYTHONUSERBASE|PYTHONSTARTUP|VIRTUAL_ENV|LD_PRELOAD|DYLD_.+|QT_PLUGIN_PATH|GIT_EXEC_PATH|TAVERN_AGY_BIN|TAVERN_QQ_NODE)$/i.test(key))delete cleaned[key];
+  if(/^(?:NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONHOME|PYTHONUSERBASE|PYTHONSTARTUP|VIRTUAL_ENV|LD_PRELOAD|DYLD_.+|QT_PLUGIN_PATH|GIT_EXEC_PATH|TAVERN_AGY_BIN|TAVERN_QQ_NODE|FROST_NATIVE_GATEWAY_(?:PROOF|RUN_ID)|FROST_NATIVE_BACKEND_(?:TOKEN|RUN_ID)|TAVERN_SUPERVISOR_(?:TOKEN|URL)|TAVERN_BRIDGE_TOKEN|TAVERN_VOICE_TOKEN|TAVERN_SHUTDOWN_TOKEN)$/i.test(key))delete cleaned[key];
   if(/^PATH$/i.test(key))delete cleaned[key];
  }
  cleaned.PATH=path.dirname(spec.exe);cleaned.PYTHONNOUSERSITE='1';return cleaned;
@@ -200,7 +201,8 @@ export function managedSupervisor(id,endpoint,{root=defaultRoot,env=process.env}
  if(!spec)return null;
  try{
   const token=String(env.TAVERN_SUPERVISOR_TOKEN || '');if(!token)throw Error('缺少宿主按需授权。');
-  const expected=Number(env[id==='comfyui'?'TAVERN_COMFY_PORT':'TAVERN_VOICE_PORT']);
+  const portKey={comfyui:'TAVERN_COMFY_PORT',voice:'TAVERN_VOICE_PORT',gateway:'TAVERN_GATEWAY_PORT'}[id];if(!portKey)throw Error('未知受管服务端口。');
+  const expected=Number(env[portKey]);
   const origin=loopback(endpoint),supervisor=loopback(env.TAVERN_SUPERVISOR_URL || '');
   if(!Number.isSafeInteger(expected)||Number(new URL(origin).port)!==expected)throw Error('引擎端口不是宿主固定端口。');
   return {spec,origin,supervisor,token};

@@ -55,7 +55,7 @@ function stableBytes(file,max){
     }finally{fs.closeSync(fd);}
 }
 const value=(data,key,max=100000)=>typeof data?.[key]==='string'?data[key].slice(0,max):'';
-export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLink=null}={}){
+export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLink=null,qqLink=null,providerAdminLink=null}={}){
     if(paths?.managed!==true||!(paths.managedProfile==='synthetic'||paths.managedProfile==='production'&&paths.desktopTopology==='native-no-st')||!plainDir(paths.storageRoot)||
         !equal(path.resolve(paths.webDataDir),path.join(paths.storageRoot,'Data','Settings','Web',account))||!plainDir(paths.webDataDir))
         fail(403,'native-profile-unverified','本切片只允许经过既有安装合同校验的账号；不回退其他资料。');
@@ -141,7 +141,7 @@ export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLi
         dataRoot:paths.webDataDir,storageRoot:paths.storageRoot,roleDir:roles,worldDir:worldsDirectory,
         roleData:roleId=>roleCard(roleId),settings:()=>settings().data,historyFile,
     }:null;
-    const library=writeEnabled?createLibraryActions({paths,mediaLink,catalog,historyList,actorDirectory:actorHistoryDirectory,historyFile,
+    const library=writeEnabled?createLibraryActions({paths,mediaLink,qqLink,providerAdminLink,catalog,historyList,actorDirectory:actorHistoryDirectory,historyFile,
         resolveDirs:(kinds)=>resolveS0RoleDataDirectories(logical,{storageRoot:paths.storageRoot,channel:'Web',...(kinds?{kinds}:{})}),
         settingsFile:()=>regular(paths.webDataDir,'settings.json','.json',16*1024*1024).file,
         avatarDir:()=>originalDirectory(paths,'User Avatars','Data/Characters/Web/User Avatars'),

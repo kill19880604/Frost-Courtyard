@@ -23,6 +23,10 @@ export function makeSnapshot(dest){
  // Pinned public upstream test excerpts and explicitly synthetic, neutral images;
  // never recursively copy a local fixture folder or any user dataset.
  for(const n of ['frozen-memory-source.json','frozen-source.json','neutral-640x480.gif','neutral-640x480.jpeg','neutral-640x480.webp','NOTICE.md','receipt.json'])files.add('tavern-kit/qq/tests/fixtures/tokenizer-1.19/'+n);
+ // Explicitly version the generated-by-us, synthetic Edge harnesses so that a
+ // later maintainer can reproduce business clicks, not merely inspect screenshots.
+ for(const n of ['native-workspace.browser.py','native-workspace-write.browser.py','native-workspace-library.browser.py','native-workspace-turns.browser.py','native-workspace-group-turns.browser.py','native-workspace-history-tools.browser.py','native-workspace-mutations.browser.py','native-workspace-role-cards.browser.py','native-workspace-tools.browser.py','native-workspace-primary-book.browser.py','native-workspace-qq.browser.py','native-connection-admin.browser.py'])files.add('tavern-kit/qq/tests/'+n);
+
 
  for(const n of ['.github/workflows/release-desktop.yml','.github/workflows/native-qa.yml','tavern-kit/compatibility.json','tavern-kit/verify.mjs','desktop-app/package-lock.json','desktop-app/src-tauri/app.manifest','docs/ARCHITECTURE.md','docs/USER_GUIDE.md','extensions/courtyard-workspace/qq-gpu.js','extensions/courtyard-workspace/LICENSE-LUCIDE.txt','extensions/courtyard-workspace/vendor/LICENSE-LIQUID-GLASS.txt'])files.add(n);
  for(const e of fs.readdirSync(path.join(root,'desktop-app/src-tauri/src'),{withFileTypes:true})){if(!e.isFile()||!e.name.endsWith('.rs'))throw Error('Review unexpected desktop source entry '+e.name);files.add('desktop-app/src-tauri/src/'+e.name);}

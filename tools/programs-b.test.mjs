@@ -124,3 +124,16 @@ test('new native local supplier locations require two individual normal BuildWor
  const first=path.join(work,'A','candidate'),second=path.join(work,'B','candidate');assert.deepEqual(verifyNativeLocalRoots(slot,[first,second]),[work,path.join(work,'A'),path.join(work,'B'),first,second]);
  assert.throws(()=>verifyNativeLocalRoots(slot,[first,path.join(work,'A','other')]),/independently isolated/);assert.throws(()=>verifyNativeLocalRoots(slot,[first,path.join(f.top,'Cache','candidate')]),/dedicated normal Windows BuildWork/);
 });
+
+test('F7 native gateway and media catalog cannot omit the exact host-owned fixed entry',async()=>{
+ const {validateExecution}=await import('../deployment/Programs-B/files.mjs');
+ const hash='1'.repeat(64),gateway='tavern-kit/gateway/server.mjs',node='node/node.exe',launch='tavern-kit/config/managed-engine-launch.mjs',py='components/comfy/python.exe',main='components/comfy/main.py';
+ const files=Object.fromEntries([node,gateway,launch,py,main].map(n=>[n,{sha256:hash,component:n.startsWith('components/')?'comfy':'core'}]));
+ const components={core:{dependencies:[]},comfy:{dependencies:[]}},row={state:'enabled',component:'core',executable:node,sha256:hash,cwd:'.',entryFiles:[gateway],fixedArgs:[gateway]};
+ const comfy={state:'enabled',component:'comfy',executable:py,sha256:hash,cwd:'components/comfy',entryFiles:[main],fixedArgs:['main.py','--listen','127.0.0.1','--port','@FROST_SERVICE_PORT@','--disable-auto-launch']};
+ const config=(g=row,c=comfy)=>({schema:2,releaseId:'f7-test',engines:{gateway:g,comfyui:c},plugins:{}});
+ assert.doesNotThrow(()=>validateExecution(config(),files,components,'f7-test'));
+ for(const bad of [{...row,fixedArgs:[launch]},{...row,entryFiles:[launch]},{...row,cwd:'tavern-kit/gateway'}])assert.throws(()=>validateExecution(config(bad),files,components,'f7-test'),/gateway|directory/);
+ assert.throws(()=>validateExecution(config(row,{...comfy,fixedArgs:comfy.fixedArgs.map(x=>x==='@FROST_SERVICE_PORT@'?'8188':x)}),files,components,'f7-test'),/host-assigned/);
+ assert.throws(()=>validateExecution(config(row,{...comfy,fixedArgs:comfy.fixedArgs.map(x=>x==='127.0.0.1'?'0.0.0.0':x)}),files,components,'f7-test'),/loopback/);
+});

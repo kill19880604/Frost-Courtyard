@@ -2,6 +2,7 @@ name: Verify standalone Frost native program (no ST)
 on:
   workflow_dispatch:
   push:
+    branches: ['qa/build-native-*']
     tags: ['qa-native-*', 'v*']
 permissions:
   contents: read
@@ -39,6 +40,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ steps.lock.outputs.node }}
+      - name: Allocate a canonical ordinary fixture root before the strict path tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $candidate=Join-Path $env:RUNNER_TEMP 'frost-native-fixtures'
+          if(Test-Path -LiteralPath $candidate){throw 'Expected a new hosted fixture root'}
+          [IO.Directory]::CreateDirectory($candidate)|Out-Null
+          $canonical=(node -p "require('node:fs').realpathSync.native(process.argv[1])" $candidate).Trim()
+          if($LASTEXITCODE -or !$canonical){throw 'Could not identify the actual ordinary fixture root'}
+          foreach($key in 'FROST_QA_TEMP','TEMP','TMP','TMPDIR'){"$key=$canonical" >> $env:GITHUB_ENV}
       - name: Verify actual Node, compiler and isolated source behavior
         shell: pwsh
         run: |
@@ -50,7 +61,7 @@ jobs:
           if((Get-FileHash -Algorithm SHA256 -LiteralPath $node).Hash -ne $l.nodeWindowsX64Sha256 -or (Get-AuthenticodeSignature -LiteralPath $node).Status -ne 'Valid' -or (npm.cmd -v) -ne '${{ steps.lock.outputs.npm }}'){throw 'Pinned Node/npm provenance differs.'}
           npm.cmd ci --prefix tavern-kit --omit=dev --ignore-scripts --no-audit --no-fund
           if($LASTEXITCODE){exit $LASTEXITCODE}
-          node --test tools/d6-native-projection.test.mjs tavern-kit/qq/tests/history-window.test.mjs tavern-kit/qq/tests/native-settings.test.mjs tavern-kit/qq/tests/native-workspace-d6.test.mjs tavern-kit/qq/tests/native-workspace-library.test.mjs tavern-kit/qq/tests/native-workspace-history-tools.test.mjs tavern-kit/qq/tests/native-history-mutations.test.mjs tavern-kit/qq/tests/native-workspace-role-cards.test.mjs tavern-kit/qq/tests/native-workspace-group-turns.test.mjs tavern-kit/qq/tests/native-workspace-turns.test.mjs tavern-kit/qq/tests/native-acp-link.test.mjs tavern-kit/qq/tests/d6-native-tools.test.mjs tavern-kit/qq/tests/d6-native-media-link.test.mjs tavern-kit/qq/tests/frozen-openai-budget.test.mjs tavern-kit/qq/tests/native-memory-history-g2.test.mjs
+          node --test tools/d6-native-projection.test.mjs tavern-kit/qq/tests/history-window.test.mjs tavern-kit/qq/tests/native-settings.test.mjs tavern-kit/qq/tests/native-connection-admin.test.mjs tavern-kit/qq/tests/native-workspace-primary-book.test.mjs tavern-kit/qq/tests/managed-engine-contract.test.mjs tavern-kit/qq/tests/native-workspace-d6.test.mjs tavern-kit/qq/tests/native-workspace-library.test.mjs tavern-kit/qq/tests/native-workspace-history-tools.test.mjs tavern-kit/qq/tests/native-history-mutations.test.mjs tavern-kit/qq/tests/native-workspace-role-cards.test.mjs tavern-kit/qq/tests/native-workspace-group-turns.test.mjs tavern-kit/qq/tests/native-workspace-turns.test.mjs tavern-kit/qq/tests/native-acp-link.test.mjs tavern-kit/qq/tests/d6-native-tools.test.mjs tavern-kit/qq/tests/d6-native-media-link.test.mjs tavern-kit/qq/tests/frozen-openai-budget.test.mjs tavern-kit/qq/tests/native-memory-history-g2.test.mjs
           if($LASTEXITCODE){exit $LASTEXITCODE}
           rustup toolchain install '${{ steps.lock.outputs.rust }}' --profile minimal
           if($LASTEXITCODE){exit $LASTEXITCODE}
@@ -62,7 +73,7 @@ jobs:
           $homePath=[Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
           $cargoDir=if($env:CARGO_HOME){$env:CARGO_HOME}else{Join-Path $homePath '.cargo'}
           $rustPath=(rustup which rustc).Trim()
-          $env:CARGO_TARGET_DIR=Join-Path $env:RUNNER_TEMP 'native-target'
+          $env:CARGO_TARGET_DIR=Join-Path $env:FROST_QA_TEMP 'native-target'
           $env:CARGO_ENCODED_RUSTFLAGS=(node tools/d12-native-privacy.mjs flags $homePath $env:GITHUB_WORKSPACE $env:CARGO_TARGET_DIR $cargoDir (Split-Path (Split-Path $rustPath -Parent) -Parent))
           if($LASTEXITCODE -or !$env:CARGO_ENCODED_RUSTFLAGS){throw 'Native privacy flags failed.'}
           cargo test --features custom-protocol --locked --manifest-path desktop-app/src-tauri/Cargo.toml
@@ -76,12 +87,12 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           if(Test-Path SillyTavern){throw 'Unexpected ST checkout'}
-          $out=Join-Path $env:RUNNER_TEMP 'native-program'
+          $out=Join-Path $env:FROST_QA_TEMP 'native-program'
           $node=(Get-Command node.exe).Source
           node --disable-warning=ExperimentalWarning --experimental-vm-modules tools/d6-native-projection.mjs stage $out
           if($LASTEXITCODE){exit $LASTEXITCODE}
           New-Item -ItemType Directory -Path (Join-Path $out node)|Out-Null
-          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'native-target/release/frost-courtyard.exe') -Destination (Join-Path $out 'Frost Courtyard.exe')
+          Copy-Item -LiteralPath (Join-Path $env:FROST_QA_TEMP 'native-target/release/frost-courtyard.exe') -Destination (Join-Path $out 'Frost Courtyard.exe')
           Copy-Item -LiteralPath $node -Destination (Join-Path $out 'node/node.exe')
           Copy-Item -LiteralPath (Join-Path (Split-Path $node -Parent) LICENSE) -Destination (Join-Path $out 'node/LICENSE')
           npm.cmd ci --prefix (Join-Path $out tavern-kit) --omit=dev --ignore-scripts --no-audit --no-fund

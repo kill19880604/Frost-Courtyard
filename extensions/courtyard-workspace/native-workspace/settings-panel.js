@@ -1,3 +1,4 @@
+import {mountConnectionAdmin} from './connection-admin-panel.js';
 // Five real account pages. No legacy DOM, UI-only dummy values, implicit network calls, or automatic saves.
 const e=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const b=(label,fn)=>{const n=e('button',label);n.type='button';n.onclick=fn;return n;};
@@ -33,7 +34,7 @@ export async function showNativeSettings(ctx){
   let sampling=false;
   if(tab==='connection'){
    pane.insertBefore(e('p','此处选择下次对话使用的现有连接与模型。保存不会登录、试发消息或产生费用。'),form);
-   v.source=field(form,'source','连接',state.source,'text',[['','选择连接'],['custom','ChatGPT Work / 已配置的兼容连接'],['deepseek','DeepSeek API'],['agy','Antigravity ACP']]);
+   v.source=field(form,'source','连接',state.source,'text',[['','选择连接'],['work','ChatGPT Work（本机受管网关）'],['custom','已配置的兼容 API'],['deepseek','DeepSeek API'],['agy','Antigravity ACP']]);
    v.modelId=field(form,'modelId','模型 ID（保持供应商的原名）',state.modelId);
    v.modelId.placeholder='如 gpt-6.2-sol';v.modelId.required=true;v.modelId.maxLength=128;
    v.effort=field(form,'effort','该模型的思考档位',state.effort,'text',efforts.map(id=>[id,id==='auto'?'自动':id]));
@@ -53,11 +54,15 @@ export async function showNativeSettings(ctx){
    form.append(e('p','可用占位符：{{character}}、{{persona}}、{{system}}、{{user}}、{{char}}。不执行脚本或条件语句。旧版高级指令模板不会被改写。'));
    v.exampleSeparator=field(form,'exampleSeparator','角色示例起始标记',state.exampleSeparator,'textarea');
   }
+  if(tab==='connection'){
+    const admin=e('div');pane.append(admin);
+    void mountConnectionAdmin(admin,{api,alive,say,source:state.source,lock:v=>{busy=!!v;lock(dirty||busy);controls();},onChanged:async()=>{if(!dirty&&alive())state=await api('settings-read');}}).catch(error=>{if(alive()&&admin.isConnected){admin.textContent=error.message||'不能读取本账号连接状态。';say(admin.textContent,true);}});
+  }
   const status=e('p');status.setAttribute('role','status');const actions=e('div');actions.className='cw-native-actions';
   const submit=e('button','保存'+names[tab]);submit.type='submit';
   const cancel=b('放弃草稿并重新读取',async()=>{if(busy)return;busy=true;lock(true);try{const next=await api('settings-read');if(!alive())return;state=next;setDirty(false);render();say('已重新读取，未保存草稿。');}catch(error){if(alive())say(error.message,true);}finally{busy=false;if(alive()){lock(dirty);controls();}}});
   actions.append(submit,cancel);form.append(actions,status);
-  form.oninput=()=>{setDirty(true);controls();status.textContent='尚未保存；离开前请保存或放弃草稿。';};
+  form.oninput=()=>{setDirty(true);controls();const admin=pane.querySelector(':scope > div:last-child');if(tab==='connection'&&admin)admin.inert=true;status.textContent='尚未保存；离开前请保存或放弃草稿。';};
   form.onsubmit=async ev=>{ev.preventDefault();if(busy||!alive())return;const patch={};
    for(const [key,n] of Object.entries(v)){if(n.type==='number'){if(n.value===''){if(n.required){say('请填写数值。',true);return;}continue;}patch[key]=Number(n.value);}else patch[key]=n.value;}
    busy=true;lock(true);form.inert=true;controls();try{const next=await api('settings-save',{revision:state.revision,section:tab,patch});if(!alive())return;

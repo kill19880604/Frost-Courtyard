@@ -2,11 +2,12 @@ import {createIcon} from './icons.js';
 import {cwConfirm} from './modal.js';
 import {setupDesktopShell,notifyDesktopReady} from './desktop-shell.js';
 
+import {showNativeQQ} from './qq-panel.js';
 import {showNativeTools} from './tools-panel.js';
 import {showHistoryTools} from './history-panel.js';
 import {showNativeSettings} from './settings-panel.js';
 import {mountMediaLibrary} from './media-panel.js';
-import {showPersonaEditor,showWorldEditor,showCardWorkbench,showRoleVault,showAuxiliaryBooks,showStoredCardEditor} from './library-panel.js';
+import {showPersonaEditor,showWorldEditor,showCardWorkbench,showRoleVault,showAuxiliaryBooks,showStoredCardEditor,showPrimaryBook} from './library-panel.js';
 let libraryLocked=false,disposeView=null;
 const q=s=>document.querySelector(s),content=q('#page-content'),status=q('#status'),title=q('#page-title');
 const account='default-user',sessionKey='frost-native-window-v1';
@@ -18,11 +19,11 @@ const action=(label,fn,icon)=>{const b=document.createElement('button');b.type='
 const card=(heading,...children)=>{const section=text('section','','cw-native-card');if(heading)section.append(text('h2',heading));section.append(...children);return section;};
 const say=(message,error=false)=>{status.textContent=message;status.toggleAttribute('data-error',error);};
 q('#brand-icon').append(createIcon('book-open'));
-const navIcons={home:'book-open',roles:'user-round',history:'clock-rotate-left',persona:'user-round',worlds:'book-open',media:'volume-2',cards:'pencil',vault:'save',recents:'clock-rotate-left',tools:'pencil',settings:'settings'};
+const navIcons={home:'book-open',roles:'user-round',history:'clock-rotate-left',persona:'user-round',worlds:'book-open',media:'volume-2',cards:'pencil',vault:'save',recents:'clock-rotate-left',tools:'pencil',qq:'message',settings:'settings'};
 for(const button of document.querySelectorAll('[data-page]')){
     const label=button.textContent;button.replaceChildren(createIcon(navIcons[button.dataset.page]),text('span',label));
     button.disabled=true;
-    button.addEventListener('click',()=>{if(!profile)return;const page=button.dataset.page;if(page==='home')showHome();if(page==='roles')showRoles();if(page==='history'&&selectedRole)showHistory();if(page==='persona')showPersona();if(page==='tools')libraryPage('tools','创作工具',showNativeTools);if(page==='recents')libraryPage('recents','最近与群聊',showHistoryTools);if(page==='settings')libraryPage('settings','配置',showNativeSettings);if(page==='worlds')libraryPage('worlds','世界书',showWorldEditor);if(page==='media')openMedia();if(page==='cards')libraryPage('cards','角色卡工作台',showCardWorkbench);if(page==='vault')libraryPage('vault','角色备份与恢复',ctx=>showRoleVault(ctx,profile.roles));});
+    button.addEventListener('click',()=>{if(!profile)return;const page=button.dataset.page;if(page==='home')showHome();if(page==='roles')showRoles();if(page==='history'&&selectedRole)showHistory();if(page==='persona')showPersona();if(page==='qq')libraryPage('qq','QQ 机器人',showNativeQQ);if(page==='tools')libraryPage('tools','创作工具',showNativeTools);if(page==='recents')libraryPage('recents','最近与群聊',showHistoryTools);if(page==='settings')libraryPage('settings','配置',showNativeSettings);if(page==='worlds')libraryPage('worlds','世界书',showWorldEditor);if(page==='media')openMedia();if(page==='cards')libraryPage('cards','角色卡工作台',showCardWorkbench);if(page==='vault')libraryPage('vault','角色备份与恢复',ctx=>showRoleVault(ctx,profile.roles));});
 }
 q('#back-home').addEventListener('click',()=>{if(profile)showHome();});
 setupDesktopShell({backgroundActive:false});
@@ -30,7 +31,7 @@ async function api(route,input={},auth=true){
     const headers={'Content-Type':'application/json'};if(auth)headers['X-Frost-Native-Session']=proof??'';
     let response,data;
     try{
-        response=await fetch('/native-api/'+route,{method:'POST',headers,cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(20000),body:JSON.stringify({version:1,account,...input})});
+        response=await fetch('/native-api/'+route,{method:'POST',headers,cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(route.startsWith('qq-')?42000:20000),body:JSON.stringify({version:1,account,...input})});
         data=await response.json();
     }catch{throw Error('原位资料未收到可靠回复。请重试；不会写入资料。');}
     if(!response.ok)throw Error(data?.message??'本机授权或资料读取失败。');
@@ -110,6 +111,7 @@ async function showRole(id){
         if(!profile.readonly){
             buttons.append(action('编辑原角色卡',()=>libraryPage('roles','修改原角色卡 · '+data.name,ctx=>showStoredCardEditor(ctx,data.id)),'pencil'));
             if(data.selection?.activeChat)buttons.append(action('继续已选会话：'+data.selection.activeChat,()=>openHistory(data.selection.activeChat+'.jsonl'),'message'));
+            buttons.append(action('主世界书绑定',()=>libraryPage('roles','主世界书 · '+data.name,ctx=>showPrimaryBook(ctx,data.id)),'book-open'));
             buttons.append(action('附加世界书',()=>libraryPage('roles','附加世界书 · '+data.name,ctx=>showAuxiliaryBooks(ctx,data.id,data.worldbook)),'book-open'));
         }
         buttons.append(action('返回角色列表',showRoles,'chevron-left'));content.append(buttons);

@@ -9,7 +9,10 @@ const must=(v,m)=>{if(!v)throw Error(m);};
 const cmp=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
 const slash=s=>s.split(path.sep).join('/');
 const kit='tavern-kit/',ui='extensions/courtyard-workspace/',native=kit+'native-workspace/server.mjs';
-const entries=[native,kit+'qq/server.mjs',kit+'gateway/server.mjs',kit+'agy/tavern-mcp.mjs'];
+// The native Rust supervisor invokes the fixed admission helper as its own
+// Node command before launching an approved engine. It must be in the same
+// frozen closure even though no JavaScript module imports the entrypoint.
+const entries=[native,kit+'qq/server.mjs',kit+'gateway/server.mjs',kit+'agy/tavern-mcp.mjs',kit+'config/managed-engine-launch.mjs'];
 const explicit=[
  kit+'package.json',kit+'package-lock.json',kit+'voice/requirements.lock.txt',
  ...['tavern-image','tavern-search','tavern-speech'].map(s=>kit+'agent/skills/'+s+'/SKILL.md'),

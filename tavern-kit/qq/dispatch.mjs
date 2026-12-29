@@ -11,7 +11,7 @@ export function createQQDispatch({
   state,
   history,
   getAgy,
-  workerReady,
+  workerReady,nativeTopology=false,
 } = {}) {
   let settingsCache = { version: '', value: null };
 
@@ -40,11 +40,12 @@ export function createQQDispatch({
       return { ...binding, source: binding.source, model: binding.model || '', effort: binding.effort || 'auto' };
     }
     const settings = readWebSettings();
-    const agyModel = String(settings.extension_settings?.courtyardWorkspace?.agyModel || '').trim();
+    const cw=settings.extension_settings?.courtyardWorkspace||{},oai=settings.oai_settings||{};
+    if(nativeTopology&&(cw.nativeProviderSource==='work'||oai.chat_completion_source==='work'))return {...binding,source:'work',model:String(binding.model||oai.work_model||'').trim(),effort:binding.effort||'auto'};
+    const agyModel = String(cw.agyModel || '').trim();
     if (agyModel) {
       return { ...binding, source: 'agy', model: agyModel, effort: binding.effort || 'auto' };
     }
-    const oai = settings.oai_settings || {};
     const inheritedSource = String(oai.chat_completion_source || 'inherit').toLowerCase() || 'inherit';
     const inheritedModel = binding.model || String(oai[inheritedSource === 'deepseek' ? 'deepseek_model' : 'custom_model'] || '').trim();
     return { ...binding, source: inheritedSource, model: inheritedModel, effort: binding.effort || 'auto' };

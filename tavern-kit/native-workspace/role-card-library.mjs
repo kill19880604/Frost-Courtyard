@@ -1,8 +1,10 @@
 // Explicit edits on an existing verified PNG preserve character identity and all non-target metadata.
 // Ordinary PNG/JSON imports only create a new independent stored card.
 import fs from 'node:fs';import path from 'node:path';import {createHash,randomUUID} from 'node:crypto';
-import {importCard,editCardField,exportCard} from '../characters/card.mjs';import {withSessionLock} from '../core/session-repository.mjs';
-export const nativeRoleCardRoutes=Object.freeze({'role-card-read':['roleId'],'role-card-save':['roleId','revision','patch'],'role-card-import':['format','data','originalSha256','patch','operationId']});
+import {createWorldbookRepository} from '../core/worldbook-repository.mjs';
+import {withRoleAuxWorldLock} from '../core/role-world-bindings.mjs';
+import {importCard,editCardField,exportCard,primaryWorldBindings,editCardPrimaryWorld} from '../characters/card.mjs';import {withSessionLock} from '../core/session-repository.mjs';
+export const nativeRoleCardRoutes=Object.freeze({'role-primary-read':['roleId'],'role-primary-save':['roleId','revision','name'],'role-card-read':['roleId'],'role-card-save':['roleId','revision','patch'],'role-card-import':['format','data','originalSha256','patch','operationId']});
 const sha=b=>createHash('sha256').update(b).digest('hex'),limit=12*1024*1024;
 const fail=(status,msg)=>{throw Object.assign(Error(msg),{status,statusCode:status,code:'native-role-card'});};
 const valid=s=>typeof s==='string'&&s.length>4&&s.length<=240&&!/[\\/:*?"<>|\x00-\x1f]/.test(s)&&!s.startsWith('.')&&!/[. ]$/.test(s)&&s.toLowerCase().endsWith('.png')&&!/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(s);
@@ -29,6 +31,23 @@ export function createNativeRoleCards({profileRoot,resolveDirs,defaultAvatar}){
  const target=(id)=>{if(!valid(id))fail(400,'无效的角色身份。');return path.join(resolveDirs(['characters']).characters,id);};
  const view=(id,raw)=>{const d=parse(raw,'png');return {roleId:id,revision:sha(raw),version:d.version,editable:d.editable,fields:details(d),warnings:d.warnings};};
  return (route,b)=>{
+   if(route==='role-primary-read'||route==='role-primary-save'){
+     const file=target(b.roleId),dirs=resolveDirs(['worlds']),worlds=createWorldbookRepository({directory:dirs.worlds});
+     const viewPrimary=raw=>{const doc=parse(raw,'png');try{return {roleId:b.roleId,revision:sha(raw),names:worlds.list(),editable:doc.editable,...primaryWorldBindings(doc)};}catch{return {roleId:b.roleId,revision:sha(raw),names:worlds.list(),editable:false,conflicted:true,primary:null};}};
+     if(route==='role-primary-read')return viewPrimary(read(file));
+     return withRoleAuxWorldLock(dirs,()=>withSessionLock(file,()=>{
+       const raw=read(file),before=viewPrimary(raw);
+       if(before.revision!==b.revision)fail(409,'角色已被另一窗口修改，未改主世界书。');
+       if(!before.editable||before.conflicted)fail(422,'角色卡主世界书字段不一致，不自动覆盖。');
+       if(typeof b.name!=='string'||b.name!==''&&!before.names.includes(b.name))fail(422,'选择的世界书不属于此账号。');
+       if(b.name!=='')worlds.read(b.name);
+       if(before.primary===b.name)return before;
+       const after=exportCard(editCardPrimaryWorld(parse(raw,'png'),b.name));
+       if(after.length>limit)fail(413,'更新后的角色卡超过 12 MiB。');
+       backup(profileRoot,b.roleId,raw);if(!read(file).equals(raw))fail(409,'角色在保存前改变。');atomic(file,after);
+       if(!read(file).equals(after))fail(500,'主世界书保存回执不可靠。');const result=viewPrimary(after);if(result.primary!==b.name||result.conflicted)fail(500,'主世界书新绑定未能确认。');return result;
+     }));
+   }
    if(route==='role-card-read')return view(b.roleId,read(target(b.roleId)));
    if(route==='role-card-save'){
      const f=target(b.roleId);return withSessionLock(f,()=>{

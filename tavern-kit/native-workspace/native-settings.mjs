@@ -20,8 +20,8 @@ function scoped(file){
 }
 export function readNativeSelection(s){
  const o=obj(s?.oai_settings)?s.oai_settings:{},cw=s?.extension_settings?.courtyardWorkspace||{};
- const agy=okModel(cw.agyModel)?cw.agyModel:null,source=agy?'agy':typeof o.chat_completion_source==='string'?o.chat_completion_source:'';
- const selected=agy||(source==='custom'?o.custom_model:source==='deepseek'?o.deepseek_model:null);
+ const agy=okModel(cw.agyModel)?cw.agyModel:null,work=cw.nativeProviderSource==='work'||o.chat_completion_source==='work',source=work?'work':agy?'agy':typeof o.chat_completion_source==='string'?o.chat_completion_source:'';
+ const selected=source==='work'?o.work_model:agy||(source==='custom'?o.custom_model:source==='deepseek'?o.deepseek_model:null);
  const modelId=okModel(selected)?selected:'',r=cw.reasoningByModel?.[modelId]??o.reasoning_effort,effort=effortNames.includes(r)?r:'auto';
  const n=o.openai_max_context,m=o.openai_max_tokens,context=check(n,65,2e6,true)?n:null,output=check(m,1,2e6-64,true)?m:null;
  const temper=check(o.temp_openai,0,2)?o.temp_openai:null,topP=check(o.top_p_openai,0,1)?o.top_p_openai:null;
@@ -38,8 +38,8 @@ function saveSection(s,section,p){
  if(!Array.isArray(permitted)||!Object.keys(p).length||Object.keys(p).some(k=>!permitted.includes(k)))fail(400,'不接受该设置字段。');
  const o=safeObject(s,'oai_settings'),x=safeObject(s,'extension_settings'),cw=safeObject(x,'courtyardWorkspace'),current=readNativeSelection(s);
  if(section==='connection'){
-  if(!['custom','deepseek','agy'].includes(p.source)||!okModel(p.modelId)||!effortNames.includes(p.effort))fail(400,'选择连接、真实模型 ID 和明确的档位。');
-  if(p.source==='agy'){cw.agyModel=p.modelId;}else{cw.agyModel='';o.chat_completion_source=p.source;o[p.source==='deepseek'?'deepseek_model':'custom_model']=p.modelId;}
+  if(!['work','custom','deepseek','agy'].includes(p.source)||!okModel(p.modelId)||!effortNames.includes(p.effort))fail(400,'选择连接、真实模型 ID 和明确的档位。');
+  if(p.source==='work'){cw.nativeProviderSource='work';cw.agyModel='';o.work_model=p.modelId;}else{delete cw.nativeProviderSource;if(p.source==='agy'){cw.agyModel=p.modelId;}else{cw.agyModel='';o.chat_completion_source=p.source;o[p.source==='deepseek'?'deepseek_model':'custom_model']=p.modelId;}}
   const efforts=safeObject(cw,'reasoningByModel');efforts[p.modelId]=p.effort;o.reasoning_effort=p.effort;
  }else if(section==='parameters'){
   if(!check(p.context,65,2e6,true)||!check(p.output,1,2e6-64,true)||p.context-p.output<64)fail(400,'上下文和输出必须为整数，并为输入至少保留 64 个 token。');

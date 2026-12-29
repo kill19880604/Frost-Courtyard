@@ -39,7 +39,9 @@ export function quotaReferenceSource(paths,home=()=>os.homedir()){
   if(!paths || paths.managed || paths.customDataDir || paths.managedProfile)return null;
   return path.join(home(),'.codex','sessions');
 }
-export async function createGateway({ directory, store, port=9090, quota,paths }={}) {
+export function takeNativeGatewayGrant(env=process.env){const proof=env.FROST_NATIVE_GATEWAY_PROOF,runId=env.FROST_NATIVE_GATEWAY_RUN_ID;delete env.FROST_NATIVE_GATEWAY_PROOF;if(proof===undefined&&runId===undefined)return null;if(!/^[a-f0-9]{64}$/.test(proof||'')||!/^[A-Za-z0-9_.-]{1,128}$/.test(runId||''))throw Error('原生网关启动证明无效。');return {proof,runId};}
+export async function createGateway({ directory, store, port=9090, quota,paths,nativeGrant=null }={}) {
+  const native=paths?.managed===true&&paths?.desktopTopology==='native-no-st';if(native&&!nativeGrant||nativeGrant&&!native)throw Error('原生网关必须由本次已验证的宿主启动。');
   const adminToken=randomBytes(32).toString('hex');
   const synthetic=paths?.managedProfile==='synthetic';
   if(synthetic&&paths.accountDir&&(!directory||path.resolve(directory)!==path.resolve(paths.accountDir)))throw Error('合成网关账号目录不匹配，已停止。');
@@ -117,7 +119,7 @@ export async function createGateway({ directory, store, port=9090, quota,paths }
     const url=new URL(req.url,origin);
     try {
       if(req.method==='GET' && url.pathname==='/') {res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(panel(store, url.searchParams.get('auth') === 'ok'));}
-      if(req.method==='GET' && url.pathname==='/health') return json(res,200,{status:'ok',authenticated:!!store.active()?.access_token,subscriptionOnly:true,quota:quotaGuard.snapshot()});
+      if(req.method==='GET' && url.pathname==='/health'){if(native&&!sameSecret(req.headers['x-frost-native-gateway-proof'],nativeGrant.proof))return json(res,403,{error:{message:'缺少本轮正式宿主启动证明。'}});return json(res,200,native?{status:'ok',appIdentity:'frost-native-gateway',protocol:1,runId:nativeGrant.runId,proof:nativeGrant.proof,synthetic,pid:process.pid}:{status:'ok',authenticated:!!store.active()?.access_token,subscriptionOnly:true,quota:quotaGuard.snapshot()});}
       if(req.method==='POST' && url.pathname==='/admin/shutdown') {
         const expectedShutdown = process.env.TAVERN_SHUTDOWN_TOKEN || '';
         const providedShutdown = String(req.headers['x-tavern-shutdown-token'] || '');
@@ -177,6 +179,7 @@ export async function createGateway({ directory, store, port=9090, quota,paths }
         }
         return json(res,404,{error:{message:'未找到操作'}});
       }
+      if(native&&(!sameSecret(req.headers['x-frost-native-gateway-proof'],nativeGrant.proof)||req.headers['x-frost-credential-revision']!==credentialRevision()))return json(res,409,{error:{message:'Work 当前授权账号或受管宿主已更换。'}});
       if(!sameSecret(req.headers.authorization,'Bearer '+store.data.localKey)) return json(res,401,{error:{message:'请填写控制面板显示的本地访问密钥'}});
       if(req.method==='GET' && url.pathname==='/v1/models'){const binding=bindProviderRequest();const data=await store.models();binding.assertCurrent();return json(res,200,{object:'list',data});}
       if(req.method==='POST' && url.pathname==='/v1/chat/completions') {
@@ -224,7 +227,7 @@ export async function createGateway({ directory, store, port=9090, quota,paths }
   });
   server.on('close', () => { shutdown.abort(); cleanupAdminToken(); });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
-  warmQuota();
+  if(!native)warmQuota();
   return {server,store,quota:quotaGuard,adminToken};
 }
 
@@ -233,7 +236,8 @@ if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.
   const paths=resolveTavernPaths(),directory=paths.accountDir;
   const port=Number(process.env.TAVERN_GATEWAY_PORT||9090);
   if(!Number.isInteger(port)||port<1024||port>65535)throw Error('端口必须是 1024 到 65535 之间的整数');
-  const {server}=await createGateway({directory,port,paths});
+  const nativeGrant=takeNativeGatewayGrant(process.env);
+  const {server}=await createGateway({directory,port,paths,nativeGrant});
   console.log('本机控制面板：http://127.0.0.1:'+server.address().port);
   console.log('先在面板登录、读取模型并测试；不要关闭此窗口。按 Ctrl+C 停止。');
 }

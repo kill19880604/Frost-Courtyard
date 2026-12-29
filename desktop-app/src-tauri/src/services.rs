@@ -321,6 +321,74 @@ fn native_workspace_allowed(requested:bool,profile:Option<&str>)->Result<bool,St
     Ok(requested)
 }
 fn native_workspace_ports(web:u16)->Ports{Ports{web,worker:0,gateway:0,comfy:0,bridge:0,voice:0,onebot:0}}
+// Native media and Work stay dormant until explicitly requested. Allocate their separate
+// ports even for the isolated bridge so a 0 never falls through to old common endpoints.
+fn assign_native_backplane_ports(ports:&mut Ports,mut allocate:impl FnMut(&str)->Result<u16,String>)->Result<(),String>{
+    ports.bridge=allocate("TAVERN_BRIDGE_PORT")?;
+    ports.onebot=allocate("TAVERN_ONEBOT_PORT")?;
+    ports.gateway=allocate("TAVERN_GATEWAY_PORT")?;
+    ports.comfy=allocate("TAVERN_COMFY_PORT")?;
+    ports.voice=allocate("TAVERN_VOICE_PORT")?;
+    Ok(())
+}
+fn approved_native_service(profile:Option<&str>,native:bool,id:&str)->bool{
+    native&&profile==Some("production")&&matches!(id,"comfyui"|"voice"|"gateway")
+}
+// Query the system's actual IPv4 listeners. A successful HTTP probe without the owned
+// listening process is not evidence of service ownership, especially after a port race.
+#[cfg(windows)]
+fn owned_loopback_listener(port:u16,pid:u32)->bool{
+    use std::ffi::c_void;
+    #[link(name="iphlpapi")] extern "system"{
+        fn GetExtendedTcpTable(table:*mut c_void,size:*mut u32,order:i32,family:u32,class:u32,reserved:u32)->u32;
+    }
+    if port==0||pid==0{return false;}
+    for _ in 0..3{
+        let mut size=0u32;let first=unsafe{GetExtendedTcpTable(std::ptr::null_mut(),&mut size,0,2,3,0)};
+        if first!=122||size<4||size>8*1024*1024{return false;}
+        let mut slots=vec![0u32;(size as usize+3)/4];let code=unsafe{GetExtendedTcpTable(slots.as_mut_ptr().cast(),&mut size,0,2,3,0)};
+        if code==122{continue;}if code!=0||size<4{return false;}
+        let count=slots[0] as usize;if count>(size as usize-4)/24||count>(slots.len()-1)/6{return false;}
+        let mut found=false;
+        for row in slots[1..1+count*6].chunks_exact(6){
+            if u16::from_be(row[2] as u16)!=port{continue;}
+            let addr=row[1].to_ne_bytes();
+            // Reject wildcard/on-other-interface binds at this port. Only the exact child
+            // listening on 127.0.0.1 may satisfy the host's grant.
+            if addr!=[127,0,0,1]||row[5]!=pid{return false;}
+            found=true;
+        }
+        return found;
+    }
+    false
+}
+#[cfg(not(windows))]
+fn owned_loopback_listener(_port:u16,_pid:u32)->bool{false}
+
+#[derive(Debug,Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct ManagedMediaLaunch{schema:u8,release_id:String,id:String,executable:String,cwd:String,fixed_args:Vec<String>}
+fn packaged_media_relative(root:&Path,r:&str,allow_dot:bool)->Result<PathBuf,String>{
+    if allow_dot&&r=="."{return Ok(root.to_path_buf());}
+    if r.is_empty()||r.contains('\\')||r.contains(':')||r.split('/').any(|p|p.is_empty()||p=="."||p==".."||p.ends_with('.')||p.ends_with(' ')){return Err("媒体启动合同路径不合法。".into());}
+    if r.split('/').next().is_some_and(|x|matches!(x.to_ascii_lowercase().as_str(),"data"|"models"|"cache"|"source"|"library"|"logs")){return Err("不从可变资料加载媒体程序。".into());}
+    crate::managed_install::packaged(root,&root.join(r))
+}
+fn bind_native_media_port(id:&str,mut fixed:Vec<String>,port:u16)->Result<Vec<String>,String>{
+    const HOLE:&str="@FROST_SERVICE_PORT@";
+    if port<1024{return Err("没有本次宿主的专属环回端口。".into());}
+    if id=="comfyui"{
+        let indices=|needle:&str|fixed.iter().enumerate().filter_map(|(i,v)|if v==needle{Some(i)}else{None}).collect::<Vec<_>>();
+        let listen=indices("--listen");let ports=indices("--port");let slots=indices(HOLE);
+        if listen.len()!=1||ports.len()!=1||slots.len()!=1||fixed.get(listen[0]+1).map(String::as_str)!=Some("127.0.0.1")||
+          slots[0]!=ports[0]+1||fixed.iter().any(|x|x.starts_with("--listen=")||x.starts_with("--port="))||
+          !fixed.iter().any(|s|s=="--disable-auto-launch"){
+            return Err("ComfyUI 固定参数须声明唯一 localhost 与宿主动态端口且禁自动打开浏览器。".into());
+        }
+        fixed[slots[0]]=port.to_string();
+    }else if fixed.iter().any(|x|x.contains(HOLE)){return Err("该组件只能从已认证宿主环境读取端口。".into());}
+    Ok(fixed)
+}
 fn native_workspace_url(port:u16,token:&str)->String{format!("http://127.0.0.1:{port}/native/#launch={token}")}
 fn env_port_override(key: &str) -> Result<Option<u16>, String> {
     let Ok(raw) = std::env::var(key) else { return Ok(None) };
@@ -402,6 +470,7 @@ pub struct ServiceManager {
     native_write_fixture: bool,
     native_credentials: Mutex<(String,String)>,
     native_backend_token: Option<String>,
+    native_gateway_token: Option<String>,
     supervisor_port: AtomicU16,
     shutting_down: AtomicBool,
     ports: Mutex<Ports>,
@@ -442,6 +511,9 @@ impl ServiceManager {
             if native_topology{crate::managed_install::verify_native_files(&exe_parent,m)?;}
         }
         let native_readonly=native_topology||qa_read;let native_write_fixture=native_topology||qa_write;
+        let native_gateway_token=if native_topology&&managed.as_ref().is_some_and(|m|m.profile=="production"){Some(native_backend_secret()?)}else{None};
+        let supervisor_token=if native_topology{native_backend_secret()?}else{generate_random_token()};
+        let shutdown_token=if native_topology{native_backend_secret()?}else{generate_random_token()};
         let root=if managed.is_some(){exe_parent}else{resolve_tavern_root()?};
         let custom_data = std::env::var_os("TAVERN_DATA_DIR")
             .filter(|v| !v.is_empty())
@@ -481,14 +553,15 @@ impl ServiceManager {
             logs_dir,
             run_id,
             t0,
-            supervisor_token: generate_random_token(),
-            shutdown_token: generate_random_token(),
+            supervisor_token,
+            shutdown_token,
             bridge_token: generate_random_token(),
             voice_token: generate_random_token(),
             native_readonly,
             native_write_fixture,
             native_credentials: Mutex::new((generate_random_token(),generate_random_token())),
             native_backend_token: if native_topology{Some(native_backend_secret()?)}else{None},
+            native_gateway_token,
             supervisor_port: AtomicU16::new(0),
             shutting_down: AtomicBool::new(false),
             ports: Mutex::new(if native_readonly{native_workspace_ports(0)}else{Ports::default()}),
@@ -743,7 +816,7 @@ impl ServiceManager {
 
     fn is_engine_installed(&self, id: &str) -> bool {
         // Presence of a binary does not prove the complete Python/engine/plugin dependency chain. Do not auto-enable before provisioning.
-        if self.managed.is_some(){return false;}
+        if self.managed.is_some(){return self.native_configured_engine(id);}
         match id {
             "comfyui" => {
                 self.root.join("ComfyUI_windows_portable\\python_embeded\\python.exe").is_file()
@@ -758,10 +831,108 @@ impl ServiceManager {
         }
     }
 
+    fn native_configured_engine(&self,id:&str)->bool{
+        if !approved_native_service(self.managed.as_ref().map(|m|m.profile.as_str()),self.native_readonly,id){return false;}
+        let max=4*1024*1024;
+        let p=match crate::managed_install::packaged(&self.root,&self.root.join("frost-execution-v2.json")){Ok(p)=>p,Err(_)=>return false};
+        if fs::metadata(&p).map(|s|!s.is_file()||s.len()>max).unwrap_or(true){return false;}
+        let info=fs::read(&p).ok().and_then(|s|serde_json::from_slice::<Value>(&s).ok());
+        info.is_some_and(|v|v.get("engines").and_then(|g|g.get(id)).and_then(|e|e.get("state")).and_then(Value::as_str)==Some("enabled"))
+    }
+
+    fn native_engine_launch(&self,id:&str,ports:&Ports)->Result<(PathBuf,PathBuf,Vec<String>),String>{
+        let m=self.managed.as_ref().ok_or("不在独立托管程序槽。")?;
+        if !approved_native_service(Some(m.profile.as_str()),self.native_readonly,id)||!self.native_configured_engine(id){return Err("此组件尚未获独立来源/运行许可。".into());}
+        let node=crate::managed_install::packaged(&self.root,&self.root.join("node/node.exe"))?;
+        let auth=crate::managed_install::packaged(&self.root,&self.root.join("tavern-kit/config/managed-engine-launch.mjs"))?;
+        // Same immutable native inventory, and independently verify the complete vendor closure.
+        crate::managed_install::verify_native_files(&self.root,m)?;
+        crate::mandatory_integrity::require(&[node.as_path(),auth.as_path()])?;
+        let mut cmd=Command::new(&node);
+        cmd.arg(&auth).arg(id).current_dir(&self.root).stdin(Stdio::null()).stderr(Stdio::null());
+        self.apply_common_env("media-authorize",&mut cmd,ports,&HashSet::new())?;
+        for k in ["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"]{cmd.env_remove(k);}
+        cmd.env("NO_PROXY","*").env("no_proxy","*");
+        #[cfg(windows)] cmd.creation_flags(CREATE_NO_WINDOW);
+        let output=cmd.output().map_err(|_|"媒体组件独立验证器无法运行。")?;
+        if !output.status.success()||output.stdout.len()>16*1024{return Err("媒体组件来源、完整依赖或入口未通过当前版本的核验。".into());}
+        let launch:ManagedMediaLaunch=serde_json::from_slice(&output.stdout).map_err(|_|"媒体入口验证器回执无效。")?;
+        if launch.schema!=1||launch.id!=id||launch.release_id!=m.release_id||launch.fixed_args.len()>64{return Err("媒体入口回执与当前版本或服务不符。".into());}
+        if launch.fixed_args.iter().any(|x|x.len()>2048||x.contains("..")||x.chars().any(|c|c.is_control()||"\\:<>\"|&;$%!".contains(c)||c=='\u{60}')||Path::new(x).is_absolute()){
+            return Err("媒体入口不是预核准的固定参数。".into());
+        }
+        if id=="gateway"&&(launch.executable!="node/node.exe"||launch.cwd!="."||launch.fixed_args!=["tavern-kit/gateway/server.mjs"]){return Err("Work 网关不是预核准的唯一项目 Node 入口。".into());}
+        let exe=packaged_media_relative(&self.root,&launch.executable,false)?;
+        let cwd=packaged_media_relative(&self.root,&launch.cwd,true)?;
+        if !exe.is_file()||!cwd.is_dir()||!is_safe_launcher_exe(&exe){return Err("媒体入口不是槽内已许可的普通可执行文件和目录。".into());}
+        crate::mandatory_integrity::require(&[exe.as_path(),cwd.as_path()])?;
+        let args=bind_native_media_port(id,launch.fixed_args,ports.port_for(id).unwrap_or(0))?;
+        Ok((exe,cwd,args))
+    }
+
+    fn native_owned_listener(&self,id:&str,port:u16)->bool{
+        if !self.is_owned_alive(id){return false;}
+        let pid=self.children.lock().ok().and_then(|m|m.get(id).filter(|c|c.port==Some(port)).map(|c|c.pid)).unwrap_or(0);
+        pid>0&&owned_loopback_listener(port,pid)&&self.is_owned_alive(id)
+    }
+
+    fn native_engine_ready(&self,id:&str,port:u16)->bool{
+        if !self.native_owned_listener(id,port){return false;}
+        let ready=match id{
+            "gateway"=>{
+                let Some(proof)=self.native_gateway_token.as_ref() else{return false;};
+                local_http::request_with_headers(port,"GET","/health",&[("X-Frost-Native-Gateway-Proof",proof.as_str())],None,350).ok()
+                    .and_then(|r|if r.status==200{serde_json::from_str::<Value>(&r.body).ok()}else{None})
+                    .is_some_and(|v|v.get("appIdentity").and_then(Value::as_str)==Some("frost-native-gateway")
+                    &&v.get("protocol").and_then(Value::as_u64)==Some(1)&&v.get("runId").and_then(Value::as_str)==Some(self.run_id.as_str())
+                    &&v.get("proof").and_then(Value::as_str)==Some(proof.as_str())&&v.get("synthetic").and_then(Value::as_bool)==Some(false))
+            },
+            "voice"=>local_http::probe_json(port,"/health",350).is_some_and(|v|v.get("status").and_then(Value::as_str)==Some("ok")),
+            "comfyui"=>local_http::probe_json(port,"/system_stats",350).is_some_and(|v|v.get("system").is_some()&&v.get("devices").is_some()),
+            _=>false
+        };
+        ready&&self.native_owned_listener(id,port)
+    }
+
+    fn ensure_native_service(&self,id:&str,wait_ready:bool,timeout_ms:u64)->EnsureServiceResult{
+        let port=self.ports().port_for(id).unwrap_or(0);
+        let response=|ok,status:&str,ownership:&str,error:Option<String>|EnsureServiceResult{ok,service_id:id.into(),status:status.into(),ownership:ownership.into(),port,error,log_path:None};
+        if !approved_native_service(self.managed.as_ref().map(|m|m.profile.as_str()),self.native_readonly,id)||port<1024||self.is_shutting_down(){
+            return response(false,"unavailable","none",Some("隔离合成或旧版宿主不得启动真实媒体/Work 服务。".into()));
+        }
+        let lock=self.get_ensure_lock(id);let _guard=lock.lock().unwrap();
+        let gen=self.generation.load(Ordering::SeqCst);
+        if !self.native_configured_engine(id){return response(false,"unverified","none",Some("所选组件尚未获独立运行许可。".into()));}
+        if self.native_engine_ready(id,port){return response(true,"ready","owned",None);}
+        if !self.is_owned_alive(id){
+            // Never adopt whoever acquired the planned port between boot and the explicit operation.
+            if TcpListener::bind(("127.0.0.1",port)).is_err(){return response(false,"port-conflict","none",Some("本机专属端口发生冲突；不会接管或联系未知进程。".into()));}
+            let ports=self.ports();
+            let (exe,cwd,args)=match self.native_engine_launch(id,&ports){Ok(x)=>x,Err(e)=>{self.set_service(gen,id,"dormant",Some("none"),Some(port),&e);return response(false,"unverified","none",Some(e));}};
+            if TcpListener::bind(("127.0.0.1",port)).is_err(){return response(false,"port-conflict","none",Some("核验期间端口被占用。".into()));}
+            self.set_service(gen,id,"starting",Some("owned"),Some(port),"按需启动已批准的本机组件");
+            if let Err(e)=self.spawn_managed(id,&exe,&args,&cwd,id!="gateway",&ports,&HashSet::new()){
+                return response(false,"failed","none",Some(e));
+            }
+        }
+        if !wait_ready{return response(true,"starting","owned",None);}
+        let deadline=Instant::now()+Duration::from_millis(timeout_ms.clamp(5_000,180_000));
+        while Instant::now()<deadline{
+            if self.is_shutting_down()||self.generation.load(Ordering::SeqCst)!=gen{return response(false,"cancelled","owned",Some("本次宿主已退出或代次变化。".into()));}
+            if self.native_engine_ready(id,port){
+                self.set_service(gen,id,"ready",Some("owned"),Some(port),"独立组件与实际环回监听进程已核验");
+                return response(true,"ready","owned",None);
+            }
+            if !self.is_owned_alive(id){return response(false,"failed","none",Some("已批准子进程在取得本机端口证明前结束。".into()));}
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        response(false,"timeout","owned",Some("未取得同一受管进程的实际端口健康确认。".into()))
+    }
+
     /// Single-flight on-demand wakeup for heavy optional engines (comfyui / voice).
     /// Safe to invoke concurrently from UI IPC, voice drawer, chat image, drawing workbench, or QQ agent.
     pub fn ensure_service_blocking(&self, id: &str, wait_ready: bool, timeout_ms: u64) -> EnsureServiceResult {
-        if self.native_readonly{return EnsureServiceResult{ok:false,service_id:id.into(),status:"unavailable".into(),ownership:"none".into(),port:0,error:Some("合成只读候选不启动模型、QQ 或媒体引擎。".into()),log_path:None};}
+        if self.native_readonly{return self.ensure_native_service(id,wait_ready,timeout_ms);}
         let ports = self.ports();
         let (port, check_path) = match id {
             "comfyui" => (ports.comfy, "/system_stats"),
@@ -927,7 +1098,7 @@ impl ServiceManager {
         let ports = self.ports();
         let external = self.external_services.lock().map(|e| e.clone()).unwrap_or_default();
         let describe = |id: &str, port: u16, path: &str| {
-            let online = local_http::probe_json(port, path, 220).is_some();
+            let online = if self.native_readonly{self.native_engine_ready(id,port)}else{local_http::probe_json(port, path, 220).is_some()};
             let owned_alive = self.is_owned_alive(id);
             let is_ext = external.contains(id);
             let status = if online {
@@ -957,6 +1128,7 @@ impl ServiceManager {
         json!({
             "comfyui": describe("comfyui", ports.comfy, "/system_stats"),
             "voice": describe("voice", ports.voice, "/health"),
+            "gateway": describe("gateway", ports.gateway, "/health"),
         })
     }
 
@@ -1072,6 +1244,12 @@ impl ServiceManager {
         }
     }
 
+    fn service_shutdown_token(&self,name:&str)->String{
+        if !self.native_readonly{return self.shutdown_token.clone();}
+        use sha2::{Digest,Sha256};
+        let mut h=Sha256::new();h.update(b"frost-native-shutdown-v1\0");h.update(self.shutdown_token.as_bytes());h.update(b"\0");h.update(name.as_bytes());
+        h.finalize().iter().map(|b|format!("{b:02x}")).collect()
+    }
     fn apply_common_env(&self, name: &str, cmd: &mut Command, ports: &Ports, external: &HashSet<String>) -> Result<(),String> {
         if let Some(m)=&self.managed{crate::managed_install::child_env(m,&self.root,cmd)?;}
         let tmp_dir = if let Some(m)=&self.managed{crate::managed_install::mutable_state(m,&self.root).join("Temp")}else if std::env::var_os("TAVERN_DATA_DIR").filter(|v| !v.is_empty()).is_some() {
@@ -1102,11 +1280,16 @@ impl ServiceManager {
             .env("SQLITE_TMPDIR", &tmp_dir);
 
         if matches!(name, "gateway" | "sillytavern" | "voice" | "qq") {
-            cmd.env("TAVERN_SHUTDOWN_TOKEN", &self.shutdown_token);
+            cmd.env("TAVERN_SHUTDOWN_TOKEN", self.service_shutdown_token(name));
         }
         if let Some(token)=self.native_backend_token.as_ref(){
             if matches!(name,"sillytavern"|"qq"){
                 cmd.env("FROST_NATIVE_BACKEND_TOKEN",token).env("FROST_NATIVE_RUN_ID",&self.run_id);
+            }
+        }
+        if let Some(proof)=self.native_gateway_token.as_ref(){
+            if matches!(name,"gateway"|"qq"){
+                cmd.env("FROST_NATIVE_GATEWAY_PROOF",proof).env("FROST_NATIVE_GATEWAY_RUN_ID",&self.run_id);
             }
         }
         if self.native_readonly && name=="sillytavern" {
@@ -1132,6 +1315,9 @@ impl ServiceManager {
         }
         if name == "voice" {
             cmd.env("TAVERN_VOICE_TOKEN", &self.voice_token);
+        }
+        if self.native_readonly&&matches!(name,"comfyui"|"voice"){
+            cmd.env("HF_HUB_OFFLINE","1").env("TRANSFORMERS_OFFLINE","1").env("HF_DATASETS_OFFLINE","1");
         }
         if external.contains("comfyui") {
             cmd.env("TAVERN_SHARED_COMFY", "1");
@@ -1237,24 +1423,24 @@ impl ServiceManager {
 
     fn native_bridge_proof(&self,port:u16)->bool{
         let Some(token)=self.native_backend_token.as_ref() else{return true;};
-        if port==0||!self.is_owned_alive("qq"){return false;}
+        if port==0||!self.native_owned_listener("qq",port){return false;}
         local_http::request_with_headers(port,"GET","/_native-backend/v1/health",&[("X-Frost-Native-Backend",token.as_str())],None,250).ok()
           .and_then(|r|if r.status==200{serde_json::from_str::<Value>(&r.body).ok()}else{None})
           .is_some_and(|v|v.get("appIdentity").and_then(Value::as_str)==Some("frost-native-bridge")
               &&v.get("runId").and_then(Value::as_str)==Some(self.run_id.as_str())
               &&v.get("protocol").and_then(Value::as_u64)==Some(1)
               &&v.get("synthetic").and_then(Value::as_bool)==Some(self.managed.as_ref().is_some_and(|m|m.profile=="synthetic"))
-              &&self.is_owned_alive("qq"))
+              &&self.native_owned_listener("qq",port))
     }
     fn native_ready_proof(&self,port:u16)->bool{
-        if port==0||!self.is_owned_alive("sillytavern"){return false;}
+        if port==0||!self.native_owned_listener("sillytavern",port){return false;}
         let expected=self.native_credentials.lock().map(|v|v.1.clone()).unwrap_or_default();
         local_http::probe_json(port,"/health",220).map(|v|{
             v.get("status").and_then(|x|x.as_str())==Some("ok") &&
             v.get("mode").and_then(|x|x.as_str())==Some(if self.managed.as_ref().is_some_and(|m|m.profile=="production"){"native-workspace"}else if self.native_write_fixture{"native-write-fixture"}else{"native-readonly"}) &&
             v.get("runId").and_then(|x|x.as_str())==Some(self.run_id.as_str()) &&
             v.get("proof").and_then(|x|x.as_str())==Some(expected.as_str()) &&
-            self.is_owned_alive("sillytavern")
+            self.native_owned_listener("sillytavern",port)
         }).unwrap_or(false)
     }
     fn mark_native_ready(&self,gen:u64,port:u16){
@@ -1280,6 +1466,10 @@ impl ServiceManager {
             return Err("旧的本次协调进程仍在；请完整退出本程序后重新启动。不会把新窗口连接到未核验进程。".into());
         }
         let qa=self.managed.as_ref().is_some_and(|m|m.profile=="synthetic");
+        if self.native_backend_token.is_some(){
+            // Keep this socket bound before selecting other free loopback ports.
+            self.start_supervisor_server()?;
+        }
         let mut used=HashSet::new();
         let mut allocate=|env:&str|->Result<u16,String>{
            let override_port=if qa{env_port_override(env)?}else{None};
@@ -1291,15 +1481,13 @@ impl ServiceManager {
         let port=allocate("TAVERN_WEB_PORT")?;
         let mut ports=native_workspace_ports(port);
         if self.native_backend_token.is_some(){
-            ports.bridge=allocate("TAVERN_BRIDGE_PORT")?;
-            // No legacy worker. The separate bridge does not open QQ until explicitly enabled;
-            // the reserved reverse-transport port is likewise never another process' port.
-            ports.onebot=allocate("TAVERN_ONEBOT_PORT")?;
+            assign_native_backplane_ports(&mut ports,&mut allocate)?;
+            // Independent QA profiles can verify the bridge but cannot wake real services.
         }
         if let Ok(mut p)=self.ports.lock(){*p=ports.clone();}
         if let Ok(mut creds)=self.native_credentials.lock(){*creds=(generate_random_token(),generate_random_token());}
         if let Ok(mut t)=self.telemetry.lock(){t.ports_ready_ms=Some(self.elapsed_ms());}
-        for name in ["gateway","qq","comfyui","voice"]{self.set_service(gen,name,"dormant",Some("none"),Some(0),"未启动所选服务");}
+        for name in ["gateway","qq","comfyui","voice"]{self.set_service(gen,name,"dormant",Some("none"),ports.port_for(name),"按需组件；未启动任何真实服务");}
         self.update_boot(gen,"starting",45,"正在启动本地只读工作区…","");
         self.set_service(gen,"sillytavern","starting",Some("owned"),Some(port),"无 ST 本机服务");
         let node=crate::managed_install::packaged(&self.root,&self.root.join("node/node.exe"))?;
@@ -1796,7 +1984,6 @@ impl ServiceManager {
         let external = self.external_services.lock().map(|e| e.clone()).unwrap_or_default();
         let origin = ports.web_origin();
         let run_id = self.run_id.clone();
-        let shutdown_token = self.shutdown_token.clone();
 
         // Snapshot owned child names to notify gracefully in parallel (never touch external reused services!).
         let owned_names: Vec<String> = self
@@ -1812,12 +1999,18 @@ impl ServiceManager {
                 continue;
             }
             let p = ports.clone();
+            let native=self.native_readonly;
+            let listener_pid=if native{self.children.lock().ok().and_then(|m|m.get(&name).map(|c|c.pid)).unwrap_or(0)}else{0};
+            let gateway_proof=self.native_gateway_token.clone();
             let org = origin.clone();
             let rid = run_id.clone();
-            let tok = shutdown_token.clone();
+            let tok = self.service_shutdown_token(&name);
             let btok = self.bridge_token.clone();
             let meta_slot = Arc::clone(&shutdown_meta);
             notify_handles.push(std::thread::spawn(move || {
+                // Do not disclose the shutdown token (or send a command) to a replacement
+                // listener after an owned child exited. Only the actual known process gets it.
+                if native&&!p.port_for(&name).is_some_and(|port|owned_loopback_listener(port,listener_pid)){return;}
                 match name.as_str() {
                     "qq" => {
                         let body = json!({ "run": rid }).to_string();
@@ -1841,11 +2034,13 @@ impl ServiceManager {
                         }
                     }
                     "gateway" => {
+                        let mut headers=vec![("X-Tavern-Shutdown-Token",tok.as_str())];
+                        if let Some(ref proof)=gateway_proof{headers.push(("X-Frost-Native-Gateway-Proof",proof.as_str()));}
                         let _ = local_http::request_with_headers(
                             p.gateway,
                             "POST",
                             "/admin/shutdown",
-                            &[("X-Tavern-Shutdown-Token", tok.as_str())],
+                            &headers,
                             Some("{}"),
                             2500,
                         );
@@ -2107,18 +2302,29 @@ fn handle_supervisor_connection(svc: &Arc<ServiceManager>, mut stream: TcpStream
 
     let mut auth_header = String::new();
     let mut host_header = String::new();
+    let mut run_header=String::new();let mut auth_count=0;let mut host_count=0;let mut run_count=0;
+    let mut browser_header=false;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
             if k.trim().eq_ignore_ascii_case("authorization") {
+                auth_count+=1;
                 auth_header = v.trim().to_string();
             } else if k.trim().eq_ignore_ascii_case("host") {
+                host_count+=1;
                 host_header = v.trim().to_ascii_lowercase();
+            } else if k.trim().eq_ignore_ascii_case("x-frost-supervisor-run") {
+                run_count+=1;run_header=v.trim().to_string();
+            } else if matches!(k.trim().to_ascii_lowercase().as_str(),"origin"|"cookie"|"referer"|"sec-fetch-site"){
+                browser_header=true;
             }
         }
     }
     let sup_port = svc.supervisor_port.load(Ordering::SeqCst);
     let expected_host_ip = format!("127.0.0.1:{sup_port}");
     let expected_host_local = format!("localhost:{sup_port}");
+    if svc.native_readonly&&(host_count!=1||host_header!=expected_host_ip||run_count!=1||run_header!=svc.run_id||auth_count!=1||browser_header){
+        write_http_json(&mut stream,403,"Forbidden",&json!({"error":"Invalid native supervisor ownership"}));return;
+    }
     if !host_header.is_empty() && host_header != expected_host_ip && host_header != expected_host_local {
         write_http_json(&mut stream, 403, "Forbidden", &json!({ "error": "Invalid supervisor Host header" }));
         return;
@@ -2138,7 +2344,7 @@ fn handle_supervisor_connection(svc: &Arc<ServiceManager>, mut stream: TcpStream
         let body_bytes = &buf[end..buf.len().min(end + content_length)];
         let parsed: Value = serde_json::from_slice(body_bytes).unwrap_or_else(|_| json!({}));
         let service_id = parsed.get("serviceId").and_then(|v| v.as_str()).unwrap_or("");
-        if !matches!(service_id, "comfyui" | "voice") {
+        if !matches!(service_id, "comfyui" | "voice")&&!(svc.native_readonly&&service_id=="gateway") {
             write_http_json(&mut stream, 400, "Bad Request", &json!({ "ok": false, "status": "unsupported", "error": "仅允许唤醒 comfyui 或 voice 服务。" }));
             return;
         }
@@ -2298,6 +2504,34 @@ mod tests {
         assert_eq!(launch,"http://127.0.0.1:19283/native/#launch=fixture-ticket");
         assert!(!launch.contains('?'));
     }
+    #[test]
+    fn native_bridge_reserves_disjoint_optional_ports_without_enabling_synthetic_engines(){
+        let mut p=super::native_workspace_ports(19280);
+        let mut next=19281;super::assign_native_backplane_ports(&mut p,|_|{let v=next;next+=1;Ok(v)}).unwrap();
+        let all=[p.web,p.bridge,p.onebot,p.gateway,p.comfy,p.voice];
+        assert_eq!(all,[19280,19281,19282,19283,19284,19285]);assert_eq!(p.worker,0);
+        for name in ["gateway","voice","comfyui"]{
+            assert!(super::approved_native_service(Some("production"),true,name));assert!(!super::approved_native_service(Some("synthetic"),true,name));
+            assert!(!super::approved_native_service(Some("production"),false,name));assert!(!super::approved_native_service(None,true,name));
+        }
+        for name in ["worker","sillytavern","qq","anything"]{assert!(!super::approved_native_service(Some("production"),true,name));}
+    }
+    #[cfg(windows)]
+    #[test]
+    fn native_listener_proof_uses_real_windows_owner_and_rejects_wildcard(){
+        let s=std::net::TcpListener::bind("127.0.0.1:0").unwrap();let p=s.local_addr().unwrap().port();let pid=std::process::id();
+        assert!(super::owned_loopback_listener(p,pid));
+        assert!(!super::owned_loopback_listener(p,pid.wrapping_add(1)));
+        let w=std::net::TcpListener::bind("0.0.0.0:0").unwrap();assert!(!super::owned_loopback_listener(w.local_addr().unwrap().port(),pid));
+    }
+    #[test]
+    fn native_comfy_uses_only_owned_dynamic_loopback_port_and_fixed_args(){
+        let actual=super::bind_native_media_port("comfyui",vec!["-I".into(),"main.py".into(),"--listen".into(),"127.0.0.1".into(),"--port".into(),"@FROST_SERVICE_PORT@".into(),"--disable-auto-launch".into()],19182).unwrap();
+        assert_eq!(actual[5],"19182");
+        assert!(super::bind_native_media_port("comfyui",vec!["--port".into(),"8188".into()],19182).is_err());
+        assert!(super::bind_native_media_port("voice",vec!["@FROST_SERVICE_PORT@".into()],19182).is_err());
+        assert_eq!(super::bind_native_media_port("voice",vec!["-I".into(),"service.py".into()],19182).unwrap(),["-I","service.py"]);
+    }
 
     use super::*;
 
@@ -2452,6 +2686,28 @@ mod tests {
         }
 
         mgr.shutting_down.store(true, Ordering::SeqCst);
+        // Same actual supervisor HTTP server, but exercise the native boundary with
+        // non-production fixture data. No optional engine or Work process may spawn.
+        std::env::set_var("TAVERN_ROOT",&tmp_root);
+        let mut native=ServiceManager::new().expect("native supervisor fixture");
+        std::env::remove_var("TAVERN_ROOT");
+        native.native_readonly=true;
+        let native=Arc::new(native);let port=native.start_supervisor_server().unwrap();
+        let auth=format!("Bearer {}",native.supervisor_token);let nonce=native.run_id.as_str();
+        let request=|headers:&[(&str,&str)],method:&str,path:&str,body:Option<&str>|local_http::request_with_headers(port,method,path,headers,body,1000).unwrap();
+        assert_eq!(request(&[("Authorization",auth.as_str())],"GET","/internal/services/status",None).status,403);
+        assert_eq!(request(&[("Authorization",auth.as_str()),("X-Frost-Supervisor-Run","wrong")],"GET","/internal/services/status",None).status,403);
+        let good=[("Authorization",auth.as_str()),("X-Frost-Supervisor-Run",nonce)];
+        assert_eq!(request(&good,"GET","/internal/services/status",None).status,200);
+        assert_eq!(request(&[good[0],good[1],("Origin","http://127.0.0.1")],"GET","/internal/services/status",None).status,403);
+        for id in ["voice","comfyui","gateway"]{
+            let body=json!({"serviceId":id,"waitReady":true}).to_string();
+            let res=request(&good,"POST","/internal/services/ensure",Some(&body));
+            assert_eq!(res.status,503);assert!(res.body.contains("unavailable"));assert!(!native.is_owned_alive(id));
+        }
+        assert_ne!(native.service_shutdown_token("voice"),native.service_shutdown_token("qq"));
+        assert_ne!(native.service_shutdown_token("gateway"),native.shutdown_token);
+        native.shutting_down.store(true,Ordering::SeqCst);
         let _ = fs::remove_dir_all(&tmp_root);
     }
 

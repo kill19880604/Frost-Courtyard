@@ -7,6 +7,8 @@ import { workerRequestAllowed } from './worker-scope.mjs';
 import { CHARACTER_CARD_ROUTES, CARD_REQUEST_MAX, characterCardTransfer } from '../characters/card-transfer-routes.mjs';
 import { historyJournal } from './history-journal.mjs';
 import http from 'node:http';
+import {Readable} from 'node:stream';
+import {EventEmitter} from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,14 +61,19 @@ import {buildNativeQQHistory,readScopedNativeQQImages} from './native-history.mj
 import { createAgyService } from '../agy/service.mjs';
 import { ENDPOINTS } from '../config/endpoints.mjs';
 import { resolveTavernPaths } from '../config/paths.mjs';
-import {requireManagedEngine} from '../config/managed-execution.mjs';
+import {requireManagedEngine,managedEngineStatus} from '../config/managed-execution.mjs';
+import {takeNativeGatewayGrant} from '../gateway/server.mjs';
 import {takeNativeBackendGrant,createNativeAcpBackplane} from '../adapters/native-acp-link.mjs';
 import {createNativeMediaBackplane} from '../adapters/native-media-link.mjs';
+import {createNativeQQBackplane} from '../adapters/native-qq-link.mjs';
+import {createNativeProviderAdminBackplane} from '../adapters/native-provider-admin-link.mjs';
+import {createNativeWorkService,createSyntheticWorkHost} from '../adapters/native-work-service.mjs';
 import {createSyntheticAcpTransport} from '../agy/synthetic-native-acp.mjs';
 import {createNativeSettings} from '../native-workspace/native-settings.mjs';
 import {assertNativeWebGroup} from '../native-workspace/group-boundary.mjs';
 import {resolveS0RoleDataDirectories} from '../core/s0-role-data-roots.mjs';
 const processBackendGrant=import.meta.main?takeNativeBackendGrant(process.env):null;
+const nativeGatewayGrant=import.meta.main?takeNativeGatewayGrant(process.env):null;
 
 export function startQQServer({
   runtime = liveRuntime, port = ENDPOINTS.bridgePort, webPort = ENDPOINTS.webPort, backend = loadBackend(runtime.base),
@@ -222,7 +229,7 @@ export function startQQServer({
     state,
     history,
     getAgy: () => agy,
-    workerReady,
+    workerReady,nativeTopology:nativeNoSt,
   });
   function agentContext(reference, origin) {
     if (reference?.channel === 'qq' && origin === workerOrigin) {
@@ -326,6 +333,14 @@ export function startQQServer({
     if(!requireManagedEngine('agy-acp',{root})||!requireManagedEngine('agy-usage',{root}))return null;
     return agy;
   },readSelected:readCanonicalNativeSelection}):null;
+  const syntheticWork=syntheticAcp?createSyntheticWorkHost():null;
+  const nativeWork=nativeGrant?createNativeAcpBackplane({grant:nativeGrant,synthetic:syntheticAcp,source:'work',readSelected:readCanonicalNativeSelection,getService:async()=>{
+    if(syntheticWork)return syntheticWork.getService();
+    if(runtime!==liveRuntime||!nativeGatewayGrant)return null;
+    await ensureEngine('gateway',{signal:lifetime.signal});return createNativeWorkService({resolveBinding:modelsRoutes.nativeWorkGatewayBinding});
+  }}):null;
+  const nativeQQ=nativeGrant?createNativeQQBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:invokeNativeQQ}):null;
+  const nativeProviders=nativeGrant?createNativeProviderAdminBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:invokeNativeProvider}):null;
   const nativeMedia=nativeGrant?createNativeMediaBackplane({grant:nativeGrant,synthetic:syntheticAcp,root,getDrawing:()=>drawing,getAgent:()=>agent,taskHub:tasks.hub,getResourceManager:()=>resourceManager,source,lifetimeSignal:lifetime.signal}):null;
   const accountControl = new AccountControl(backend, backendToken, bot, () => alive('qq-adapter'));
   const contacts = createContactDirectory(bot, { resolveId: (kind, target, account) => accountBinding(state, account, bindingId(kind, target, account))?.id || bindingId(kind, target, account) });
@@ -568,7 +583,8 @@ export function startQQServer({
         }
         return { available: true };
       }
-      if (src === 'custom') {
+      if (src==='work'||src==='custom'&&!nativeNoSt) {
+        if(src==='work'&&runtime===liveRuntime){try{await ensureEngine('gateway',{signal:lifetime.signal});}catch{return {available:false,reasonCode:'unavailable',reason:'正式 Work 网关未就绪。'};}}
         if (kind === 'group') {
           const gate = await modelsRoutes.isCodexGroupAllowed();
           if (!gate.allowed) return { available: false, reasonCode: 'quota_exceeded', reason: gate.reason };
@@ -681,7 +697,7 @@ export function startQQServer({
       if(nativeHistory)job.nativeHistoryMedia=nativeHistory.mediaEvidence;
       const useSharedTools=corePilot.config.toolContract==='shared-agent-v1'&&(!nativeNoSt||job.binding.webSearch===true||job.binding.imageMode!=='off'||job.binding.voiceMode!=='off');
       if(useSharedTools && !selectedProvider.describe?.().capabilities?.includes('tavern-tools-v1'))throw Error('所选提供方尚未通过共享工具合同；没有开始生成。');
-      if(nativeNoSt)lease=ownedConnections.allocate({scope:turnScope,source:chosen.source,modelId:chosen.model,...(chosen.source!=='agy'?{requestParams:{max_tokens:4096}}:{}),assertCurrent:()=>assertNativeJob(job,turnScope,chosen)});
+      if(nativeNoSt)lease=ownedConnections.allocate({scope:turnScope,kind:job.kind,source:chosen.source,modelId:chosen.model,...(chosen.source!=='agy'?{requestParams:{max_tokens:4096}}:{}),assertCurrent:()=>assertNativeJob(job,turnScope,chosen)});
       const accountRef=nativeNoSt?lease.accountRef:corePilot.config.nativeProfile?await qqCorePilot.resolveAccountRef({scope:turnScope,source:chosen.source,modelId:chosen.model,effort:chosen.effort,providerId}):undefined;
       if(corePilot.config.nativeProfile && (typeof accountRef!=='string'||!accountRef||accountRef.length>128))throw Error('未取得当前资料的已核验提供方账号引用。');
       const toolPort=useSharedTools?createScopedToolPort({agent,resolveContext:()=>resolveQQToolContext(job),signal:lifetime.signal,scope:turnScope}):null;
@@ -989,10 +1005,63 @@ export function startQQServer({
     const diskBuildId = computeBuildId();
     return { buildId: bootBuildId, diskBuildId, staleDisk: bootBuildId !== diskBuildId };
   };
-  const server = http.createServer(async (req, res) => {
+  // Invoke the existing canonical JSON routes in memory. Neither browser nor a
+  // second loopback listener receives the legacy Bridge/Worker credential.
+  async function localQQJson(method,url,body={}){
+    const localPort=server.address().port,bytes=Buffer.from(JSON.stringify(body),'utf8'),req=Readable.from(method==='POST'?[bytes]:[]);
+    Object.assign(req,{method,url,socket:{localPort,remoteAddress:'127.0.0.1'},headers:{host:'127.0.0.1:'+localPort,origin:'http://127.0.0.1:'+webPort,'content-type':'application/json','x-tavern-token':activeBridgeToken}});
+    const res=new EventEmitter();let output='',status=0;Object.assign(res,{destroyed:false,writableEnded:false,setHeader(){},writeHead(code){status=code;},end(b=''){output+=String(b);this.writableEnded=true;}});
+    await handleRequest(req,res);let result;try{result=JSON.parse(output);}catch{throw Object.assign(Error('QQ 协调器未完成操作。'),{statusCode:503});}
+    if(status!==200||result.ok===false)throw Object.assign(Error('QQ 协调器拒绝本次操作。'),{statusCode:status||503});return result;
+  }
+  async function invokeNativeQQ(op,b){
+    if(lifetime.signal.aborted)throw Object.assign(Error('协调器正在停止。'),{statusCode:503});
+    if(op==='state')return snapshot();
+    if(op==='connection')return localQQJson('GET','/api/connection');
+    if(op==='prepare')return localQQJson('POST','/api/prepare',{});
+    const owner=checkPreferenceWrite(b,op==='job'&&b.action==='skip'||op==='enabled'&&b.enabled===false);
+    if(op==='contacts'){const r=await localQQJson('GET','/api/contacts?refresh='+(b.refresh?'1':'0'));checkPreferenceWrite(b);if(r.account!==owner)throw Object.assign(Error('联系人账号发生变化。'),{statusCode:409});return r;}
+    if(op==='bind'){
+      if(!characters().some(r=>r.file===b.character))throw Object.assign(Error('角色不属于当前 Web 资料。'),{statusCode:422});
+      const prior=visibleBindings(owner).find(r=>r.kind===b.kind&&r.target===b.target);
+      // Preserve old policy and fields the new UI does not change. No implicit
+      // role replacement, history association, preference enablement or send.
+      return localQQJson('POST','/api/binding',{...prior,...b});
+    }
+    if(op==='enabled')return localQQJson('POST','/api/enabled',b);
+    if(op==='job'){
+      const j=state.jobs.find(x=>x.id===b.id&&x.account===owner);if(!j)throw Object.assign(Error('任务不属于当前账号。'),{statusCode:403});
+      const route={skip:'/api/skip',resume:'/api/resume','confirm-delivery':'/api/confirm-delivery',resend:'/api/resend'}[b.action];
+      await localQQJson('POST',route,b);return snapshot();
+    }
+    throw Object.assign(Error('未知 QQ 管理操作。'),{statusCode:404});
+  }
+  async function invokeNativeProvider(op,b){
+    if(lifetime.signal.aborted||!resolvedPaths.managed||resolvedPaths.managedProfile!=='production')throw Object.assign(Error('模型账号只接受已批准正式宿主。'),{statusCode:503});
+    if(b.provider==='agy'){
+      const status=()=>{const d=agy.directory(),approved=managedEngineStatus('agy-acp',{root,verifyClosure:false});return {installed:approved.verified===true,acpAlive:agy.acp.alive===true,online:agy.acp.alive===true,models:d.models,modelsVerified:d.observed===true,quota:agy.quota.snapshot()};};
+      if(op==='status')return status();
+      if(b.action==='login'){requireManagedEngine('agy-login',{root});await localQQJson('POST','/api/agy/login',{});return {ok:true};}
+      if(b.action==='select'){requireManagedEngine('agy-acp',{root});const r=await localQQJson('POST','/api/agy/select',{modelId:b.modelId,effort:b.effort});return {ok:true,...r,...status()};}
+      if(b.action==='refresh'){requireManagedEngine('agy-usage',{root});await agy.quota.refresh({force:true});return status();}
+      throw Object.assign(Error('AGY 无已核准退出授权入口。'),{statusCode:503});
+    }
+    if(op==='status')return localQQJson('GET','/api/codex/status');
+    if(!nativeGatewayGrant)throw Object.assign(Error('本机 Work 启动授权缺失。'),{statusCode:503});
+    await ensureEngine('gateway',{signal:lifetime.signal});
+    if(b.action==='login')return localQQJson('POST','/api/codex/login',{clientId:b.clientId||''});
+    if(b.action==='select')return localQQJson('POST','/api/codex/select',{clientId:b.clientId});
+    if(b.action==='logout')return localQQJson('POST','/api/codex/logout',{});
+    if(b.action==='refresh'){await localQQJson('GET','/api/codex/quota?refresh=1');return localQQJson('GET','/api/codex/status');}
+    throw Object.assign(Error('未知模型账号操作。'),{statusCode:400});
+  }
+  async function handleRequest(req, res) {
     try {
       if(String(req.url||'').startsWith('/_native-backend/')){
         if(lifetime.signal.aborted||!nativeBackend)return json(res,503,{error:'当前安装没有已授权的原生后台。'});
+        if(await nativeQQ?.handle(req,res))return;
+        if(await nativeProviders?.handle(req,res))return;
+        if(await nativeWork?.handle(req,res))return;
         if(await nativeMedia?.handle(req,res))return;
         if(await nativeBackend.handle(req,res))return;
         return json(res,404,{error:'未知原生后台版本。'});
@@ -1432,6 +1501,7 @@ export function startQQServer({
       if (url.pathname === '/api/binding' && req.method === 'POST') {
         if (run.current) throw Error('请等待当前任务完成后修改会话。');
         const binding = validateBinding(body);
+        if(binding.source==='work'&&!nativeNoSt)throw Error('旧兼容安装不接管原生 Work 来源。');
         const immediatePause = maybeImmediatePause(body, { binding });
         await commitPreference({
           immediatePause, confirmation: { account: body.account, sessionKey: sessionKey(body.account, binding.kind, binding.target) },
@@ -1699,7 +1769,8 @@ export function startQQServer({
         });
       }
     }
-  });
+  }
+  const server=http.createServer(handleRequest);
   const search = new SearchRouter(installSearch(server));
   const localDocs = createLocalDocsStore({
     file: workspaceFile ? path.join(path.dirname(workspaceFile), 'local-docs.json') : path.join(resolvedPaths.dataDir, 'local-docs.json'),
@@ -1732,7 +1803,7 @@ export function startQQServer({
 
   // --- Production TavernAdapter + ConversationService (A2: full explicit inputs, zero reverse job lookup) ---
   const tavernAdapter = createTavernAdapter({ webDataDir: source, dataDir: resolvedPaths.dataDir });
-  if(nativeNoSt)ownedConnections=runtime!==liveRuntime&&nativeCandidate?.connections||createNativeConnections({dataRoot:source,synthetic:syntheticQQ,agyService:agy});
+  if(nativeNoSt)ownedConnections=runtime!==liveRuntime&&nativeCandidate?.connections||createNativeConnections({dataRoot:source,synthetic:syntheticQQ,agyService:agy,workBindingResolver:runtime!==liveRuntime?nativeCandidate?.workBindingResolver:async()=>{if(!nativeGatewayGrant)throw Object.assign(Error('正式 Work 服务未获本次授权。'),{statusCode:503});await ensureEngine('gateway',{signal:lifetime.signal});return modelsRoutes.nativeWorkGatewayBinding();}});
   const chatProviderRegistry = injectedChatProviders || (() => {
     const reg = createAdapterRegistry({ kind: 'chat-provider' });
     reg.register(createAgyChatProvider({ service:agy }));
@@ -1742,7 +1813,7 @@ export function startQQServer({
 
   const chatProviderAccessor = {
     get(id) {
-      if(nativeNoSt&&['agy-native','custom-native','deepseek-native'].includes(id))return ownedConnections.get(id);
+      if(nativeNoSt&&['agy-native','custom-native','deepseek-native','work-native'].includes(id))return ownedConnections.get(id);
       if (id && typeof chatProviderRegistry.get === 'function') {
         return chatProviderRegistry.get(id);
       }
@@ -1822,7 +1893,7 @@ export function startQQServer({
     loraCatalog,
     backend,
     resourceManager,
-    getAgyQuota: () => agy.quota.snapshot(),
+    getAgyQuota: () => agy.quota.snapshot(), nativeGatewayGrant,
     getSearchStatus: () => search.status,
     readWebSettings,
   });
@@ -1997,7 +2068,7 @@ export function startQQServer({
     return stopping ??= (async () => {
       // 1. Stop accepting new messages, dispatching, waits, timers, and SSE immediately.
       lifetime.abort();
-      nativeBackend?.close();
+      nativeBackend?.close();nativeWork?.close();syntheticWork?.close();
       modelsRoutes.cancelModelDownload();
       resourceManager.close();
       qqChannel.disconnect();

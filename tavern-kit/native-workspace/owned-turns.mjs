@@ -13,9 +13,10 @@ import {createChatCompletionsProvider} from '../adapters/openai-compatible-provi
 import {expectSnapshot} from '../core/session-repository.mjs';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status,statusCode:status,code:'native-turn'});};
 const sha=s=>createHash('sha256').update(s).digest('hex');
-function selected(settings,acp){
+function selected(settings,acp,work){
  const c=readNativeSelection(settings);if(c.source==='agy'&&!acp)fail(503,'当前桌面未安装通过验收的 ACP 引擎，不会改用其他模型。');
- if(!['custom','deepseek','agy'].includes(c.source)||!c.modelId)fail(422,'请先在连接设置中明确选择已支持的供应商和模型。');
+ if(c.source==='work'&&!work)fail(503,'当前桌面没有已确认的 Work 宿主，不会改用其他模型。');
+ if(!['custom','deepseek','agy','work'].includes(c.source)||!c.modelId)fail(422,'请先在连接设置中明确选择已支持的供应商和模型。');
  if(!c.tokenBudget)fail(422,'该连接没有可核验的上下文与输出预算。');
  return c;
 }
@@ -26,11 +27,11 @@ function fixtureConnections(port){
    return {baseUrl:'http://127.0.0.1:'+port+'/v1',accountId:'isolated-qa',credentialRevision:'no-secret',allowedModels:[a.modelId],requestParams:a.requestParams,assertCurrent:a.assertCurrent};}});
  return {get:k=>k===id?provider:null,allocate(a){const accountRef=crypto.randomUUID();leases.set(accountRef,a);return {providerId:id,accountRef,release:()=>leases.delete(accountRef)};}};
 }
-export function createOwnedNativeTurns(repository,{synthetic=true,loopbackPort=null,acp=null}={}){
+export function createOwnedNativeTurns(repository,{synthetic=true,loopbackPort=null,acp=null,work=null}={}){
  const trusted=repository.trusted;if(!trusted||!repository.writes)throw Error('必须先确认当前安装的写入权限。');
  if(!synthetic&&loopbackPort!==null)throw Error('正式资料不能绑定合成服务。');
  const http=synthetic?(loopbackPort!==null?fixtureConnections(loopbackPort):null):createNativeConnections({dataRoot:trusted.dataRoot,synthetic:false});
- const connections=http||acp?withNativeAcpLink(http,acp):null;
+ const connections=http||acp||work?withNativeAcpLink(http,acp,work):null;
  const active=new Map(),key=b=>JSON.stringify([b.groupId??null,b.roleId,b.historyId,b.requestId]);
  const cancel=b=>{const a=active.get(key(b));a?.abort();return {cancelled:!!a};};
  async function execute(body,emit){
@@ -39,7 +40,7 @@ export function createOwnedNativeTurns(repository,{synthetic=true,loopbackPort=n
    const grouped=body.groupId!==undefined;if(!grouped&&body.groupRevision!==undefined)fail(400,'单角色请求不能包含群资料版本。');
    const prepared=grouped?prepareNativeGroupTurn(trusted.dataRoot,body):repository.writes.prepareTurn(body);if(prepared.replay)return {...prepared.replay,roleId:body.roleId,historyId:body.historyId,...(grouped?{groupId:body.groupId}:{})};
    const scope={channel:'web',accountId:'default-user',conversationId:body.historyId.slice(0,-6),roleId:body.roleId,actorId:grouped?'group:'+body.groupId:body.roleId};
-   const settings=trusted.settings(),stamp=sha(JSON.stringify(settings)),config=selected(settings,acp),persona=grouped?null:repository.person();
+   const settings=trusted.settings(),stamp=sha(JSON.stringify(settings)),config=selected(settings,acp,work),persona=grouped?null:repository.person();
    if(!grouped&&![0,9].includes(persona.values.position))fail(422,'当前人设使用了尚未验证的聊天深度或作者注释位置，未请求模型。');
    const controller=new AbortController();let lease;
    const stat=p=>{const s=fs.lstatSync(p,{bigint:true});return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':');},settingsFile=path.join(trusted.dataRoot,'settings.json');

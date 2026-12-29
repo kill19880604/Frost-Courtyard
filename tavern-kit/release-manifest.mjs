@@ -19,6 +19,7 @@ const JS_RUNTIME_ENTRYPOINTS = [
   'tavern-kit/qq/server.mjs',
   'tavern-kit/gateway/server.mjs',
   'tavern-kit/agy/tavern-mcp.mjs',
+  'tavern-kit/config/managed-engine-launch.mjs',
   'tavern-kit/maintenance.mjs',
   'tavern-kit/check-onebot.mjs',
   'tavern-kit/check-agent.mjs',

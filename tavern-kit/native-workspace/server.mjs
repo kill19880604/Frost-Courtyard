@@ -13,11 +13,13 @@ const assetsRoot=path.join(root,'extensions','courtyard-workspace');
 const assets=new Map([
     ['/native/', ['native-workspace/index.html','text/html; charset=utf-8']],
     ['/native/main.js',['native-workspace/main.js','text/javascript; charset=utf-8']],
+    ['/native/qq-panel.js',['native-workspace/qq-panel.js','text/javascript; charset=utf-8']],
     ['/native/media-panel.js',['native-workspace/media-panel.js','text/javascript; charset=utf-8']],
     ['/native/tools.css',['native-workspace/tools.css','text/css; charset=utf-8']],
     ['/native/tools-panel.js',['native-workspace/tools-panel.js','text/javascript; charset=utf-8']],
     ['/native/settings.css',['native-workspace/settings.css','text/css; charset=utf-8']],
     ['/native/history-panel.js',['native-workspace/history-panel.js','text/javascript; charset=utf-8']],
+    ['/native/connection-admin-panel.js',['native-workspace/connection-admin-panel.js','text/javascript; charset=utf-8']],
     ['/native/settings-panel.js',['native-workspace/settings-panel.js','text/javascript; charset=utf-8']],
     ['/native/library-panel.js',['native-workspace/library-panel.js','text/javascript; charset=utf-8']],
     ['/native/style.css',['native-workspace/style.css','text/css; charset=utf-8']],
@@ -172,13 +174,16 @@ export async function startManagedNativeWorkspace(env=process.env){
     if(!synthetic&&[env.FROST_NATIVE_FIXTURE_PROVIDER_PORT,env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT].some(v=>v!==undefined))throw Error('Synthetic transport cannot run with a production profile.');
     if(grant&&!normal)throw Error('The native backend grant cannot be used for an older slot.');
     const mediaLink=grant?(await import('../adapters/native-media-link.mjs')).createNativeMediaLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
-    const repository=createNativeReadonlyRepository(paths,{mediaLink,writeEnabled:normal||synthetic&&env.FROST_NATIVE_WRITE==='1'});
+    const qqLink=grant?(await import('../adapters/native-qq-link.mjs')).createNativeQQLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const providerAdminLink=grant?(await import('../adapters/native-provider-admin-link.mjs')).createNativeProviderAdminLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const repository=createNativeReadonlyRepository(paths,{mediaLink,qqLink,providerAdminLink,writeEnabled:normal||synthetic&&env.FROST_NATIVE_WRITE==='1'});
     const acp=grant?createNativeAcpLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const work=grant?createNativeAcpLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic,source:'work'}):null;
     let fixtureTurns=null,ownedTurns=null;
     if(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined||normal&&env.FROST_NATIVE_FIXTURE_PROVIDER_PORT===undefined){
         if(!repository.writes||env.FROST_NATIVE_FIXTURE_PROVIDER_PORT!==undefined)throw Error('Select only one explicitly scoped chat provider.');
         const {createOwnedNativeTurns}=await import('./owned-turns.mjs');
-        ownedTurns=createOwnedNativeTurns(repository,{synthetic,acp,loopbackPort:env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined?Number(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT):null});
+        ownedTurns=createOwnedNativeTurns(repository,{synthetic,acp,work,loopbackPort:env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined?Number(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT):null});
     }else if(env.FROST_NATIVE_FIXTURE_PROVIDER_PORT!==undefined){
         if(!repository.writes)throw Error('Fixture generation requires the explicit synthetic write mode.');
         const {createNativeFixtureTurns}=await import('./fixture-turns.mjs');

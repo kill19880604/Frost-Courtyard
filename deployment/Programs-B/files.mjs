@@ -21,7 +21,7 @@ export function scan(dir,{skip=new Set()}={}){ordinary(dir,true);const files=Obj
 export const digestFiles=files=>sha(Buffer.from(JSON.stringify(Object.entries(files).map(([n,v])=>[n,v.sha256,v.bytes,v.component]).sort(([a],[b])=>a.localeCompare(b,'en')))));
 export const readJson=p=>{ordinary(p);const b=fs.readFileSync(p);need(!(b[0]===239&&b[1]===187&&b[2]===191),'UTF-8 without BOM required');return JSON.parse(b.toString('utf8'))};
 export const writeJson=(p,x)=>fs.writeFileSync(p,JSON.stringify(x,null,2)+'\n',{flag:'wx',flush:true});
-export const knownEngines=Object.freeze(['agy-acp','agy-usage','agy-login','qq-external-launcher','qq-worker-server','qq-worker-browser','comfyui','voice','model-download','media-ffmpeg','media-ffprobe','gpu-probe','agy-mcp','lora-download']);
+export const knownEngines=Object.freeze(['agy-acp','agy-usage','agy-login','qq-external-launcher','qq-worker-server','qq-worker-browser','comfyui','voice','model-download','media-ffmpeg','media-ffprobe','gpu-probe','agy-mcp','lora-download','gateway']);
 export function validateExecution(exe,files,components,release){
  need(exe?.schema===2&&exe.releaseId===release&&exe.engines&&exe.plugins,'Missing exact execution closure');
  const approved=r=>{safeRel(r);need(Object.hasOwn(files,r),'Unapproved executable material: '+r);return files[r]};
@@ -43,6 +43,12 @@ export function validateExecution(exe,files,components,release){
   need(row.cwd==='.'||Object.keys(files).some(n=>n.startsWith(row.cwd+'/')&&componentsAllowed.has(files[n].component)),'Process directory outside its code closure');
   for(const arg of row.fixedArgs){need(typeof arg==='string'&&!/[\x00-\x1f\\:<>"|&;`$%!]/.test(arg)&&arg.length<=2048&&!path.isAbsolute(arg)&&!/(?:^|=)\//.test(arg)&&!arg.includes('..')&&!/^(?:-e|-p|--eval|--print|--require|--import|--loader|--experimental-loader|--inspect)(?:=|$)/i.test(arg),'Unsafe fixed process argument');}
   if(key==='agy-mcp'){need(row.entryFiles.includes('tavern-kit/agy/tavern-mcp.mjs')&&JSON.stringify(row.fixedArgs)===JSON.stringify(['tavern-kit/agy/tavern-mcp.mjs']),'Unapproved AGY MCP entrypoint');}
+  if(key==='gateway'){need(row.executable==='node/node.exe'&&row.cwd==='.'&&row.entryFiles.includes('tavern-kit/gateway/server.mjs')&&JSON.stringify(row.fixedArgs)===JSON.stringify(['tavern-kit/gateway/server.mjs']),'Native Work gateway must be the approved Node and one fixed first-party entry');}
+  if(key==='comfyui'&&Object.hasOwn(files,'tavern-kit/config/managed-engine-launch.mjs')){
+    const args=row.fixedArgs,pos=args.indexOf('--port'),listen=args.indexOf('--listen');
+    need(pos>=0&&args[pos+1]==='@FROST_SERVICE_PORT@'&&listen>=0&&args[listen+1]==='127.0.0.1'&&args.includes('--disable-auto-launch')&&args.filter(x=>x==='@FROST_SERVICE_PORT@').length===1,'Native ComfyUI must use its host-assigned loopback port');
+  }
+
   if(key==='lora-download'){
    const entry=['tavern-kit/drawing/loras.mjs','tavern-kit/drawing/model-transfer.mjs','tavern-kit/drawing/checked-os-curl.mjs','tavern-kit/config/model-system-tool.mjs','engines/model-transfer/inbox-curl-review.json'];
    need(row.cwd==='.'&&/(?:^|\/)node\.exe$/i.test(row.executable)&&row.fixedArgs.length===0&&row.systemTool==='modelscope-curl'&&exe.systemTools?.['modelscope-curl']?.state==='enabled'&&entry.every(n=>row.entryFiles.includes(n))&&approved(entry.at(-1)).sha256===exe.systemTools['modelscope-curl'].reviewSha256,'Missing independently reviewed OS transfer component or dedicated application entry');

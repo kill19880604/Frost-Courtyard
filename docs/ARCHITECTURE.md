@@ -1,5 +1,7 @@
 # 霜庭酒馆 · 系统架构、设计规范与维护手册
 
+**后续 F7（开发）：** Native Web 通过本次被批准的宿主/桥专用票据访问 QQ管理、Work 与 ACP 账号管理、共享绘图和语音，不把宿主凭据交给页面。旧兼容连接数据保留；Native 的 Work 选择有独立来源标签，不经旧 custom 地址静默降级。独立的 Gateway、ComfyUI、Voice 端口及只由受管宿主请求的按需启停，只有账号、组件、PID 环回归属和运行代次实际一致才可用。合成配置全程禁止真实外部登录和引擎。前一件 F6 已公开为 QA 恢复标签而非正式发布，F7 的 Rust 与执行闭包须重新冻结/验收。
+
 **开发候选（2026-12-29）：** [原生闭包及实测](acceptance-resume-1229/README.md)。源码图由 `tools/d6-native-projection.mjs` 用 Node VM 只解析入口及直接依赖；正式产品仅可由真实冻结的自有程序、已锁 npm/WASM 与双独立构建的宿主组成。B 将 `native-no-st` 与旧 `st-compat` 区分，受托管的数据是资料，不是加载代码的目录。
 
 **D6 合成首条候选：** 同一桌面宿主可在仅 synthetic 的 QA flag 下走独立 Node 原位只读工作区，无 ST/QQ/网关/GPU；使用独立启动 fragment 兑换同源会话、现有 profile 固定目录、复用卡片 parser 和历史 window。普通与正式路径不变，当前仅角色/历史/Persona/主世界书只读；六项真实边界见[验收](acceptance-d6-native-readonly/README.md)。

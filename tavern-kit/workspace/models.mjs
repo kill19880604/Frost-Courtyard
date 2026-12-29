@@ -104,7 +104,7 @@ export function createModelsAndProvidersRoutes({
   resourceManager = null,
   getAgyQuota = null,
   getSearchStatus = null,
-  readWebSettings = null,
+  readWebSettings = null, nativeGatewayGrant = null,
   gatewayUrl = ENDPOINTS.gatewayUrl,
   voiceUrl = ENDPOINTS.voiceUrl,
   comfyUrl = ENDPOINTS.comfyUrl,
@@ -133,6 +133,12 @@ export function createModelsAndProvidersRoutes({
   }
 
   async function callGatewayAdmin(route, { method = 'GET', body } = {}) {
+    if(paths.managed&&paths.desktopTopology==='native-no-st'){
+      assertManagedProtocol('gateway',gatewayOrigin,{root});
+      if(!nativeGatewayGrant)throw Object.assign(Error('未得到本轮订阅网关启动授权。'),{statusCode:503});
+      const h=await fetch(gatewayOrigin+'/health',{headers:{'X-Frost-Native-Gateway-Proof':nativeGatewayGrant.proof},signal:AbortSignal.timeout(2000),redirect:'error',cache:'no-store'});const v=h.ok?await h.json():null;
+      if(v?.appIdentity!=='frost-native-gateway'||v.protocol!==1||v.runId!==nativeGatewayGrant.runId||v.proof!==nativeGatewayGrant.proof||v.synthetic!==(paths.managedProfile==='synthetic'))throw Object.assign(Error('订阅网关并非本次受管服务。'),{statusCode:503});
+    }
     const token = readGatewayAdminToken();
     if (!token) throw Object.assign(Error('ChatGPT Work 订阅网关尚未启动，请先确认网关服务在线。'), { statusCode: 503 });
     const headers = {
@@ -144,7 +150,7 @@ export function createModelsAndProvidersRoutes({
       method,
       headers,
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
-      signal: AbortSignal.timeout(method === 'POST' && route === '/admin/test' ? 90000 : 25000),
+      signal: AbortSignal.timeout(method === 'POST' && route === '/admin/test' ? 90000 : 25000),redirect:'error',
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -1054,8 +1060,14 @@ export function createModelsAndProvidersRoutes({
     return true;
   }
 
+  // Host-only Work adapter admission; never serialized by any HTTP route.
+  async function nativeWorkGatewayBinding(){
+    if(!paths.managed||paths.desktopTopology!=='native-no-st'||paths.managedProfile!=='production'||!nativeGatewayGrant)throw Object.assign(Error('当前资料没有正式 Work 宿主。'),{statusCode:503});
+    const state=await callGatewayAdmin('/admin/state');if(!state?.authenticated||typeof state.localKey!=='string'||!state.localKey||typeof state.credentialRevision!=='string'||!state.credentialRevision||state.baseUrl!==gatewayOrigin+'/v1')throw Object.assign(Error('尚未确认当前 Work 账号。'),{statusCode:503});
+    return {baseUrl:state.baseUrl,localKey:state.localKey,credentialRevision:state.credentialRevision,proof:nativeGatewayGrant.proof};
+  }
   return {
-    handle,
+    nativeWorkGatewayBinding,handle,
     handleAudioStream,
     isCodexGroupAllowed,
     cancelModelDownload,

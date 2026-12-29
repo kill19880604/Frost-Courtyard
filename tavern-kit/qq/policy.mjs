@@ -2,7 +2,7 @@
 // Default OFF: existing manual model, reasoning effort, and tool permissions remain untouched
 // unless the user explicitly opts in and configures fallback candidates / budgets.
 
-const VALID_SOURCES = new Set(['inherit', 'custom', 'deepseek', 'agy']);
+const VALID_SOURCES = new Set(['inherit', 'custom', 'deepseek', 'agy','work']);
 const VALID_EFFORTS = new Set(['', 'auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 
 function normalizeCandidate(raw) {
@@ -63,7 +63,8 @@ export function providerDisplayName(source, model = '') {
   if (!src || src === 'inherit') return '沿用主连接';
   if (src === 'agy') return m.includes('claude') ? 'Antigravity (Claude)' : 'Antigravity (Gemini)';
   if (src === 'deepseek') return 'DeepSeek API（按量计费）';
-  if (src === 'custom') return 'ChatGPT Work / Codex';
+  if (src === 'work') return 'ChatGPT Work / Codex';
+  if (src === 'custom') return m.includes('codex')?'ChatGPT Work / Codex':'自定义连接';
   if (src === 'openai') return 'OpenAI 接口';
   if (src === 'claude') return 'Anthropic Claude';
   if (src === 'makersuite' || src === 'vertexai') return 'Google Gemini';

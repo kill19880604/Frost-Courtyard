@@ -65,7 +65,7 @@ export function validateBinding(value) {
   if (!['private', 'group'].includes(kind) || !/^[1-9]\d{4,12}$/.test(String(target))) throw Error('请填写有效的好友 QQ 号或群号。');
   if (typeof character !== 'string' || !character.endsWith('.png') || /[\\/]/.test(character)) throw Error('请从酒馆角色列表选择角色。');
   const source = value.source || 'inherit';
-  if (!['inherit', 'custom', 'deepseek', 'agy'].includes(source)) throw Error('不支持这个模型连接。');
+  if (!['inherit', 'custom', 'deepseek', 'agy','work'].includes(source)) throw Error('不支持这个模型连接。');
   const effort = value.effort || 'auto';
   if (!['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(effort)) throw Error('思考强度无效。');
   const defaultContextK = kind === 'group' ? 64 : 256;

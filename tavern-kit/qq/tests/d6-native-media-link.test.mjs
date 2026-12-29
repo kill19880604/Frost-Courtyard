@@ -2,6 +2,8 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {createNativeMediaBackplane,createNativeMediaLink} from '../../adapters/native-media-link.mjs';
 import {createNativeTools,fixtureTile,silentFixture} from '../../native-workspace/tools.mjs';
 import {TaskHub} from '../../tasks/hub.mjs';import {digestFiles} from '../../../deployment/Programs-B/files.mjs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 const sha=b=>createHash('sha256').update(b).digest('hex'),j=x=>JSON.stringify(x);
 function fixture(t,synthetic){
  const temp=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'frost-medialink-')),storage=path.join(temp,'storage'),root=path.join(temp,'Programs',synthetic?'Frost Courtyard QA':'Frost Courtyard','versions','r1'),source=path.join(storage,'Data','Settings','Web','default-user');
@@ -67,5 +69,14 @@ test('production-shaped independently ledgered inert components open the same ro
  assert.equal(calls[0][0],'drawing.start');assert.equal(calls[0][1].seed,17);assert.equal(calls[1][0],'drawing.save');assert.deepEqual(calls[2],['agent.executeSingleStep',vr,'audio']);
  f.engines.voice={state:'disabled',reason:'fixture disables reviewed voice'};f.enroll();const disabled=await run('tools-state',{});assert.equal(disabled.resources.capabilities.voice,false);
  await assert.rejects(run('tools-run',{kind:'voice',mode:'generate',recipe:vr,requestId:randomUUID()}),{status:503});assert.equal(calls.length,3);
+});
+test('F7 executable-host admission emits only the frozen slot-relative media contract and denies changes, never runs engines',t=>{
+ const f=fixture(t,false),dir=path.join(f.root,'tavern-kit/config');fs.mkdirSync(dir,{recursive:true});
+ for(const leaf of ['managed-engine-launch.mjs','managed-execution.mjs','managed-layout.mjs','model-system-tool.mjs'])fs.copyFileSync(fileURLToPath(new URL('../../config/'+leaf,import.meta.url)),path.join(dir,leaf));
+ const cli=path.join(dir,'managed-engine-launch.mjs'),env={...f.env,FROST_MANAGED_PROFILE:'production',SystemRoot:process.env.SystemRoot};
+ const invoke=id=>spawnSync(process.execPath,[cli,id],{cwd:f.root,env,windowsHide:true,encoding:'utf8'});
+ for(const id of ['comfyui','voice']){const r=invoke(id);assert.equal(r.status,0,r.stderr);assert.deepEqual(JSON.parse(r.stdout),{schema:1,releaseId:'r1',id,executable:'engines/'+id+'/python.exe',cwd:'engines/'+id,fixedArgs:[]});}
+ assert.notEqual(invoke('qq').status,0);
+ fs.appendFileSync(path.join(f.root,'engines/voice/entry.py'),'changed');const changed=invoke('voice');assert.notEqual(changed.status,0);assert.equal(changed.stdout,'');
 });
 

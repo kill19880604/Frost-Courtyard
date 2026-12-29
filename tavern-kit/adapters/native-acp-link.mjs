@@ -3,7 +3,8 @@
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {nativeAgyKeys} from './agy-native-scope.mjs';
-const base='/_native-backend/v1/', name='frost-native-bridge', id='agy-native';
+const rootBase='/_native-backend/v1/', name='frost-native-bridge';
+const channelBase=s=>s==='agy'?rootBase:s==='work'?rootBase+'work/':null;
 const fail=(s,n=409,code='native-acp-link')=>Object.assign(Error(s),{statusCode:n,status:n,code});
 const text=(x,n)=>typeof x==='string'&&x.length>0&&x.length<=n;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
@@ -25,7 +26,7 @@ function webScope(s){
  return {channel:s.channel,accountId:s.accountId,conversationId:s.conversationId,roleId:s.roleId,actorId:s.actorId};
 }
 function controls(grant){if(!grant||!secure(grant.token,grant.token)||!okId(grant.runId))throw fail('本次安装没有专用后台授权。',503);}
-function checkPreset(snapshot,model,effort){if(!snapshot||snapshot.source!=='agy'||!text(model,256)||!text(effort,40)||snapshot.modelId!==model||(snapshot.effort||'auto')!==effort||!snapshot.revision)throw fail('AGY 不是当前资料选中的模型或档位，未发起调用。',409);}
+function checkPreset(snapshot,model,effort,source){if(!snapshot||snapshot.source!==source||!text(model,256)||!text(effort,40)||snapshot.modelId!==model||(snapshot.effort||'auto')!==effort||!snapshot.revision)throw fail('不是当前资料选中的模型或档位，未发起调用。',409);}
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json;charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));};
 async function bodyOf(req,limit){
  if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')||req.headers['content-encoding'])throw fail('未知的后台请求编码。',415);
@@ -35,13 +36,13 @@ async function bodyOf(req,limit){
 }
 // getService is a trusted closure. In an isolated slot it MUST return only
 // that slot's synthetic ACP peer; absence is 503, never a fallback to real AGY.
-export function createNativeAcpBackplane({grant,synthetic,getService,readSelected,now=Date.now}={}){
- controls(grant);if(typeof synthetic!=='boolean'||typeof getService!=='function'||typeof readSelected!=='function')throw fail('缺少已认证 ACP 宿主。',503);
+export function createNativeAcpBackplane({grant,synthetic,getService,readSelected,now=Date.now,source='agy'}={}){
+ const base=channelBase(source);if(!base)throw fail('未知模型后台。',503);controls(grant);if(typeof synthetic!=='boolean'||typeof getService!=='function'||typeof readSelected!=='function')throw fail('缺少已认证 ACP 宿主。',503);
  const tickets=new Map();const stop=t=>{t.controller.abort();tickets.delete(t.ticket);};
  const purge=()=>{for(const t of tickets.values())if(t.expires<now())stop(t);};
  function assertSelection(t){
   t.controller.signal.throwIfAborted();t.account.signal.throwIfAborted();
-  const c=readSelected(t.scope);checkPreset(c,t.modelId,t.effort);
+  const c=readSelected(t.scope);checkPreset(c,t.modelId,t.effort,source);
   if(c.revision!==t.revision)throw fail('生成期间所选连接或资料修订已变化。');
  }
  async function handle(req,res){
@@ -56,13 +57,13 @@ export function createNativeAcpBackplane({grant,synthetic,getService,readSelecte
    const op=route.slice(base.length),b=await bodyOf(req,op==='stream'?20*1024*1024:6144);
    if(op==='admit'){
     if(!exact(b,['scope','modelId','effort']))throw fail('非法后台准入参数。',400);
-    const scope=webScope(b.scope),effort=b.effort||'auto',pres=readSelected(scope);checkPreset(pres,b.modelId,effort);
-    const svc=getService();if(!svc?.runNativeTurn||!svc.quota?.captureAccount)throw fail('本机没有通过核验的 ACP 引擎或合成对端。',503);
-    const account=svc.quota.captureAccount();
+    const scope=webScope(b.scope),effort=b.effort||'auto',pres=readSelected(scope);checkPreset(pres,b.modelId,effort,source);
+    const svc=await getService();if(!svc?.runNativeTurn||!svc.quota?.captureAccount)throw fail('本机没有通过核验的 ACP 引擎或合成对端。',503);
+    const account=await svc.quota.captureAccount();
     if(!account?.signal||account.generation==null)throw fail('AGY 未提供可固定的当前账号，未调用。',503);account.signal.throwIfAborted();
     if(tickets.size>=32)throw fail('后台并发准入已满。',429);
     const ticket=randomBytes(32).toString('hex');
-    tickets.set(ticket,{ticket,scope,modelId:b.modelId,effort,revision:pres.revision,account,svc,expires:now()+60_000,used:false,controller:new AbortController()});
+    tickets.set(ticket,{ticket,scope,modelId:b.modelId,effort,revision:pres.revision,outputLimit:pres.output,account,svc,expires:now()+60_000,used:false,controller:new AbortController()});
     json(res,200,{ticket,generation:account.generation,runId:grant.runId});return true;
    }
    if(!b||typeof b.ticket!=='string'||!/^[a-f0-9]{64}$/.test(b.ticket))throw fail('无效后台会话。',403);
@@ -83,7 +84,7 @@ export function createNativeAcpBackplane({grant,synthetic,getService,readSelecte
     const s=t.scope,kind=webKind(s),keys=nativeAgyKeys(s,kind);let total=0;
     const result=await t.svc.runNativeTurn({turnScope:s,nativeFormat:'frost-native-v1',currentMessageIndex:b.currentMessageIndex,messages:b.messages,
      scope:keys.diskScope,sessionKey:keys.sessionKey,modelId:t.modelId,effort:t.effort,channel:'web',kind,
-     webSearch:false,allowOwner:false,signal,onChunk(delta){if(typeof delta!=='string'||!delta)return;total+=delta.length;if(total>2_000_000)throw fail('后台回复过大。',413);frame({type:'delta',delta});}});
+     webSearch:false,allowOwner:false,outputLimit:t.outputLimit,signal,onChunk(delta){if(typeof delta!=='string'||!delta)return;total+=delta.length;if(total>2_000_000)throw fail('后台回复过大。',413);frame({type:'delta',delta});}});
     assertSelection(t);if(result?.stopReason!=='end_turn'||!text(result.text,2_000_000)||result.artifacts?.length)throw fail('ACP 没有返回当前纯对话范围的完整回执。',502);
     frame({type:'done',text:result.text,...(result.usage&&{usage:result.usage})});res.end();
    }finally{res.off('close',abort);stop(t);}
@@ -98,10 +99,10 @@ export function createNativeAcpBackplane({grant,synthetic,getService,readSelecte
  return {handle,close(){for(const t of [...tickets.values()])stop(t);}};
 }
 
-export function createNativeAcpLink({grant,port,synthetic,fetcher=fetch}={}){
- controls(grant);if(!Number.isInteger(port)||port<1||port>65535||typeof synthetic!=='boolean')throw fail('本机 ACP 服务端口未核验。',503);
- const url='http://127.0.0.1:'+port+base,leases=new Map();
- async function send(op,data,signal){const res=await fetcher(url+op,{method:data?'POST':'GET',redirect:'error',cache:'no-store',signal,
+export function createNativeAcpLink({grant,port,synthetic,fetcher=fetch,source='agy'}={}){
+ const base=channelBase(source),id=source==='work'?'work-native':'agy-native';if(!base)throw fail('未知模型后台。',503);controls(grant);if(!Number.isInteger(port)||port<1||port>65535||typeof synthetic!=='boolean')throw fail('本机 ACP 服务端口未核验。',503);
+ const origin='http://127.0.0.1:'+port,leases=new Map();
+ async function send(op,data,signal){const res=await fetcher(origin+(op==='health'?rootBase:base)+op,{method:data?'POST':'GET',redirect:'error',cache:'no-store',signal,
   headers:{'X-Frost-Native-Backend':grant.token,'X-Frost-Native-Run':grant.runId,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
   if(!res.ok){await res.body?.cancel();throw fail('本机 ACP 返回 '+res.status+'，未改用其他供应商。',res.status);}return res;}
  async function verify(signal){const h=await (await send('health',null,signal)).json();if(h.app!==name||h.runId!==grant.runId||h.protocol!==1||h.synthetic!==synthetic)throw fail('ACP 不是同一安装启动的桥接服务。',409);}
@@ -136,10 +137,10 @@ export function createNativeAcpLink({grant,port,synthetic,fetcher=fetch}={}){
   }
  });
  return {get:key=>key===id?provider:null,allocate({scope,source,modelId,assertCurrent=()=>{}}){
-  if(source!=='agy'||!text(modelId,256)||leases.size>=32)throw fail('未批准这次 AGY 请求或并发已满。');
+  if((source==='agy'?'agy-native':source==='work'?'work-native':null)!==id||!text(modelId,256)||leases.size>=32)throw fail('未批准这次模型请求或并发已满。');
   const ref=randomBytes(32).toString('hex'),l={scope:webScope(scope),modelId,assertCurrent};assertCurrent();leases.set(ref,l);
   return {providerId:id,accountRef:ref,release(){leases.delete(ref);if(l.ticket)void send('release',{ticket:l.ticket},AbortSignal.timeout(2000)).then(r=>r.body?.cancel()).catch(()=>{});}};
  }};
 }
-export function withNativeAcpLink(http,acp){return {get:k=>k===id?acp?.get(k):http?.get(k),allocate(a){const h=a.source==='agy'?acp:http;if(!h)throw fail('此安装没有本轮供应商的已核验宿主。',503);return h.allocate(a);}};}
+export function withNativeAcpLink(http,acp,work=null){return {get:k=>k==='agy-native'?acp?.get(k):k==='work-native'?work?.get(k):http?.get(k),allocate(a){const h=a.source==='agy'?acp:a.source==='work'?work:http;if(!h)throw fail('此安装没有本轮供应商的已核验宿主。',503);return h.allocate(a);}};}
 

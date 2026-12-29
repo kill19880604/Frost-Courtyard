@@ -126,3 +126,16 @@ export async function showStoredCardEditor(ctx,roleId){
  }
  host.replaceChildren(section('原角色文件 '+roleId,el('p','修改明确支持的字段；原 PNG 图像、聊天、群成员关联、未知扩展不覆盖。'),...Object.values(values).map(v=>v.l),greetings.l,controls));say(seen.editable?'编辑结束后请明确保存或放弃。':'未知卡格式不允许覆盖。');
 }
+
+export async function showPrimaryBook(ctx,roleId){
+ const {host,api,say,alive}=ctx,{run,setDraft}=lifecycle(ctx);
+ async function load(){const s=await api('role-primary-read',{roleId});if(!alive())return;
+   if(s.conflicted||!s.editable){host.replaceChildren(section('原角色主世界书',el('p',s.conflicted?'角色卡的主世界书镜像不一致，需核对原卡，不自动覆盖。':'当前卡格式只读。'),button('返回角色资料',()=>ctx.openRole(roleId))));say('未改动原角色或世界书。');return;}
+   const choices=[['','不绑定主世界书'],...s.names.map(n=>[n,n])];if(s.primary&&!s.names.includes(s.primary))choices.push([s.primary,s.primary+'（原文件缺失）']);
+   const select=field('主世界书',s.primary,'select',choices);select.x.onchange=()=>setDraft(select.x.value!==s.primary);
+   const save=button('保存主世界书绑定',run(async()=>{await api('role-primary-save',{roleId,revision:s.revision,name:select.x.value});if(!alive())return;await load();say('主世界书绑定已保存；附加世界书和原条目未修改。');}));
+   const reset=button('放弃主世界书修改',()=>{setDraft(false);ctx.openRole(roleId);});
+   setDraft(false);host.replaceChildren(section('原角色主世界书',el('p','选择当前账号中已有的一份主世界书，或取消绑定。不修改其他角色和世界书文件。'),select.l,row(save,reset)));say('原绑定：'+(s.primary||'未绑定'));
+ }
+ await run(load)();
+}

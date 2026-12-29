@@ -13,7 +13,7 @@ test('the whole first-party/native closure can be reconstructed twice without ev
  const a=path.join(d,'a'),b=path.join(d,'b');assert.equal(stage(f,a),p.sourceDigest);assert.equal(stage(f,b),p.sourceDigest);
  for(const n of Object.keys(p.files)){const rel=n.replace(/^deployment\/release-inputs\/seeds\//,'tavern-kit/drawing/seeds/');assert.equal(fs.readFileSync(path.join(a,rel)).equals(fs.readFileSync(path.join(b,rel))),true);assert.ok(selectManaged(rel),rel);}
  assert.deepEqual(p.directImports,['@modelcontextprotocol/node','@modelcontextprotocol/server','cheerio','image-size','tiktoken','ws','zod']);
- assert.ok(Object.keys(p.servedRoutes).includes('/native/settings-panel.js'));assert.ok(fs.existsSync(path.join(a,'tavern-kit/native-workspace/source-inventory.json')));
+ assert.ok(Object.keys(p.servedRoutes).includes('/native/settings-panel.js'));assert.ok(fs.existsSync(path.join(a,'tavern-kit/native-workspace/source-inventory.json')));assert.ok(fs.existsSync(path.join(a,'tavern-kit/config/managed-engine-launch.mjs')));
  assert.throws(()=>stage(f,a));
  // Real static syntax parser must reject an import to another tree even if the file happens to exist on the host.
  const x=path.join(f,'tavern-kit/native-workspace/server.mjs');fs.appendFileSync(x,"\nimport '../../SillyTavern/package.json' with {type:'json'};\n");assert.throws(()=>plan(f),/forbidden/);

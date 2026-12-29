@@ -21,3 +21,12 @@ test('four themes derive from selected real model id; implicit provider switches
 test('restore actual legacy AGY model selection and keep unsupported foreign settings intact',t=>{
  const {f,d,service}=fixture(t);d.extension_settings.courtyardWorkspace.agyModel='claude-opus-5.5-max';d.extension_settings.courtyardWorkspace.reasoningByModel={'claude-opus-5.5-max':'max'};fs.writeFileSync(f,JSON.stringify(d));const old=fs.readFileSync(f);const a=service()('settings-read');assert.equal(a.source,'agy');assert.equal(a.modelId,'claude-opus-5.5-max');assert.deepEqual(fs.readFileSync(f),old);
 });
+test('explicit Work model and effort use native-owned marker, never replace legacy custom or secret settings',t=>{
+ const {f,d,service}=fixture(t),a=service();let s=a('settings-read');
+ s=a('settings-save',{revision:s.revision,section:'connection',patch:{source:'work',modelId:'gpt-6.2-sol',effort:'high'}});
+ assert.equal(s.source,'work');assert.equal(s.modelId,'gpt-6.2-sol');assert.equal(s.effort,'high');assert.equal(s.theme,'openai');
+ let native=JSON.parse(fs.readFileSync(f));assert.equal(native.extension_settings.courtyardWorkspace.nativeProviderSource,'work');assert.equal(native.oai_settings.work_model,'gpt-6.2-sol');
+ assert.equal(native.oai_settings.custom_url,d.oai_settings.custom_url);assert.equal(native.oai_settings.chat_completion_source,d.oai_settings.chat_completion_source);
+ s=a('settings-save',{revision:s.revision,section:'connection',patch:{source:'deepseek',modelId:'deepseek-v4-pro',effort:'medium'}});
+ assert.equal(s.source,'deepseek');native=JSON.parse(fs.readFileSync(f));assert.equal(native.extension_settings.courtyardWorkspace.nativeProviderSource,undefined);
+});

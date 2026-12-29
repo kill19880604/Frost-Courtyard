@@ -106,7 +106,12 @@ export function checkCatalog(p){
  need(p.sourceDigest===boundOrigins,'Declared source identity does not bind all independently approved component origins');
  const visiting=new Set(),done=new Set();function checkCycle(k){if(done.has(k))return;need(!visiting.has(k),'Cyclic execution component closure');visiting.add(k);for(const d of p.components[k].dependencies)checkCycle(d);visiting.delete(k);done.add(k);}for(const k of Object.keys(p.components))checkCycle(k);
  need(p.runtimeGuards?.length>0&&p.runtimeGuards.every(row=>p.files[row.path]?.sha256===row.sha256)&&p.noUntrustedExecutableData===true,'An independently reviewed fail-closed runtime guard is required');
- validateExecution(p.execution,p.files,p.components,p.releaseId);need(knownEngines.every(k=>Object.hasOwn(p.execution.engines,k)),'Declare each optional engine enabled or disabled explicitly, not implicitly complete');
+ validateExecution(p.execution,p.files,p.components,p.releaseId);
+ // Older installed catalogs predate the native gateway. They remain readable
+ // with that capability unavailable; a new native supervisor catalog must
+ // explicitly declare it even when no independent approval is available.
+ const requiredEngines=knownEngines.filter(k=>k!=='gateway'||Object.hasOwn(p.files,'tavern-kit/config/managed-engine-launch.mjs'));
+ need(requiredEngines.every(k=>Object.hasOwn(p.execution.engines,k)),'Declare each optional engine enabled or disabled explicitly, not implicitly complete');
  need(['core-isolated','specified-full'].includes(p.scope)&&Array.isArray(p.requiredCapabilities)&&p.requiredCapabilities.every(k=>p.execution.engines[k]?.state==='enabled'),'Required approved feature disabled or scope unknown');
  const mode=desktopTopology(p);
  if(p.profile==='production'){need(p.scope==='specified-full'&&p.requiredCapabilities.length>0&&(mode==='native-no-st'||p.requiredCapabilities.includes('qq-worker-server')),'A core-only smoke is not a full production release');if(mode==='native-no-st')nativeQualification(p);const required=Array.from({length:9},(_,i)=>'P0'+(i+1));need(p.featureMatrix&&hex(p.featureMatrix.requirementsSha256)&&required.every(k=>{const x=p.featureMatrix.features?.[k];return x&&x.accepted===true&&hex(x.evidenceSha256)&&Array.isArray(x.needs)&&x.needs.every(n=>p.execution.engines[n]?.state==='enabled');}),'A complete independently accepted P01–P09 feature/engine closure is required for production');}

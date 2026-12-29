@@ -7,6 +7,8 @@ import http from 'node:http';
 import {once} from 'node:events';
 import {randomBytes} from 'node:crypto';
 import {createNativeAcpLink} from '../../adapters/native-acp-link.mjs';
+import {createNativeQQLink} from '../../adapters/native-qq-link.mjs';
+import {createNativeProviderAdminLink} from '../../adapters/native-provider-admin-link.mjs';
 import {buffer} from 'node:stream/consumers';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -37,7 +39,7 @@ async function integration(t, options={}) {
     send(body){const{echo,action,params}=JSON.parse(body);
       if(action.startsWith('send_'))writes.push({account,action,params});
       if(missingAck&&action.startsWith('send_'))return;
-      const receipt=action==='get_login_info'?{user_id:account}:action==='get_image'?(options.fixtureImage?{base64:options.fixtureImage.toString('base64')}:{}):{message_id:String(writes.length)};
+      const receipt=action==='get_login_info'?{user_id:account}:action==='get_friend_list'?[{user_id:peer,nickname:'合成好友'}]:action==='get_group_list'?[{group_id:'30123',group_name:'合成群'}]:action==='get_image'?(options.fixtureImage?{base64:options.fixtureImage.toString('base64')}:{}):{message_id:String(writes.length)};
       queueMicrotask(()=>this.payload({status:'ok',echo,data:receipt}));
     }
     close(){if(this.readyState===1){this.readyState=3;this.dispatchEvent(new Event('close'));}}
@@ -304,6 +306,54 @@ test('native QQ actual automatic threshold uses selected model, persists summary
  assert(summarization>=2);assert(received.every(v=>v.model==='gpt-4o'&&v.reasoning_effort==='high'));assert.match(JSON.stringify(received[summarization+1].messages),/合成自动摘要/);
  const info=await x.api('/api/context?id='+binding.id);assert(info.through>0);assert.equal(info.summary,'合成自动摘要。');assert.equal(x.writes.length,5);assert.equal(x.workerStarts(),0);
 });
+
+test('native QQ management through protected host: cold status, explicit preparation, real fake-OneBot contacts, account CAS, real saved binding/pause and job review/skip',async t=>{
+ const grant={token:randomBytes(32).toString('hex'),runId:'qa-qq-'+randomBytes(6).toString('hex')},x=await integration(t,{seed,nativeCandidate:{owned:true,backendGrant:grant,syntheticAcp:true,checkEligibility:async()=>({available:false,reasonCode:'quota_exceeded',reason:'合成禁用请求'})}});
+ const link=createNativeQQLink({grant,port:x.backendPort(),synthetic:true});let s=await link.state();assert.equal(s.online,false);assert.equal(x.transportStarts(),0);assert.equal(x.workerStarts(),0);
+ const c=await link.connection();assert.equal(c.connected,false);assert(!('tokenPreview'in c));assert(!('token'in c));
+ const noAuth=await fetch('http://127.0.0.1:'+x.backendPort()+'/_native-backend/v1/qq/state',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(noAuth.status,403);
+ await assert.rejects(link.prepare({confirmed:false}));assert.equal(x.transportStarts(),0);assert.equal((await link.prepare({confirmed:true})).ok,true);
+ s=await until(()=>link.state(),v=>v.online&&v.preferenceAccount===A);const rev=()=>({account:s.preferenceAccount,revision:s.revision});
+ const contacts=await link.contacts({...rev(),refresh:true});assert.deepEqual(contacts.contacts.map(c=>c.target).sort(),[peer,'30123'].sort());assert.equal(contacts.account,A);
+ const form={...rev(),kind:'private',target:peer,character:'A.png',label:'合成会话',enabled:true,source:'custom',model:'fixture-no-network',effort:'high',imageMode:'off',voiceMode:'off',webSearch:false,split:false,contextK:64};
+ await assert.rejects(link.bind({...form,account:B}));await assert.rejects(link.bind({...form,character:'missing.png'}));const bound=await link.bind(form);s=bound.state;assert.equal(s.bindings[0].id,bound.id);assert.equal(s.bindings[0].effort,'high');assert.equal(x.saved().bindings[0].model,'fixture-no-network');
+ await assert.rejects(link.enabled({account:A,revision:form.revision,enabled:true}));s=await link.enabled({...rev(),enabled:true});assert.equal(s.enabled,true);
+ x.inject('native-qq-waiting');s=await until(()=>link.state(),v=>v.jobs.some(j=>['review','held','failed'].includes(j.status)));const j=s.jobs.find(j=>['review','held','failed'].includes(j.status));
+ await assert.rejects(link.job({...rev(),account:B,id:j.id,action:'skip',confirmed:true}));s=await link.job({...rev(),id:j.id,action:'skip',confirmed:true});assert.equal(s.jobs.find(k=>k.id===j.id).status,'skipped');
+ s=await link.enabled({...rev(),enabled:false});assert.equal(s.enabled,false);assert.equal(x.writes.length,0);assert.equal(x.workerStarts(),0);
+});
+
+test('native selected Work real Bridge-to-gateway synthetic SSE, same model and account generation, synthetic account actions never reach third parties',async t=>{
+ const grant={token:randomBytes(32).toString('hex'),runId:'qa-work-'+randomBytes(6).toString('hex')},modelId='gpt-6.2-sol';
+ const x=await integration(t,{nativeCandidate:{owned:true,backendGrant:grant,syntheticAcp:true},async seed(d){seed(d);fs.mkdirSync(path.join(d,'chats','A'),{recursive:true});fs.writeFileSync(path.join(d,'chats','A','work.jsonl'),'{}\n');
+   fs.writeFileSync(path.join(d,'settings.json'),JSON.stringify({oai_settings:{reasoning_effort:'high',openai_max_context:8192,openai_max_tokens:512,work_model:modelId},extension_settings:{courtyardWorkspace:{nativeProviderSource:'work'}}}));}});
+ const admin=createNativeProviderAdminLink({grant,port:x.backendPort(),synthetic:true});assert.equal((await admin.status({provider:'work'})).state,'synthetic-disabled');assert.equal((await admin.status({provider:'agy'})).authenticated,false);
+ await assert.rejects(admin.action({provider:'work',action:'login',confirmed:true}),/未完成/);await assert.rejects(admin.action({provider:'agy',action:'refresh',confirmed:true}));
+ const link=createNativeAcpLink({grant,port:x.backendPort(),synthetic:true,source:'work'}),scope={channel:'web',accountId:'default-user',conversationId:'work',roleId:'A.png',actorId:'A.png'};
+ const lease=link.allocate({scope,source:'work',modelId}),req={scope,modelId,effort:'high',providerId:'work-native',accountRef:lease.accountRef,signal:new AbortController().signal};
+ try{const admission=await link.get('work-native').admit(req),frames=[];assert.match(admission.identity.generation,/^synthetic-work-/);
+  for await(const e of admission.generate({...req,requestId:'work-normal',messages:[{role:'system',content:'合成角色'},{role:'user',content:'你好'}],currentMessageIndex:1}))frames.push(e);
+  assert.equal(frames.at(-1).type,'done');assert.match(frames.at(-1).text,/合成 Work 对话确认/);assert.equal(x.transportStarts(),0);assert.equal(x.writes.length,0);assert.equal(x.workerStarts(),0);
+ }finally{lease.release();}
+});
+
+test('native QQ group inherits explicitly selected Work model (not legacy custom); gateway generation switch quarantines old reply',async t=>{
+ const requests=[],key='synthetic-local-work-key',proof=randomBytes(32).toString('hex');let revision='synthetic-account:1',flip=false;
+ const h=http.createServer(async(req,res)=>{let b='';for await(const c of req)b+=c;const v=JSON.parse(b);requests.push({model:v.model,effort:v.reasoning_effort,kind:req.headers['x-tavern-kind'],channel:req.headers['x-tavern-channel'],rev:req.headers['x-frost-credential-revision']});
+  assert.equal(req.headers.authorization,'Bearer '+key);assert.equal(req.headers['x-frost-native-gateway-proof'],proof);assert.equal(req.headers['x-frost-credential-revision'],revision);
+  res.setHeader('content-type','text/event-stream');if(flip)revision='synthetic-account:2';res.end(frame({content:'合成 Work QQ 群回复'})+frame({},'stop')+marker);
+ });
+ h.listen(0,'127.0.0.1');await once(h,'listening');t.after(()=>{h.closeAllConnections();return new Promise(r=>h.close(r));});
+ const setup=d=>{seed(d);fs.mkdirSync(path.join(d,'chats'));fs.writeFileSync(path.join(d,'settings.json'),JSON.stringify({oai_settings:{chat_completion_source:'custom',custom_model:'fixture-do-not-select',work_model:'gpt-6.2-sol'},extension_settings:{courtyardWorkspace:{nativeProviderSource:'work'}}}));};
+ const x=await integration(t,{fixtureKind:'group',seed:setup,nativeCandidate:{owned:true,checkEligibility:async()=>({available:true}),workBindingResolver:async()=>({baseUrl:'http://127.0.0.1:'+h.address().port+'/v1',localKey:key,proof,credentialRevision:revision})}});
+ await x.login();await x.bind('A.png','inherit',{model:'',effort:'high',imageMode:'off',voiceMode:'off',webSearch:false,split:false});await x.set('/api/enabled',{enabled:true});
+ x.inject('work-valid',[],'20001','甲');let s=await until(x.state,s=>['done','review','failed'].includes(s.jobs.at(-1)?.status));assert.equal(s.jobs.at(-1).status,'done',s.jobs.at(-1).error);assert.equal(x.writes.length,1);assert.equal(x.saved().jobs[0].providerAdmission.providerId,'work-native');
+ flip=true;x.inject('work-account-switch',[],'20002','乙');s=await until(x.state,s=>s.jobs.length>=2&&['done','review','failed'].includes(s.jobs.at(-1)?.status));assert.equal(s.jobs.at(-1).status,'review');assert.equal(x.writes.length,1);assert.equal(x.workerStarts(),0);
+ assert.deepEqual(requests,[{model:'gpt-6.2-sol',effort:'high',kind:'group',channel:'qq',rev:'synthetic-account:1'},{model:'gpt-6.2-sol',effort:'high',kind:'group',channel:'qq',rev:'synthetic-account:1'}]);assert.doesNotMatch(JSON.stringify(x.saved()),new RegExp(key));
+});
+
+
+
 
 
 

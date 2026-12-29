@@ -43,12 +43,13 @@ export function createEngineEnsurer({
   const ensureFlights = new Map();
 
   async function defaultEnsureEngine(serviceId, { signal, timeoutMs = 90000 } = {}) {
-    if (!['comfyui', 'voice'].includes(serviceId)) {
+    if (!['comfyui', 'voice','gateway'].includes(serviceId)) {
       return { ok: false, status: 'unsupported', error: `不支持按需唤醒服务：${serviceId}` };
     }
-    const endpoint=serviceId==='voice'?endpoints.voiceUrl:endpoints.comfyUrl;
+    const endpoint=serviceId==='gateway'?endpoints.gatewayUrl:serviceId==='voice'?endpoints.voiceUrl:endpoints.comfyUrl;
     const approved=managedSupervisor(serviceId,endpoint,{root,env});
-    const probeUrl = serviceId === 'voice' ? endpoint + '/health' : endpoint + '/system_stats';
+    const probeUrl = serviceId === 'voice'||serviceId==='gateway' ? endpoint + '/health' : endpoint + '/system_stats';
+    if(serviceId==='gateway'&&!approved)throw Object.assign(Error('订阅网关只能通过已批准的宿主管理。'),{statusCode:503});
     if (!approved && await probeOnline(probeUrl)) {
       return { ok: true, status: 'ready', ownership: 'online' };
     }
@@ -70,6 +71,7 @@ export function createEngineEnsurer({
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${supervisorToken}`,
+        ...(approved&&env.TAVERN_RUN_ID?{'X-Frost-Supervisor-Run':env.TAVERN_RUN_ID}:{}),
       },
       body: JSON.stringify({ serviceId, waitReady: true, timeoutMs }),
       signal: runSignal,redirect:'error',

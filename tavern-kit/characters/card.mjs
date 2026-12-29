@@ -198,6 +198,36 @@ export function editCardField(doc,field,value){
   const changed=new Map(state.candidates.map(r=>[r.entry.index,cardChunk(r.entry.keyword,patchValue(r.raw,r.value,field,value))]));
   return importCard(Buffer.concat([SIGNATURE,...state.chunks.map((c,i)=>changed.get(i) || c.raw)]),{format:'png'});
 }
+// A primary world binding edits only extensions.world. Sibling vendor fields
+// remain byte-identical. Do not stringify the enclosing extensions object.
+function patchPrimary(raw,record,name){
+ const first=objectRanges(raw,raw.charCodeAt(0)===0xfeff?1:0),dataField=uniqueMember(first,'data'),patches=[],replacement=JSON.stringify(name);
+ function edit(obj){
+   const ext=uniqueMember(obj,'extensions');
+   if(!ext){patches.push([obj.close,obj.close,(obj.members.length?',':'')+'"extensions":{"world":'+replacement+'}']);return;}
+   const e=objectRanges(raw,ext.start),member=uniqueMember(e,'world');
+   if(member){const old=JSON.parse(raw.slice(member.start,member.finish));ensure(typeof old==='string'||old===null,'Unsupported primary world binding field.');patches.push([member.start,member.finish,replacement]);}
+   else patches.push([e.close,e.close,(e.members.length?',':'')+'"world":'+replacement]);
+ }
+ if(isRecord(record.data)){edit(objectRanges(raw,dataField.start));if(uniqueMember(first,'extensions'))edit(first);}
+ else edit(first);
+ for(const [from,to,text]of patches.sort((a,b)=>b[0]-a[0]))raw=raw.slice(0,from)+text+raw.slice(to);
+ return raw;
+}
+export function primaryWorldBindings(doc){
+ const s=internal(doc),known=[];
+ function take(ext){if(ext===undefined)return;ensure(isRecord(ext),'Unsupported extensions type.');if(Object.hasOwn(ext,'world')){ensure(typeof ext.world==='string'||ext.world===null,'Unsupported primary world binding field.');known.push(ext.world??'');}}
+ for(const r of s.candidates){ensure(r.value&&r.kind!=='unknown','Unsupported primary world document.');const v=r.value;if(isRecord(v.data))take(v.data.extensions);take(v.extensions);}
+ const distinct=[...new Set(known)];return {primary:distinct[0]??'',conflicted:distinct.length>1,values:distinct};
+}
+export function editCardPrimaryWorld(doc,name){
+ const state=internal(doc);ensure(doc.editable,'Character record is not editable.','UNSUPPORTED_CARD_VERSION');
+ ensure(typeof name==='string'&&name.length<=220&&!/[\\/:*?"<>|\x00-\x1f]/.test(name),'Invalid worldbook name.');
+ ensure(!primaryWorldBindings(doc).conflicted,'Conflicting card worldbook mirrors need explicit recovery, not an implicit overwrite.','UNSUPPORTED_CARD_VERSION');
+ if(state.format==='json'){const r=state.candidates[0];return importCard(patchPrimary(r.raw,r.value,name),{format:'json'});}
+ const changed=new Map(state.candidates.map(r=>[r.entry.index,cardChunk(r.entry.keyword,patchPrimary(r.raw,r.value,name))]));
+ return importCard(Buffer.concat([SIGNATURE,...state.chunks.map((c,i)=>changed.get(i)||c.raw)]),{format:'png'});
+}
 export function exportCard(doc,{format=doc.format,image}={}){
   const state=internal(doc), active=state.candidates[state.selected];
   if(format===state.format)return Buffer.from(state.source);
