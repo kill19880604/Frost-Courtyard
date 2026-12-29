@@ -9,6 +9,18 @@ import { ENDPOINTS } from './config/endpoints.mjs';
 import { resolveTavernPaths } from './config/paths.mjs';
 import { createAgyQuotaGuard, resolveAgyBinary } from './agy/quota.mjs';
 
+function bridgeAuthHeaders(extra = {}) {
+  const envTok = String(process.env.TAVERN_BRIDGE_TOKEN || '').trim();
+  let tok = envTok;
+  if (!tok) {
+    try {
+      const tokenFile = path.join(resolveTavernPaths().dataDir, '.bridge-session.token');
+      if (fs.existsSync(tokenFile)) tok = fs.readFileSync(tokenFile, 'utf8').trim();
+    } catch {}
+  }
+  return { Origin: ENDPOINTS.webUrl, ...(tok ? { 'X-Tavern-Token': tok } : {}), ...extra };
+}
+
 const base = path.dirname(fileURLToPath(import.meta.url));
 const fork = path.join(base, 'qq/llbot-local-fork');
 const policy = JSON.parse(fs.readFileSync(path.join(base, 'compatibility.json'), 'utf8'));
@@ -75,10 +87,10 @@ async function updates() {
   if (rows.some(row => row.error)) process.exitCode = 1;
 }
 async function reload() {
-  const response = await fetch('http://127.0.0.1:9190/api/reload-worker', { method: 'POST', headers: { Origin: 'http://127.0.0.1:8000', 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(15000) });
+  const response = await fetch(`${ENDPOINTS.bridgeUrl}/api/reload-worker`, { method: 'POST', headers: bridgeAuthHeaders({ 'Content-Type': 'application/json' }), body: '{}', signal: AbortSignal.timeout(15000) });
   const result = await response.json(); if (!response.ok) throw Error(result.error);
   for (let i = 0; i < 60; i++) {
-    const state = await fetch('http://127.0.0.1:9190/api/state', { headers: { Origin: 'http://127.0.0.1:8000' }, signal: AbortSignal.timeout(3000) }).then(r => r.json());
+    const state = await fetch(`${ENDPOINTS.bridgeUrl}/api/state`, { headers: bridgeAuthHeaders(), signal: AbortSignal.timeout(3000) }).then(r => r.json());
     if (state.workerReady) { show({ workerReady: true, online: state.online, enabled: state.enabled }); return; }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
@@ -96,6 +108,10 @@ async function probeUrl(url) {
 async function doctor() {
   const root = path.resolve(base, '..');
   const paths = resolveTavernPaths({ root });
+  if(paths.managedProfile==='synthetic'){
+    // No real MCP file, CLI probe, default loopback service or external process.
+    return show({scope:'managed-synthetic',node:process.versions.node,externalProbes:false,homeFilesRead:false,detail:'合成资料诊断不访问用户目录、QQ、推理或上游服务。'});
+  }
   const backend = loadBackend(path.join(base, 'qq'));
   const agyBin = resolveAgyBinary();
   const checks = [];
@@ -159,6 +175,7 @@ async function doctor() {
 
 try {
   const command = process.argv[2] || 'check';
+  if (['updates','reload'].includes(command) && resolveTavernPaths().managedProfile==='synthetic')throw Error('合成资料不执行外部更新或重载现有服务。');
   if (command === 'check') check();
   else if (command === 'updates') await updates();
   else if (command === 'reload') await reload();

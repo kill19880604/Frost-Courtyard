@@ -2,7 +2,7 @@ import { getContext } from '/scripts/extensions.js';
 import { drawingVision } from './connection-state.js';
 import { completeDrawing } from './drawing-model.js';
 import { CHAT_IMAGE_BYTES, CHAT_IMAGE_COUNT } from '/scripts/vision-input.js';
-import { BRIDGE, bridge } from './bridge-client.js';
+import { BRIDGE, bridge, bridgeHeaders, withBridgeToken } from './bridge-client.js';
 
 const sites = { pixiv: 'Pixiv', danbooru: 'Danbooru', safebooru: 'Safebooru', artstation: 'ArtStation', local: '本地图' };
 const tagSites = ['danbooru', 'safebooru'];
@@ -10,8 +10,8 @@ const fields = [['character', '角色标签'], ['artist', '画师标签'], ['out
 const explicitOffline = /(?:不要|请勿|不用|无需|禁止|别)(?:再)?\s*(?:联网|上网|搜索|查资料)|\b(?:do not|don't) (?:search|browse)\b/i;
 const endpoints = '/api/drawing/references/';
 const referenceLimit = Math.min(6, CHAT_IMAGE_COUNT || 6);
-const fileUrl = id => BRIDGE + endpoints + 'file?id=' + encodeURIComponent(id);
-const previewUrl = key => BRIDGE + endpoints + 'preview?key=' + encodeURIComponent(key);
+const fileUrl = id => withBridgeToken(BRIDGE + endpoints + 'file?id=' + encodeURIComponent(id));
+const previewUrl = key => withBridgeToken(BRIDGE + endpoints + 'preview?key=' + encodeURIComponent(key));
 const isThumbnail = row => row.thumbnailOnly || Math.max(row.width, row.height) < 360;
 
 function dataURL(blob) {
@@ -24,7 +24,7 @@ function dataURL(blob) {
 }
 
 async function visionPreview(url, signal) {
-    const response = await fetch(url, { signal });
+    const response = await fetch(url, { headers: bridgeHeaders(), signal });
     if (!response.ok) throw Error('参考图预览不可用。');
     const bitmap = await createImageBitmap(await response.blob());
     try {
@@ -176,7 +176,7 @@ export function setupDrawingReferences({ panel, button, brief, changed }) {
             const card = document.createElement('article'), thumb = document.createElement('div');
             const url = previewUrl(row.key), image = imageElement(url, row.title);
             const retry = button('用 Chrome 预览', '', () => run('正在用 Chrome 读取预览…', async signal => {
-                const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]) });
+                const response = await fetch(url, { headers: bridgeHeaders(), signal: AbortSignal.any([signal, AbortSignal.timeout(55000)]) });
                 if (!response.ok) throw Error((await response.json()).error || '预览无法读取。');
                 const data = await dataURL(await response.blob());
                 signal.throwIfAborted();

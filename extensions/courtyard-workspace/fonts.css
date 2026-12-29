@@ -46,9 +46,17 @@ body.courtyard-ui {
     font-family: var(--courtyard-font);
     font-weight: 400;
     font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+    font-kerning: normal;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
 }
 html body.courtyard-ui #chat :is(.mes_text, .mes_reasoning),
-html body.courtyard-ui #send_textarea { font-weight: 400; }
+html body.courtyard-ui #cw-qq-history .cw-qq-message p,
+html body.courtyard-ui #send_textarea {
+    font-weight: 400;
+    letter-spacing: 0.012em;
+}
 /* Icon fonts keep their original face; highlighted code keeps its monospace Latin. */
 body.courtyard-ui :where(div, span, p, a, h1, h2, h3, h4, h5, h6, small, strong, b, em, li, td, th, dl, dt, dd, blockquote, legend, label, summary):not([class*='fa-']):not(.fa):not(pre *):not(code *):not(.katex):not(.katex *):not(.MathJax):not(.MathJax *),
 body.courtyard-ui :is(button, input, textarea, select, option, optgroup) {

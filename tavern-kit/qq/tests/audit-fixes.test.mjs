@@ -108,6 +108,7 @@ test('#02 TaskHub cancel propagates to drawing service and releases GPU lease cl
   const ac = new AbortController();
   let inQueue = true;
   let interruptCalled = 0;
+  let socket;
 
   try {
     const mockFetch = async (url, init = {}) => {
@@ -126,7 +127,7 @@ test('#02 TaskHub cancel propagates to drawing service and releases GPU lease cl
 
     const service = createDrawingService({
       tasks, publish: () => {}, root: dir, source: dir, addMedia: async () => ({}),
-      signal: ac.signal, fetcher: mockFetch, createSocket: makeMockSocket, idleUnloadMs: 0,
+      signal: ac.signal, fetcher: mockFetch, createSocket: () => (socket = makeMockSocket()), idleUnloadMs: 0,
     });
 
     const job = service.start({ prompt: 'a girl in rain', engine: 'anima-aesthetic' }, { channel: 'web' });
@@ -134,6 +135,21 @@ test('#02 TaskHub cancel propagates to drawing service and releases GPU lease cl
 
     const task = [...tasks.tasks.values()].find(t => t.kind === 'image');
     assert.ok(task, 'drawing task should exist in TaskHub');
+
+    const emit = (type, node, value) => socket.emit('message', JSON.stringify({
+      type, data: { prompt_id: job.id, node, value, max: 8 },
+    }), false);
+    emit('executing', '458');
+    emit('progress', '458', 7);
+    assert.equal(service.status(job.id).stepMs, undefined);
+    emit('progress', '458', 8);
+    assert.ok(Number.isFinite(service.status(job.id).stepMs));
+    emit('executing', '464');
+    assert.equal(service.status(job.id).phase, '高清精修');
+    assert.equal(service.status(job.id).step, undefined);
+    assert.equal(tasks.tasks.get(task.id).progress, undefined);
+    emit('progress', '464', 1);
+    assert.equal(service.status(job.id).stepMs, undefined);
 
     // Cancel from Task Center (not drawing.cancel directly)
     tasks.cancel(task.id);
@@ -295,10 +311,10 @@ test('#07 WorkspaceStore keeps memory & revision untouched when disk save fails'
   const scope = JSON.stringify(['web', 'avatar.png', '', 'chat-1']);
   const initialRev = store.memory(scope).revision;
   let failSave = true;
-  const origSave = store.save.bind(store);
-  store.save = async (snapshot) => {
+  const origWrite = store._writeAtomic.bind(store);
+  store._writeAtomic = async (snapshot) => {
     if (failSave) throw new Error('ENOSPC: no space left on device');
-    return origSave(snapshot);
+    return origWrite(snapshot);
   };
 
   await assert.rejects(

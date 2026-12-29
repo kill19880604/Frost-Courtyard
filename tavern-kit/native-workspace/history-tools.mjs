@@ -1,0 +1,82 @@
+import fs from 'node:fs';import path from 'node:path';
+import {revisionOf,withSessionLock} from '../core/session-repository.mjs';
+import {readGroupSnapshot,editGroupSnapshot,insertGroupDocument,createGroupDocument} from '../core/group-sessions.mjs';
+import {openHistoryWindow,readHistoryWindow} from '../core/history-window.mjs';
+import {createChatDrafts} from './chat-drafts.mjs';
+import {independentChatBytes,publishChatBytes,nativeGroupMessage} from './session-writes.mjs';
+const cap=16*1024*1024;
+export const historyToolRoutes={
+ 'recent-list':[],'group-message-open':['groupId','groupRevision','historyId','revision','line'],'group-message-save':['groupId','groupRevision','historyId','revision','line','text'],'group-draft-get':['groupId','historyId','groupRevision'],'group-draft-put':['groupId','historyId','groupRevision','text','revision','operationId'],'group-create':['operationId','name','members'],'group-members':['groupId','groupRevision','members'],'group-chat-new':['groupId','groupRevision','operationId'],'group-list':[],'group-read':['groupId'],'group-window':['groupId','historyId','groupRevision','revision','end'],'group-choose':['groupId','historyId','groupRevision'],'group-title':['groupId','groupRevision','title'],
+ 'history-export':['roleId','groupId','groupRevision','historyId','revision'],'history-import':['roleId','groupId','groupRevision','operationId','data'],'history-branch':['roleId','groupId','groupRevision','historyId','revision','end','operationId'],
+};
+const fail=(status,msg)=>{throw Object.assign(Error(msg),{status,code:'native-history'});};
+const same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
+const safe=s=>typeof s==='string'&&s.length&&s.length<=225&&!/[\\/:*?"<>|\x00-\x1f]/.test(s)&&!s.startsWith('.')&&!/[. ]$/.test(s)&&!/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(s);
+function item(file,kind='file',optional=false){
+ const st=fs.lstatSync(file,{throwIfNoEntry:false});if(optional&&!st)return null;
+ if(!st||st.isSymbolicLink()||!same(fs.realpathSync.native(file),path.resolve(file))||(kind==='file'?!st.isFile()||st.nlink!==1:!st.isDirectory()))fail(409,'资料不存在或不是当前账号的普通原位文件。');return st;
+}
+const stable=f=>{const a=item(f);if(a.size>cap)fail(413,'历史超过单次导入或导出的 16 MiB 上限。');const fd=fs.openSync(f,'r');try{const sig=s=>[s.dev,s.ino,s.mtimeNs,s.ctimeNs,s.size].join(':');const before=fs.fstatSync(fd,{bigint:true});const bytes=fs.readFileSync(fd);if(bytes.length>cap||sig(before)!==sig(fs.fstatSync(fd,{bigint:true}))||sig(before)!==sig(fs.lstatSync(f,{bigint:true})))fail(409,'资料正在变动，请刷新后重试。');return bytes;}finally{fs.closeSync(fd);}};
+function decoded(s){if(typeof s!=='string'||!s.length||s.length>Math.ceil(cap/3)*4)fail(413,'导入文件为空或大于 16 MiB。');const b=Buffer.from(s,'base64');if(b.toString('base64')!==s||b.length>cap)fail(400,'导入数据不完整。');return b;}
+export function createHistoryTools({resolveDirs,profileRoot,catalog,historyList,actorDirectory,historyFile}){
+ function dirs(){const d=resolveDirs(['groups','groupChats']);return {...d,backups:path.join(profileRoot,'backups')};}
+ function guards(d){for(const [root,leaf] of [[d.groups,'.frost-group-operation'],[d.groups,'.frost-operation-receipts'],[d.groupChats,'.frost-incoming'],[profileRoot,'backups']]){
+    const f=path.join(root,leaf),exists=fs.lstatSync(f,{throwIfNoEntry:false});if(!exists)continue;
+    if(leaf==='.frost-group-operation'){fail(409,'这组会话有未结束的事务，先恢复该事务，未替你写入。');}item(f,'dir');}
+ }
+ function getGroup(d,id){if(!safe(id))fail(400,'分组身份无效。');guards(d);const s=item(path.join(d.groups,id+'.json'));if(s.size>2*1024*1024)fail(413,'群组索引超过 2 MiB。');return readGroupSnapshot(d,id);}
+ function groupView(g){return {id:g.group.id,title:typeof g.group.name==='string'?g.group.name:g.group.id,revision:g.revision,active:g.group.chat_id,chats:g.group.chats,disabledMembers:Array.isArray(g.group.disabled_members)?g.group.disabled_members:[],members:Array.isArray(g.group.members)?g.group.members.filter(s=>typeof s==='string').slice(0,512):[]};}
+ function groupContext(b,needFile=true,receiptName=null){const d=dirs(),g=getGroup(d,b.groupId);if(g.revision!==b.groupRevision&&(!receiptName||!g.group.chats.includes(receiptName)))fail(409,'群资料已更新，未继续使用旧索引。');
+    let chat,file;if(needFile){if(!safe(b.historyId)||!b.historyId.endsWith('.jsonl'))fail(400,'群会话名称无效。');chat=b.historyId.slice(0,-6);if(!g.group.chats.includes(chat))fail(404,'此群不拥有所选历史。');file=path.join(d.groupChats,b.historyId);item(file);}
+    return {d,g,chat,file};
+ }
+ function listGroups(){const d=dirs();guards(d);const files=fs.readdirSync(d.groups,{withFileTypes:true}).filter(e=>e.isFile()&&e.name.endsWith('.json')&&safe(e.name));if(files.length>4096)fail(413,'群列表超出可安全列出范围。');
+    return files.map(e=>{const id=e.name.slice(0,-5);try{const v=groupView(getGroup(d,id));return {id,title:v.title,chatCount:v.chats.length,memberCount:v.members.length};}catch{return {id,title:id,unsupported:true};}});}
+ function chooseMembers(members){const available=new Set(catalog().map(x=>x.id));if(!Array.isArray(members)||members.length<1||members.length>64||new Set(members).size!==members.length||members.some(x=>!available.has(x)))fail(400,'成员必须来自当前账号的可见角色卡（1—64 个，不能重复）。');return members;}
+ function newBytes(id){return Buffer.from(JSON.stringify({chat_metadata:{integrity:id}})+'\n');}
+ function operation(id){if(typeof id!=='string'||!/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/.test(id))fail(400,'操作编号无效。');return id;}
+ function conditional(b){if((b.groupId!=null)===(b.roleId!=null))fail(400,'必须选择且只选择一个具体角色或群身份。');if(b.groupId==null&&b.groupRevision!==undefined)fail(400,'角色会话不能混入群索引。');}
+ return async(name,b)=>{
+  if(name==='group-draft-get'||name==='group-draft-put'){
+    const {file,g}=groupContext(b);
+    const store=createChatDrafts({profileRoot,historyFile:(scope,history)=>{if(scope!=='group:'+g.group.id||history!==b.historyId)fail(403,'草稿范围不符。');return file;}});
+    const args={...b,roleId:'group:'+g.group.id};return name==='group-draft-get'?store.get(args):store.save(args);
+  }
+  if(name==='group-message-open'||name==='group-message-save'){
+    const {g}=groupContext(b);const actor=g.group.members?.find(id=>!(g.group.disabled_members||[]).includes(id));if(!actor)fail(422,'没有可用群成员，先修复当前群目录。');
+    return nativeGroupMessage(profileRoot,{...b,roleId:actor},{save:name==='group-message-save'});
+  }
+  if(name==='group-list')return listGroups();
+  if(name==='group-create'){
+    const d=dirs();guards(d);if(typeof b.name!=='string'||!b.name.trim()||b.name.trim().length>160||/[\x00-\x1f]/.test(b.name))fail(400,'请填写群名称。');const id=operation(b.operationId);
+    return groupView(createGroupDocument(d,{operationId:id,name:b.name.trim(),members:chooseMembers(b.members),bytes:newBytes(id)}));
+  }
+  if(name==='group-members'){const {d,g}=groupContext(b,false),members=chooseMembers(b.members),disabled=Array.isArray(g.group.disabled_members)?g.group.disabled_members.filter(x=>members.includes(x)):[];return groupView(editGroupSnapshot(d,{id:g.group.id,frostRevision:g.revision,members,disabled_members:disabled}));}
+  if(name==='group-chat-new'){const id=operation(b.operationId),target='新聊天-'+id,{d,g}=groupContext(b,false,target);const r=insertGroupDocument(d,{id:g.group.id,groupRevision:b.groupRevision,name:target,bytes:newBytes(id),operationId:id});return {group:groupView(r),historyId:target+'.jsonl'};}
+  if(name==='group-read'){const d=dirs();return groupView(getGroup(d,b.groupId));}
+  if(name==='recent-list'){
+    const all=[];let count=0;for(const role of catalog())for(const h of historyList(role.id)){if(++count>60000)fail(413,'会话目录超过本次可用扫描限制，请按角色查看。');all.push({roleId:role.id,historyId:h.id,label:h.label,owner:role.label,modifiedMs:h.modifiedMs});}
+    for(const f of listGroups()){if(f.unsupported)continue;const d=dirs(),g=groupView(getGroup(d,f.id));for(const chat of g.chats){if(++count>60000)fail(413,'群会话目录过大。');if(!safe(chat+'.jsonl'))continue;const st=item(path.join(d.groupChats,chat+'.jsonl'),'file',true);if(st)all.push({groupId:g.id,historyId:chat+'.jsonl',label:chat,owner:g.title,modifiedMs:st.mtimeMs});}}
+    return {total:all.length,items:all.sort((a,b)=>b.modifiedMs-a.modifiedMs||a.historyId.localeCompare(b.historyId)).slice(0,75)};
+  }
+  if(name==='group-window'){const {file}=groupContext(b);if(b.end!==undefined&&!b.revision)fail(400,'翻页缺少原版本。');return b.revision?readHistoryWindow(file,{revision:b.revision,end:b.end,limit:24}):openHistoryWindow(file,{limit:24});}
+  if(name==='group-title'||name==='group-choose'){
+    const select=name==='group-choose',{d,g,chat}=groupContext(b,select);
+    if(!select&&(typeof b.title!=='string'||!b.title.trim()||b.title.length>160||/[\x00-\x1f]/.test(b.title)))fail(400,'请填写 1 至 160 字的群名。');
+    // Outside these two explicit user operations no legacy group is normalized at read time.
+    return groupView(editGroupSnapshot(d,{id:g.group.id,frostRevision:g.revision,...(select?{chat_id:chat}:{name:b.title.trim()})}));
+  }
+  conditional(b);const group=b.groupId!=null,importing=name==='history-import',ctx=group?groupContext(b,!importing,name==='history-branch'||importing?(importing?'导入-':'分支-')+b.operationId:null):null;
+  const file=importing?null:(group?ctx.file:historyFile(b.roleId,b.historyId));
+  if(name==='history-export'){const blob=stable(file);if(revisionOf(blob)!==b.revision)fail(409,'历史版本已变，未导出错误版本。');return {filename:b.historyId,bytes:blob.length,sha256:b.revision,data:blob.toString('base64')};}
+  if(name!=='history-import'&&name!=='history-branch')fail(404,'未提供此会话操作。');
+  if(typeof b.operationId!=='string'||!/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/.test(b.operationId))fail(400,'会话操作缺少唯一编号。');
+  const target=(importing?'导入-':'分支-')+b.operationId,make=()=>{
+     const source=importing?decoded(b.data):stable(file);if(!importing&&revisionOf(source)!==b.revision)fail(409,'原会话已变，未创建分支。');
+     return independentChatBytes(source,{id:b.operationId,...(importing?{}:{end:b.end})});
+  };
+  if(group){const bytes=make();const r=insertGroupDocument(ctx.d,{id:ctx.g.group.id,groupRevision:b.groupRevision,name:target,bytes,operationId:b.operationId,...(!importing?{parentId:ctx.chat,parentRevision:b.revision}:{})});return {groupId:b.groupId,groupRevision:r.revision,historyId:target+'.jsonl',revision:revisionOf(bytes)};}
+  const directory=actorDirectory(b.roleId,{create:true}),output=path.join(directory,target+'.jsonl');return withSessionLock(output,()=>({...publishChatBytes(output,make()),roleId:b.roleId,historyId:target+'.jsonl'}));
+ };
+}
+

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "textPolicySha256": "f587c658328379abcf09b05a34a7a92407df38de3fb9b3cdd9eaad77fce7cd57",
+  "gitSource": "record checkout SHA plus the full source inventory for each build; do not advertise a dirty tree as a clean tag",
+  "node": "24.20.0",
+  "nodeWindowsX64Sha256": "5c976096e04e5c2c1f091938926234cc9fbebfe9787ddd149351b3b0ecc707b5",
+  "npm": "11.19.0",
+  "rust": "1.100.1",
+  "target": "x86_64-pc-windows-msvc",
+  "st": {
+    "repository": "https://github.com/SillyTavern/SillyTavern.git",
+    "upstream": "06bde939fb1e9c4c8d8641d810f0a916b5bce127",
+    "tree": "723764b4c6396506feb49a5a37588f0c67fb88a4",
+    "patchSha256": "aa29ab0f15bfadcd7fb4fdac3dfef515fdeb669ec2a0e33ddccbd129c29079d4",
+    "licenseSha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+    "packageLockSha256": "5ee4095a82d2b326e30290480b33529553cba60d2f418bc086ed3c08d874d888"
+  },
+  "locks": {
+    "desktop-app/package-lock.json": "283f01749ba5b0cbf1fc45fa97024394b6529a13defb5fb79673d340f87eaccd",
+    "desktop-app/src-tauri/Cargo.lock": "19c43aebaae1152932d9a977ec71783f517cee65ffd6858e7371d8d1a9e94f07",
+    "tavern-kit/package-lock.json": "5009d2f93fbbd4e2ae701bac452639105d6b3696ebd678774337df350af9eace"
+  },
+  "seeds": {
+    "anima-preview.json": "a79f98ad48340cc1cad040e596378686bac2de76d886dcc5a91221d68dcc1473",
+    "anima-quality.json": "d8cc16d8dc0a7fcf50a18441eee210f3a442feb912ecedf7b962ca29f6969b43"
+  }
+}

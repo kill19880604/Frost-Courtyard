@@ -1,4 +1,5 @@
-import { BRIDGE, bridge } from './bridge-client.js';
+import { drawingDirectoryState } from './drawing-read-state.js';
+import { BRIDGE, bridge, withBridgeToken } from './bridge-client.js';
 
 const MAX_ACTIVE_LORAS = 3;
 const SWAP_OR_R18_RE = /(?:换装|便服|私服|泳装|比基尼|内衣|睡衣|半脱|脱衣|全裸|半裸|裸体|裸露|露出|调酒师|R18|nsfw|explicit|nude|naked|topless|undress|bikini|lingerie)/i;
@@ -15,7 +16,7 @@ const KIND_LABEL = {
 };
 
 function loraThumbUrl(name) {
-    return `${BRIDGE}/api/drawing/loras/thumb?name=${encodeURIComponent(name)}`;
+    return withBridgeToken(`${BRIDGE}/api/drawing/loras/thumb?name=${encodeURIComponent(name)}`);
 }
 
 function engineTargetFamily(engine) {
@@ -36,6 +37,9 @@ export function setupDrawingLoraPanel({
     let catalog = { loras: [], chatBindings: {}, folders: { moss: '', anima: '' } };
     let activeList = []; // [{ key, name, alias, family, kind, trigger, strength, hasThumb }]
     let importing = false;
+    let phase = 'idle', lastSuccess = 0;
+    const details = host.closest('details');
+    const visible = () => !host.closest('section[hidden], section[inert]');
 
     host.innerHTML = `
         <div class="cw-lora-panel">
@@ -43,13 +47,13 @@ export function setupDrawingLoraPanel({
             <strong>多 LoRA 挂载与触发词（最多 3 枚）</strong>
             <div class="cw-lora-head-actions"></div>
           </div>
-          <p class="cw-drawing-caption cw-lora-auto-note">选中即默认启用：生图时自动挂载权重，并自动把缺失的触发词补进提示词（无需手动抄写）。</p>
+          <p class="cw-drawing-caption cw-lora-auto-note">正在读取本机目录…</p>
           <p class="cw-drawing-caption cw-lora-warn" role="status" hidden></p>
           <div class="cw-lora-active" aria-label="已挂载 LoRA 槽位"></div>
           <div class="cw-lora-shelf" aria-label="本机可用 LoRA 列表"></div>
           <div class="cw-lora-chat-bind" hidden></div>
           <details class="cw-lora-import">
-            <summary>从魔搭直连导入 LoRA（国内直连 · 零代理流量）</summary>
+            <summary>直连导入 LoRA</summary>
             <div class="cw-lora-import-body">
               <p class="cw-drawing-caption">仅接收 modelscope.cn 的 .safetensors 直链，或手动放入 <code>loras/moss</code>、<code>loras/anima</code> 与 <code>loras/krea2</code> 后点刷新。</p>
               <label>魔搭 .safetensors 链接<input type="url" class="cw-lora-url" placeholder="https://modelscope.cn/models/.../resolve/master/xxx.safetensors"></label>
@@ -75,6 +79,7 @@ export function setupDrawingLoraPanel({
 
     const q = sel => host.querySelector(sel);
     const headActions = q('.cw-lora-head-actions');
+    let scanError = '', scanned = false;
     const warnEl = q('.cw-lora-warn');
     const activeEl = q('.cw-lora-active');
     const shelfEl = q('.cw-lora-shelf');
@@ -86,7 +91,7 @@ export function setupDrawingLoraPanel({
     const triggerInput = q('.cw-lora-import-trigger');
     const importStatus = q('.cw-lora-import-status');
 
-    const refreshBtn = button('刷新 LoRA', 'rotate', () => void load());
+    const refreshBtn = button('刷新 LoRA', 'rotate', () => void load({ force: true }));
     headActions.append(refreshBtn);
 
     const importBtn = button('魔搭直连下载', '', async () => {
@@ -155,7 +160,7 @@ export function setupDrawingLoraPanel({
         const engine = getEngine();
         const brief = getBrief();
         const swapOrR18 = SWAP_OR_R18_RE.test(brief);
-        const notes = [];
+        const notes = scanError ? [scanError] : [];
         for (const item of activeList) {
             if (!isCompatible(item.family, engine)) {
                 notes.push(`「${item.alias}」属于 ${FAMILY_LABEL[item.family] || item.family}，与当前引擎底模不兼容，请先移出或切换引擎。`);
@@ -173,7 +178,10 @@ export function setupDrawingLoraPanel({
             activeEl.replaceChildren();
             const empty = document.createElement('p');
             empty.className = 'cw-drawing-caption cw-lora-empty';
-            empty.textContent = '当前未挂载 LoRA（下方点选即可叠加，最多 3 枚；支持角色 + 画风组合）。';
+            empty.textContent = !scanned || !catalog.loras.length ? '' :
+                catalog.loras.some(item => isCompatible(item.family, getEngine())) ? '选择兼容的权重即可挂载，自动加入触发词。' :
+                '当前模型暂无匹配权重。请切换到下方卡片标注的模型。';
+            empty.hidden = !empty.textContent;
             activeEl.append(empty);
             return;
         }
@@ -272,7 +280,11 @@ export function setupDrawingLoraPanel({
                     if (found) Object.assign(found, updated);
                     saveMetaBtn.textContent = '已记住';
                     setTimeout(() => { saveMetaBtn.textContent = '记住配置'; }, 1200);
-                } catch {}
+                } catch (err) {
+                    saveMetaBtn.textContent = '保存失败';
+                    window.toastr?.error?.('保存 LoRA 配置失败：' + (err?.message || err));
+                    setTimeout(() => { saveMetaBtn.textContent = '记住配置'; }, 1600);
+                }
                 finally { saveMetaBtn.disabled = false; }
             });
 
@@ -285,11 +297,27 @@ export function setupDrawingLoraPanel({
 
     function renderShelf() {
         const engine = getEngine();
-        if (!catalog.loras.length) {
-            const folderHint = engine === 'mossyume'
-                ? 'ComfyUI_windows_portable\\ComfyUI\\models\\loras\\moss'
-                : 'ComfyUI_windows_portable\\ComfyUI\\models\\loras\\anima';
-            shelfEl.innerHTML = `<p class="cw-drawing-caption cw-lora-empty">本机尚未放入 LoRA。可直接将 .safetensors 文件（可附同名 .png/.webp 预览图）放入 <code>${folderHint}</code> 后点「刷新 LoRA」，或展开下方「魔搭直连导入」。</p>`;
+        const total = catalog.loras.length;
+        const compatible = catalog.loras.filter(item => isCompatible(item.family, engine)).length;
+        const counts = Object.entries(FAMILY_LABEL).map(([key, label]) => {
+            const count = catalog.loras.filter(item => item.family === key).length;
+            return count ? label + ' × ' + count : '';
+        }).filter(Boolean);
+        host.dataset.loadState = phase;
+        const when = lastSuccess ? '上次成功 ' + new Date(lastSuccess).toLocaleTimeString() : '';
+        q('.cw-lora-auto-note').textContent = [scanned ? counts.join('　') : '', phase === 'loading' ? '正在读取本机目录…' : '', when].filter(Boolean).join('　');
+        details?.querySelector('.cw-lora-total')?.replaceChildren(scanned
+            ? '本机 ' + total + ' · 当前可用 ' + compatible + ' · 已启用 ' + activeList.length + (phase === 'stale' ? '（上次目录）' : '')
+            : phase === 'error' ? '目录读取失败' : phase === 'loading' ? '读取中' : '待扫描');
+        if (!scanned) return;
+        if (!total) {
+            const folderHint = 'ComfyUI/models/loras/' + engineTargetFamily(engine);
+            const emptyP = document.createElement('p');
+            emptyP.className = 'cw-drawing-caption cw-lora-empty';
+            const codeEl = document.createElement('code');
+            codeEl.textContent = folderHint;
+            emptyP.append('本机尚未放入 LoRA。可直接将 .safetensors 文件（可附同名 .png/.webp 预览图）放入 ', codeEl, ' 后点「刷新 LoRA」，或展开下方「魔搭直连导入」。');
+            shelfEl.replaceChildren(emptyP);
             return;
         }
         const sorted = [...catalog.loras].sort((a, b) => {
@@ -321,11 +349,12 @@ export function setupDrawingLoraPanel({
             const title = document.createElement('strong');
             title.textContent = item.alias;
             const sub = document.createElement('small');
-            sub.textContent = `${FAMILY_LABEL[item.family] || item.family} · ${KIND_LABEL[item.kind] || '角色'} · ${item.sizeMB}MB`;
+            const model = { moss: 'MossYume', anima: 'Anima', krea2: 'Krea 2' }[item.family] || '未识别';
+            sub.textContent = [model, KIND_LABEL[item.kind] || '角色', item.sizeMB + ' MB'].join(' · ');
             info.append(title, sub);
             const state = document.createElement('span');
             state.className = 'cw-lora-pick-tag';
-            state.textContent = active ? '已挂载' : compat ? '挂载' : '异底模';
+            state.textContent = active ? '已挂载' : compat ? '挂载' : '不兼容';
             card.append(info, state);
             card.addEventListener('click', () => toggleActive(item));
             return card;
@@ -369,7 +398,11 @@ export function setupDrawingLoraPanel({
                 else delete catalog.chatBindings[char.avatar];
                 bindBtn.textContent = '已保存';
                 setTimeout(() => { bindBtn.textContent = '保存聊天绑定'; }, 1200);
-            } catch {}
+            } catch (err) {
+                bindBtn.textContent = '保存失败';
+                window.toastr?.error?.('保存聊天 LoRA 绑定失败：' + (err?.message || err));
+                setTimeout(() => { bindBtn.textContent = '保存聊天绑定'; }, 1600);
+            }
             finally { bindBtn.disabled = false; }
         });
         row.append(sel, str, bindBtn);
@@ -384,22 +417,17 @@ export function setupDrawingLoraPanel({
         renderChatBinding();
     }
 
-    async function load() {
-        try {
-            const data = await bridge('/api/drawing/loras');
-            catalog = {
-                loras: Array.isArray(data?.loras) ? data.loras : [],
-                chatBindings: data?.chatBindings && typeof data.chatBindings === 'object' ? data.chatBindings : {},
-                folders: data?.folders || { zImage: '', anima: '' },
-            };
-            // Sync active metadata with freshly scanned catalog
-            activeList = activeList.map(entry => {
-                const fresh = findByName(entry.name);
-                return fresh ? { ...entry, alias: fresh.alias, family: fresh.family, hasThumb: fresh.hasThumb } : entry;
-            });
-        } catch {}
-        render();
-    }
+    const directory = drawingDirectoryState({read:()=>bridge('/api/drawing/loras'),changed:state=>{
+        ({phase,lastSuccess,scanned,scanError}=state);render();
+    },accepted:data=>{
+        catalog={loras:data.loras,chatBindings:data.chatBindings && typeof data.chatBindings==='object'?data.chatBindings:{},folders:data.folders||{moss:'',anima:''}};
+        activeList=activeList.map(entry=>{const fresh=findByName(entry.name);
+            return fresh?{...entry,alias:fresh.alias,family:fresh.family,hasThumb:fresh.hasThumb}:entry;});
+    }});
+    function load(options){return directory.load(options);}
+    function leave(){directory.leave();}
+    details?.addEventListener('toggle', () => { if (details.open && phase === 'idle' && visible()) void load(); });
+    document.addEventListener('cw:bridge-connected', () => { if (scanError && visible()) void load(); });
 
     function setSelected(list = []) {
         const normalized = (Array.isArray(list) ? list : []).filter(item => item && item.name).slice(0, MAX_ACTIVE_LORAS);
@@ -429,6 +457,7 @@ export function setupDrawingLoraPanel({
 
     return {
         load,
+        leave,
         render,
         setEngine,
         setSelected,

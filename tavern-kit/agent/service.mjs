@@ -5,6 +5,8 @@ import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { tools, catalog, steps, validatePlan } from './catalog.mjs';
 import { createExecutors } from './executors.mjs';
+import { gpuBudget } from '../core/model-registry.mjs';
+import { CHAT_IMAGES } from '../../extensions/courtyard-workspace/media-profiles.js';
 import { ANIMA_PROMPT_RULES, SCENE_RULES } from '../../extensions/courtyard-workspace/drawing-prompts.js';
 import { classifyOutfitIntent, EXPANDED_CLOTHING_ACCESSORY_RE } from '../../extensions/courtyard-workspace/drawing-conflicts.js';
 
@@ -25,8 +27,26 @@ function sanitizeArchiveCharacterForIntent(row, intent) {
   return { name: row.name, englishName: row.englishName, work: row.work, booruTag: row.booruTag, slots, worldHint: row.worldHint };
 }
 
-export function createAgentService({ root, tasks, workspace, search, characterArchive, loraCatalog, resolveContext, changed = () => {}, executors = createExecutors({ root, search, loraCatalog }) }) {
+export function createAgentService({
+  root, tasks, resourceManager = null, ensureEngine = null, workspace, search, characterArchive, loraCatalog, resolveContext,
+  changed = () => {}, beforeStep = null, afterStep = null, failedStep = null,
+  executors = createExecutors({ root, search, loraCatalog, ensureEngine: resourceManager ? null : ensureEngine, managedResources: Boolean(resourceManager) }),
+}) {
   const pending = new Map();
+  async function executeMedia(step, args, context, task, signal, phase) {
+    const engine = step === 'speech' ? 'voice' : 'comfyui';
+    const profile = CHAT_IMAGES[args.mode || context.config?.imageMode || 'preview']?.engine;
+    if (ensureEngine) {
+      phase(engine === 'voice' ? '唤醒本机语音服务' : '唤醒本机绘图服务');
+      await ensureEngine(engine, { signal });
+    }
+    return resourceManager.withGpuLease({
+      engine, existingTask: task, signal, ...gpuBudget(engine, profile),
+    }, ({ setMeta, task: owner }) => executors[step](args, context, {
+      signal, phase, setMeta,
+      timings: voiceTiming => tasks.update((task || owner).id, { voiceTiming }),
+    }));
+  }
   const skills = ['tavern-search', 'tavern-image', 'tavern-speech'].map(name => {
     const flow = fs.readFileSync(path.join(root, 'tavern-kit/agent/skills', name, 'SKILL.md'), 'utf8');
     return { name, text: name === 'tavern-image' ? [flow, SCENE_RULES, ANIMA_PROMPT_RULES].join('\n\n') : flow };
@@ -40,11 +60,12 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
   const shutdown = new AbortController();
   async function invoke(context, tool, args, id, clientSignal) {
     if (context.state.cancelled) throw Error('本轮工具已停止，请重新发送请求。');
-    const hash = createHash('sha256').update(JSON.stringify([tool, args])).digest('hex'), runs = context.state.runs ??= [];
-    const previous = runs.find(run => run.id === id);
+    const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])])) : value;
+    const hash = createHash('sha256').update(JSON.stringify([tool, canonical(args)])).digest('hex'), runs = context.state.runs ??= [];
+    const previous = runs.find(run => run.id === id) || runs.find(run => run.tool === tool && run.hash === hash && (['done','running'].includes(run.status) || run.uncertain));
     if (previous) {
       if (previous.hash !== hash) throw Error('同一调用编号不能用于不同参数。');
-      if (pending.has(context.key + ':' + id)) return pending.get(context.key + ':' + id);
+      if (pending.has(context.key + ':' + previous.id)) return pending.get(context.key + ':' + previous.id);
       if (previous.status === 'done') return previous.result;
       throw Error(previous.error || '上次调用未确认完成，请核对任务记录。');
     }
@@ -80,21 +101,90 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
         const next = report(context).missing[0];
         if (!step || step !== next) throw Error(next ? '请先完成计划中的 ' + next + '。' : '本轮计划未要求此操作，请勿自行生成。');
         if (runs.filter(r => r.tool === tool).length > 2) throw Error('此工具本轮已尝试两次，请说明未完成原因。');
-        task = tasks.create({ kind: step === 'speech' ? 'audio' : step, label: context.origin.name, channel: context.channel, scope: context.key, origin: context.origin, cancellable: true, phase: '准备工具' });
+        const stepKind = step === 'speech' ? 'audio' : step;
+        const stepLabel = step === 'speech' ? '本机语音' : step === 'image' ? '本机绘图' : '联网搜索';
+        const stepPayload = {
+          step,
+          args,
+          channel: context.channel,
+          origin: context.origin ? { ...context.origin } : null,
+          config: context.config ? { ...context.config } : {},
+        };
+        if (context.parentTaskId && tasks.upsertStep) {
+          try {
+            tasks.upsertStep(context.parentTaskId, {
+              id: run.id,
+              kind: stepKind,
+              label: stepLabel,
+              status: 'running',
+              phase: '准备工具',
+              payload: stepPayload,
+            });
+          } catch {}
+        }
+        if (step === 'search' && context.state.loginTainted && !args?.requiresLogin && args?.provider !== 'chrome') {
+          throw Error('本轮已读取本机登录态页面，为防止敏感内容外泄已拦截自动公网检索，请直接向用户汇报已读取结果。');
+        }
+        if (step === 'search' && (args?.requiresLogin || args?.provider === 'chrome')) {
+          context.state.loginTainted = true;
+        }
+        if (typeof beforeStep === 'function') {
+          await beforeStep({ step, args, context, run });
+        }
+        task = tasks.create({ kind: stepKind, label: context.origin.name, channel: context.channel, scope: context.key, origin: context.origin, cancellable: true, phase: '准备工具', ...(context.parentTaskId ? { parentTaskId: context.parentTaskId } : {}) });
         let ticks = 0;
         timer = setInterval(() => {
           if (task.status === 'cancelling' || context.state.cancelled) controller.abort();
           if (++ticks % 15 === 0) { tasks.heartbeat(task.id); tasks.update(task.id, {}); }
         }, 1000); timer.unref();
-        const phase = text => { run.phase = text; tasks.update(task.id, { phase: text }); changed(context); };
-        if (step !== 'search') { await tasks.acquire(task.id, { signal }); ownsGpu = true; }
-        run.result = await executors[step](args, context, { signal, phase });
+        const phase = text => {
+          run.phase = text;
+          tasks.update(task.id, { phase: text });
+          if (context.parentTaskId && tasks.upsertStep) {
+            try { tasks.upsertStep(context.parentTaskId, { id: run.id, phase: text }); } catch {}
+          }
+          changed(context);
+        };
+        if (step !== 'search' && resourceManager) {
+          run.result = await executeMedia(step, args, context, task, signal, phase);
+        } else {
+          if (step !== 'search') { await tasks.acquire(task.id, { signal, engine: step === 'speech' ? 'voice' : 'comfyui' }); ownsGpu = true; }
+          run.result = await executors[step](args, context, { signal, phase });
+        }
         if (run.result.artifact) await workspace.addMedia({ ...run.result.artifact, channel: context.channel, origin: context.origin, created: Date.now() });
-        run.status = 'done'; tasks.update(task.id, { status: 'done' }); return run.result;
+        if (typeof afterStep === 'function') {
+          await afterStep({ step, args, context, run, result: run.result });
+        }
+        run.status = 'done';
+        tasks.update(task.id, { status: 'done', ...(run.result.artifact ? { artifacts: [run.result.artifact] } : {}) });
+        if (context.parentTaskId && tasks.upsertStep) {
+          try {
+            tasks.upsertStep(context.parentTaskId, {
+              id: run.id,
+              status: 'done',
+              phase: '已完成',
+              ...(run.result.artifact ? { artifact: run.result.artifact } : {}),
+            });
+          } catch {}
+        }
+        return run.result;
       } catch (error) {
         run.status = signal.aborted ? 'cancelled' : 'failed'; run.error = error.message;
+        if (failedStep && tool !== 'tavern_plan') await failedStep({ step: Object.keys(steps).find(k => steps[k] === tool), context, run, error, outputObserved: Boolean(run.result) });
         if (signal.aborted || error.resourceUnconfirmed) error.retryable = false;
+        if (error.resourceUnconfirmed) run.uncertain = true;
         if (task) tasks.update(task.id, { status: run.status, error: error.message });
+        if (context.parentTaskId && tasks.upsertStep && tool !== 'tavern_plan') {
+          try {
+            tasks.upsertStep(context.parentTaskId, {
+              id: run.id,
+              status: run.status,
+              phase: run.status === 'cancelled' ? '已取消' : '未完成',
+              error: error.message,
+              retryable: error.retryable !== false,
+            });
+          } catch {}
+        }
         if (error.resourceUnconfirmed) ownsGpu = false; // The lease expires instead of releasing an unconfirmed active generator.
         throw error;
       } finally {
@@ -117,5 +207,37 @@ export function createAgentService({ root, tasks, workspace, search, characterAr
     for (const skill of skills) server.registerResource(skill.name, 'tavern://skills/' + skill.name, { mimeType: 'text/markdown' }, async uri => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: skill.text }] }));
     return server;
   }, { maxRequestBodySize: 200000 });
-  return { catalog: () => ({ tools: catalog(), policy, skills }), handle: toNodeHandler(handler), close: async () => { shutdown.abort(); await Promise.allSettled(pending.values()); await handler.close(); }, invoke, report };
+  async function executeSingleStep({ step, args, context, task, signal: externalSignal, stepKey = '' }) {
+    if (!['search', 'image', 'speech'].includes(step) || !executors[step]) {
+      throw Error(`不支持分步重试的步骤类型：${step}`);
+    }
+    const signal = AbortSignal.any([shutdown.signal, externalSignal || new AbortController().signal, AbortSignal.timeout(600000)]);
+    const fakeRun = { id: stepKey || 'retry-' + Date.now() };
+    let outputObserved = false;
+    try {
+    if (typeof beforeStep === 'function') await beforeStep({ step, args, context, run: fakeRun });
+    const phase = text => { if (task) tasks.update(task.id, { phase: text }); };
+    let result;
+    if (step !== 'search' && resourceManager) {
+      result = await executeMedia(step, args, context, task, signal, phase);
+    } else {
+      let ownsGpu = false;
+      try {
+        if (step !== 'search' && task) { await tasks.acquire(task.id, { signal, engine: step === 'speech' ? 'voice' : 'comfyui' }); ownsGpu = true; }
+        result = await executors[step](args, context, { signal, phase });
+      } finally {
+        if (ownsGpu && task) tasks.release(task.id);
+      }
+    }
+    outputObserved = true;
+    if (result?.artifact) {
+      await workspace.addMedia({ ...result.artifact, channel: context.channel, origin: context.origin, created: Date.now() });
+    }
+    if (typeof afterStep === 'function') {
+      await afterStep({ step, args, context, run: fakeRun, result });
+    }
+    return result;
+    } catch (error) { if (failedStep) await failedStep({ step, context, run: fakeRun, error, outputObserved }); throw error; }
+  }
+  return { catalog: () => ({ tools: catalog(), policy, skills }), handle: toNodeHandler(handler), close: async () => { shutdown.abort(); await Promise.allSettled(pending.values()); await handler.close(); }, invoke, report, executeSingleStep };
 }

@@ -11,7 +11,7 @@ export function setupSpaceCleanup({ page, button }) {
     let files = [], total = 0, bytes = 0;
     const visible = () => files.filter(row => !types.value || row.category === types.value);
     const scanButton = button('重新扫描', 'rotate', scan);
-    const selectAll = button('选择当前列表', '', () => { for (const row of visible()) chosen.add(row.id); render(); });
+    const selectAll = button('选择当前列表', '', () => { for (const row of visible()) if (!row.keepReason) chosen.add(row.id); render(); });
     const clear = button('取消选择', '', () => { chosen.clear(); render(); });
     const clean = button('删除所选', 'trash', remove, 'cw-primary');
     q('.cw-task-tools').append(scanButton, selectAll, clear, clean);
@@ -20,11 +20,11 @@ export function setupSpaceCleanup({ page, button }) {
     function counts() {
         const selectedBytes = files.filter(row => chosen.has(row.id)).reduce((sum, row) => sum + row.bytes, 0);
         q('.cw-cleanup-summary').textContent = total
-            ? `可清理 ${total} 个 · ${humanSize(bytes)}${files.length < total ? ' · 当前列出 ' + files.length + ' 个' : ''} · 已选 ${chosen.size} 个`
+            ? `扫描到 ${total} 个 · ${humanSize(bytes)}${files.length < total ? ' · 当前列出 ' + files.length + ' 个' : ''} · 已选 ${chosen.size} 个`
             : '当前没有符合条件的文件。';
         clean.disabled = !chosen.size;
         clear.disabled = !chosen.size;
-        selectAll.disabled = !visible().some(row => !chosen.has(row.id));
+        selectAll.disabled = !visible().some(row => !row.keepReason && !chosen.has(row.id));
         return selectedBytes;
     }
     function render() {
@@ -33,11 +33,12 @@ export function setupSpaceCleanup({ page, button }) {
             const details = document.createElement('span'), name = document.createElement('strong'), location = document.createElement('small');
             const size = document.createElement('span');
             input.type = 'checkbox';
-            input.checked = chosen.has(row.id);
+            input.disabled=Boolean(row.keepReason);
+            input.checked = !input.disabled && chosen.has(row.id);
             input.addEventListener('change', () => { if (input.checked) chosen.add(row.id); else chosen.delete(row.id); counts(); });
             mark.className = 'cw-check-mark'; mark.setAttribute('aria-hidden', 'true');
             name.textContent = row.name;
-            location.textContent = row.label + ' · ' + row.path;
+            location.textContent = row.label + ' · ' + row.path + (row.keepReason?' · '+row.keepReason:'');
             size.textContent = humanSize(row.bytes);
             size.title = new Date(row.modified).toLocaleString('zh-CN');
             details.append(name, location);
@@ -56,7 +57,7 @@ export function setupSpaceCleanup({ page, button }) {
             const categories = new Map(files.map(row => [row.category, row.category === 'staging' ? '中断的文件写入' : row.label]));
             types.replaceChildren(new Option('全部类型', ''), ...[...categories].map(([id, label]) => new Option(label, id)));
             if (categories.has(old)) types.value = old;
-            const ids = new Set(files.map(row => row.id));
+            const ids = new Set(files.filter(row=>!row.keepReason).map(row => row.id));
             for (const id of chosen) if (!ids.has(id)) chosen.delete(id);
             render();
             if (showStatus) page.tell('');

@@ -1,0 +1,6 @@
+*
+!.gitignore
+!README.md
+!qualified-rust.mjs
+!qualified-web.mjs
+!upstream-build-sources.lock.json

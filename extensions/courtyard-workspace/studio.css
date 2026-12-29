@@ -134,8 +134,8 @@ html body.courtyard-studio .cw-home-intro h1 { margin: 0 0 10px; font-size: var(
 html body.courtyard-studio .cw-home-intro p { position: relative; max-width: 48ch; margin: 0 0 18px; line-height: 1.7; color: var(--cw-muted); }
 html body.courtyard-studio .cw-home-intro > div:first-child { position: relative; z-index: 1; }
 html body.courtyard-studio .cw-home-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-html body.courtyard-studio .cw-home-actions .cw-button { min-height: 44px; padding: 9px 14px; background: rgb(254 253 255 / 86%); border: 1px solid var(--cw-line); }
-html body.courtyard-studio .cw-home-actions .cw-button:first-child { background: var(--cw-accent); border-color: transparent; color: white; }
+html body.courtyard-studio .cw-home-actions .cw-button { min-height: 44px; padding: 9px 14px; background: var(--cw-soft-lens); border: 1px solid transparent; box-shadow: var(--cw-soft-edge); }
+html body.courtyard-studio .cw-home-actions .cw-button:first-child { background: var(--cw-dyed-lens, var(--cw-accent)); border-color: transparent; color: white; box-shadow: var(--cw-soft-edge); }
 html body.courtyard-studio .cw-home-emblem { position: absolute; display: grid; place-items: center; width: 250px; height: 250px; right: 32px; top: -28px; z-index: 0; color: #8f82bc; pointer-events: none; }
 html body.courtyard-studio .cw-home-emblem::before, html body.courtyard-studio .cw-home-emblem::after, html body.courtyard-studio .cw-home-emblem > span { content: ''; position: absolute; inset: 0; border: 1px solid rgb(143 130 188 / 26%); border-radius: 50%; }
 html body.courtyard-studio .cw-home-emblem::after { inset: 24px; border-color: rgb(248 208 157 / 60%); }

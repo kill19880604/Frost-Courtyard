@@ -327,13 +327,34 @@ html body.courtyard-workspace-v2 .cw-setting-fold[open] > summary {
 
 html body.courtyard-workspace-v2 .cw-settings-pane .checkbox_label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
-  gap: 12px;
+  gap: 6px 12px;
   text-align: left;
   padding: 8px 4px;
   border-bottom: 1px solid rgb(226 213 232 / 55%);
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane :is(.toggle-description, .notes, small) {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane > div:has(> .checkbox_label),
+html body.courtyard-workspace-v2 .cw-settings-pane .flex-container:has(> .checkbox_label) {
+  flex-wrap: wrap !important;
+  row-gap: 4px;
+}
+
+html body.courtyard-workspace-v2 .cw-settings-pane :is(.checkbox_label, .flex-container:has(> .checkbox_label)) > :is(.toggle-description, small) {
+  flex: 1 1 100% !important;
+  margin-inline-start: 30px;
 }
 
 html body.courtyard-workspace-v2 .cw-settings-pane .checkbox_label input[type='checkbox'] {

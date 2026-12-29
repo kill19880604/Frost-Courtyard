@@ -1,0 +1,50 @@
+{
+  "rawPrompt": "A silver firefly beside a glass bottle at dusk, violet reflected light.",
+  "model": "configured-work-sol-fixture",
+  "reference": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAAAAADhZOFXAAAADklEQVR42mM4AAUMlDEAwKIwAcWteRkAAAAASUVORK5CYII=",
+  "args": {
+    "engine": "anima-aesthetic",
+    "description": "玻璃瓶旁有一只银色萤火虫，保留紫色反光。",
+    "aspect": "512×768",
+    "activeLoras": [
+      {
+        "name": "anima/fixture.safetensors",
+        "strength": 0.62,
+        "trigger": "fixture_lighting",
+        "family": "anima",
+        "kind": "style"
+      }
+    ],
+    "background": "合成角色资料，暮色庭院。",
+    "negativePrompt": "blurry, duplicate lights"
+  },
+  "recipe": {
+    "engine": "anima-aesthetic",
+    "width": 512,
+    "height": 768,
+    "steps": 18,
+    "cfg": 4.5,
+    "sampler": "euler",
+    "scheduler": "normal",
+    "seed": 23017,
+    "negativePrompt": "blurry, duplicate lights",
+    "loras": [
+      {
+        "name": "anima/fixture.safetensors",
+        "strength": 0.62,
+        "trigger": "fixture_lighting"
+      }
+    ],
+    "hiresFix": true,
+    "hiresScale": 1.25,
+    "hiresSteps": 8,
+    "hiresDenoise": 0.28,
+    "references": [
+      {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png",
+        "title": "合成银色萤火虫",
+        "site": "local"
+      }
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "status": "source-provenance-only",
+  "target": "Windows x64",
+  "credentialPolicy": "Never import an OS user credential, private model weight, training/reference data or GGUF from a public restoration.",
+  "components": [
+    {
+      "id": "ComfyUI-source",
+      "kind": "upstream-source-archive",
+      "acquire": "https://codeload.github.com/Comfy-Org/ComfyUI/zip/63be2f9b82ad0dac88a7ceaa28a9cf3154125a18",
+      "bytes": 13499302,
+      "sha256": "e0b4b5ea7182b953787aaea5263af5365ec7616c0a56b14ab1dcc2f6e6b2e747",
+      "commit": "63be2f9b82ad0dac88a7ceaa28a9cf3154125a18",
+      "gitTree": "e97cf21f6237698867513a9091ef4be525771fe4",
+      "matchedGitBlobs": 1302,
+      "installPolicy": "source-only; dependencies, safe model loader and capability acceptance are separate"
+    },
+    {
+      "id": "Anima-plugin-source",
+      "kind": "upstream-source-archive",
+      "acquire": "https://codeload.github.com/GumGum10/comfyui-anima-3-8B/zip/381c13af328b958febf86c155d2f4b007cd0f55b",
+      "bytes": 3654335,
+      "sha256": "63d6a85b8b113347afb3591578028b139e22750f4741aba8e48b39ae16642a48",
+      "commit": "381c13af328b958febf86c155d2f4b007cd0f55b",
+      "gitTree": "caa1200f5389465a9e8684637f3c6f2513f008cd",
+      "matchedGitBlobs": 24,
+      "installPolicy": "source-only; dependencies, safe model loader and capability acceptance are separate"
+    },
+    {
+      "id": "GPT-SoVITS-source",
+      "kind": "upstream-source-archive",
+      "acquire": "https://codeload.github.com/RVC-Boss/GPT-SoVITS/zip/b4570b876f5c086819ba84e3215472733c6a7b70",
+      "bytes": 6899760,
+      "sha256": "ffdf9273348a58000cbed695aeaa4fd99f668451ef02cab5a59fe70a14bb8713",
+      "commit": "b4570b876f5c086819ba84e3215472733c6a7b70",
+      "gitTree": "84ead38920c91df40b5df211a11b1a5947050718",
+      "matchedGitBlobs": 282,
+      "installPolicy": "source-only; dependencies, safe model loader and capability acceptance are separate"
+    },
+    {
+      "id": "agy-windows-x64-1.6.4",
+      "kind": "vendor-cli",
+      "acquire": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-x64/cli_windows_x64.exe",
+      "bytes": 335365632,
+      "sha256": "a96005a611213c9136a0d54c3b842076c2ee93ee7fd40455e24bd84da1203018",
+      "sha512": "23a63ac81eac53b55b62f41638b684a38c80a961a875999e71a14279e6e338582264a270c1fa09871006522839c3af8dd1e22a980f14e6e6728c90fced14bb2c",
+      "authenticodePublisher": "Google LLC",
+      "installPolicy": "obtain from vendor, do not upload the executable, authorizations or home configuration; source verification does not enable execution"
+    },
+    {
+      "id": "ffmpeg-windows-gyan-9.1-essentials",
+      "kind": "vendor-archive",
+      "acquire": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+      "vendorDigestUrl": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip.sha256",
+      "bytes": 119467219,
+      "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+      "members": [
+        {
+          "name": "ffmpeg.exe",
+          "bytes": 110590976,
+          "sha256": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07"
+        },
+        {
+          "name": "ffprobe.exe",
+          "bytes": 110374912,
+          "sha256": "df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08"
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 35147,
+          "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+        },
+        {
+          "name": "README.txt",
+          "bytes": 43002,
+          "sha256": "693a04eb542211fceb84169b073578311c0fed751d716ff90806e0818c71e780"
+        }
+      ],
+      "authenticode": "binary files not signed",
+      "installPolicy": "obtain from fixed vendor asset; keep license; neither protocol exercise nor execution is implied; do not upload third-party binaries"
+    }
+  ]
+}

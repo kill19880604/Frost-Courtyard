@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import {downloadModelScope,permittedModelURL} from './model-transfer.mjs';
+import {managedInstallation,requireManagedEngine} from '../config/managed-execution.mjs';
+import {resolveTavernPaths} from '../config/paths.mjs';
 
 const GENERIC_TAGS = new Set([
   '1girl', '1boy', 'solo', 'looking at viewer', 'highres', 'absurdres', 'masterpiece', 'best quality',
@@ -11,6 +13,7 @@ const GENERIC_TAGS = new Set([
 
 const PREVIEW_EXTS = ['.webp', '.png', '.jpg', '.jpeg', '.preview.webp', '.preview.png', '.preview.jpg'];
 const MIME_BY_EXT = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+const BITS = Object.freeze({BOOL:8,I8:8,U8:8,I16:16,U16:16,I32:32,U32:32,I64:64,U64:64,F16:16,BF16:16,F32:32,F64:64,C64:64,F8_E4M3:8,F8_E4M3FNUZ:8,F8_E5M2:8,F8_E5M2FNUZ:8,F8_E8M0:8,E8M0:8,UE8:8,F4:4,FP4:4,F6_E3M2:6,F6_E2M3:6});
 const clean = (value, max = 240) => typeof value === 'string'
   ? value.normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, max)
   : '';
@@ -28,23 +31,36 @@ export function readSafetensorsHeader(filePath, { verifyData = false } = {}) {
     const jsonBuf = Buffer.alloc(headerLen);
     const bytesRead = fs.readSync(fd, jsonBuf, 0, headerLen, 8);
     if (bytesRead < headerLen) return null;
-    const parsed = JSON.parse(jsonBuf.toString('utf8'));
+    if(verifyData && jsonBuf[0]!==0x7b)return null;
+    const parsed = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(jsonBuf));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const metadata = parsed.__metadata__ && typeof parsed.__metadata__ === 'object' ? parsed.__metadata__ : {};
     const allKeys = Object.keys(parsed).filter(k => k !== '__metadata__');
     if (verifyData) {
       if (!allKeys.length) return null;
       const dataBytes = fileSize - 8 - headerLen;
-      let maxEnd = 0;
+      if(!Number.isSafeInteger(dataBytes) || dataBytes<=0)return null;
+      if('__metadata__' in parsed && (parsed.__metadata__===null || typeof parsed.__metadata__!=='object' || Array.isArray(parsed.__metadata__) || Object.values(parsed.__metadata__).some(v=>typeof v!=='string')))return null;
+      const intervals = [];
       for (const k of allKeys) {
         const entry = parsed[k];
         const offsets = entry?.data_offsets;
         if (!Array.isArray(offsets) || offsets.length !== 2) return null;
         const [start, end] = offsets;
-        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > dataBytes) return null;
-        if (end > maxEnd) maxEnd = end;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > dataBytes) return null;
+        if(!Object.hasOwn(BITS,entry.dtype) || !Array.isArray(entry.shape) || entry.shape.length>64 || entry.shape.some(v=>!Number.isSafeInteger(v)||v<0))return null;
+        let bitLength=entry.shape.includes(0)?0n:BigInt(BITS[entry.dtype]);
+        const wanted=BigInt(end-start)*8n;
+        for(const n of entry.shape){
+          bitLength*=BigInt(n);
+          if(bitLength>wanted && bitLength!==0n)return null;
+        }
+        if(bitLength!==wanted)return null;
+        intervals.push([start,end]);
       }
-      if (maxEnd === 0) return null;
+      intervals.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let cursor=0;
+      for(const [start,end] of intervals){if(start!==cursor)return null;cursor=end;}
+      if(cursor!==dataBytes)return null;
     }
     const keys = allKeys.slice(0, 60);
     return { metadata, keys };
@@ -153,9 +169,7 @@ function normalizeModelScopeUrl(rawUrl) {
   let parsed;
   try { parsed = new URL(String(rawUrl || '').trim()); }
   catch { throw Error('请输入有效的魔搭（modelscope.cn）HTTPS 下载链接。'); }
-  if (parsed.protocol !== 'https:' || !/^(?:www\.)?modelscope\.cn$/i.test(parsed.hostname) || parsed.username || parsed.password) {
-    throw Error('仅允许从国内直连源 modelscope.cn 导入 LoRA，避免消耗代理流量。');
-  }
+  permittedModelURL(parsed,true);
   // Support both /models/<owner>/<repo>/resolve/master/<file>.safetensors and /file/view/master?fileName=<file>.safetensors
   let downloadUrl = parsed.href;
   let filePath = '';
@@ -173,15 +187,39 @@ function normalizeModelScopeUrl(rawUrl) {
     }
   }
   const filename = path.basename(filePath).replace(/[^a-zA-Z0-9._\u4e00-\u9fa5 -]/g, '_');
-  if (!filename.toLowerCase().endsWith('.safetensors') || filename.startsWith('.')) {
+  if (!filename.toLowerCase().endsWith('.safetensors') || filename.startsWith('.') || /^(con|aux|prn|nul|com[0-9]|lpt[0-9])\./i.test(filename) || filename.length>180) {
     throw Error('LoRA 文件名无效。');
   }
   return { downloadUrl, filename };
 }
 
-export function createLoraCatalog({ root, storeFile }) {
-  const loraRoot = path.join(root, 'ComfyUI_windows_portable', 'ComfyUI', 'models', 'loras');
-  const dbFile = storeFile || path.join(root, 'tavern-kit', 'data', 'drawing-loras.json');
+// Writable model data is never a code root. Create/check one directory at a time instead
+// of letting a junction silently choose a different account, model repository or installation.
+function physicalDirs(base,target) {
+  const rel=path.relative(base,target);
+  if(path.isAbsolute(rel)||rel==='..'||rel.startsWith('..'+path.sep))throw Error('托管资料目录越界。');
+  let dir=base;
+  for(const part of ['',...rel.split(path.sep).filter(Boolean)]){
+    if(part)dir=path.join(dir,part);
+    if(!fs.lstatSync(dir,{throwIfNoEntry:false})){
+      try{fs.mkdirSync(dir);}catch(e){if(e.code!=='EEXIST')throw e;}
+    }
+    const s=fs.lstatSync(dir),real=fs.realpathSync.native(dir);
+    if(!s.isDirectory()||s.isSymbolicLink()||path.relative(path.resolve(dir),real)!=='')throw Error('托管资料目录不是原位的实际目录。');
+  }
+}
+function fileIdentity(p) {
+  const s=fs.lstatSync(p,{bigint:true,throwIfNoEntry:false});
+  if(!s)return null;
+  if(!s.isFile()||s.isSymbolicLink()||path.relative(path.resolve(p),fs.realpathSync.native(p))!=='')throw Error('目标不是原位普通文件，原件未改动。');
+  return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':');
+}
+
+export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope }) {
+  const managed=managedInstallation(root),paths=resolveTavernPaths({root});
+  const loraRoot = managed ? paths.lorasDir || path.join(paths.dataDir,'managed-loras-unavailable') : path.join(root, 'ComfyUI_windows_portable', 'ComfyUI', 'models', 'loras');
+  const dbFile = storeFile || paths.lorasFile;
+  if(managed && (transfer!==downloadModelScope || path.resolve(dbFile)!==path.resolve(paths.lorasFile)))throw Error('托管导入只使用批准的下载器和资料目录。');
   const headerCache = new Map();
 
   let store = { version: 1, overrides: {}, chatBindings: {} };
@@ -198,13 +236,15 @@ export function createLoraCatalog({ root, storeFile }) {
 
   function persist() {
     fs.mkdirSync(path.dirname(dbFile), { recursive: true });
-    fs.writeFileSync(dbFile + '.tmp', JSON.stringify(store, null, 2));
-    fs.renameSync(dbFile + '.tmp', dbFile);
+    const temp=dbFile+'.'+randomUUID()+'.tmp';
+    try{fs.writeFileSync(temp, JSON.stringify(store, null, 2),{flag:'wx'});fs.renameSync(temp,dbFile);}
+    finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}
   }
 
   function ensureFolders() {
+    if(managed)physicalDirs(paths.storageRoot,loraRoot);
     for (const sub of ['moss', 'anima', 'krea2']) {
-      fs.mkdirSync(path.join(loraRoot, sub), { recursive: true });
+      if(managed)physicalDirs(paths.storageRoot,path.join(loraRoot,sub));else fs.mkdirSync(path.join(loraRoot, sub), { recursive: true });
     }
   }
 
@@ -280,11 +320,19 @@ export function createLoraCatalog({ root, storeFile }) {
     if (!normalized || normalized.includes('..') || !normalized.toLowerCase().endsWith('.safetensors')) {
       throw Error('LoRA 路径无效。');
     }
-    const full = path.resolve(loraRoot, normalized);
-    if (!full.startsWith(path.resolve(loraRoot) + path.sep) || !fs.existsSync(full)) {
+    const baseDir = path.resolve(loraRoot);
+    const full = path.resolve(baseDir, normalized);
+    const relCheck = path.relative(baseDir, full);
+    if (!relCheck || relCheck.startsWith('..') || path.isAbsolute(relCheck) || !fs.existsSync(full)) {
       throw Error('找不到该 LoRA 文件。');
     }
-    return { full, rel: normalized };
+    const realBase = fs.realpathSync(baseDir);
+    const realFull = fs.realpathSync(full);
+    const realRel = path.relative(realBase, realFull);
+    if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel)) {
+      throw Error('LoRA 路径超出允许目录范围。');
+    }
+    return { full: realFull, rel: normalized };
   }
 
   function updateMeta(body = {}) {
@@ -300,9 +348,9 @@ export function createLoraCatalog({ root, storeFile }) {
         defaultStrength: Math.max(0.05, Math.min(2, Number(body.defaultStrength))),
       }),
     };
-    store.overrides[rel] = next;
-    persist();
-    return inspectFile(full, rel);
+    const had=Object.hasOwn(store.overrides,rel);store.overrides[rel] = next;
+    try{const row=inspectFile(full,rel);persist();return row;}
+    catch(e){if(had)store.overrides[rel]=current;else delete store.overrides[rel];throw e;}
   }
 
   function bindChatCharacter({ avatar, name, strength = 0.85, trigger = '' } = {}) {
@@ -354,64 +402,51 @@ export function createLoraCatalog({ root, storeFile }) {
     }
   }
 
-  async function importFromModelScope({ url, family = 'moss', alias = '', kind = 'character', trigger = '', overwrite = false } = {}, signal) {
-    ensureFolders();
+  async function importFromModelScope({ url, family = 'moss', alias = '', kind = 'character', trigger = '', overwrite = false, sha256 } = {}, signal) {
+    const approved=managed?requireManagedEngine('lora-download',{root,requestedExe:process.execPath,requestedCwd:root,expected:[]}):null;
     const { downloadUrl, filename } = normalizeModelScopeUrl(url);
+    if(sha256!=null && !/^[a-f0-9]{64}$/i.test(sha256))throw Error('期望的 SHA-256 必须为 64 位十六进制。');
+    ensureFolders();
     const subfolder = family === 'anima' ? 'anima' : (family === 'krea2' ? 'krea2' : 'moss');
-    const rel = `${subfolder}/${filename}`;
-    const dest = path.resolve(loraRoot, rel);
-    if (!dest.startsWith(path.resolve(loraRoot) + path.sep)) throw Error('目标路径无效。');
-    if (fs.existsSync(dest) && !overwrite) {
-      throw Object.assign(Error(`同目录已存在同名 LoRA（${rel}），为保护旧配方不会自动覆盖；请先更名或明确勾选覆盖后再导入。`), { statusCode: 409 });
+    const rel=subfolder+'/'+filename, dest=path.join(loraRoot,subfolder,filename);
+    const conflict=()=>Object.assign(Error('已有同名 LoRA 或原文件已在下载时变化（'+rel+'），没有覆盖。'),{statusCode:409});
+    if(managed)physicalDirs(paths.storageRoot,path.dirname(dest));
+    const previous=fileIdentity(dest);
+    if(previous!==null && overwrite!==true)throw conflict();
+    const nonce=randomUUID(),part=dest+'.'+nonce+'.part',reserved=dest+'.'+nonce+'.previous';
+    let backup=false, replaced=false, result, recovered=true;
+    try{
+      const receipt=await transfer(downloadUrl,part,{signal,expectedSha256:sha256,systemApproval:approved?.systemTool});
+      signal?.throwIfAborted();
+      if(managed)physicalDirs(paths.storageRoot,path.dirname(dest));
+      const header=readSafetensorsHeader(part,{verifyData:true});
+      if(!header)throw Error('文件不是完整有效的 .safetensors LoRA 权重（张量数据校验失败），原文件未改动。');
+      const detected=detectFamily(filename,header,null);
+      if(detected!=='unknown' && detected!==subfolder)throw Error('权重底模不匹配：检测为 '+detected+'，与所选目标目录 '+subfolder+' 冲突，未覆盖。');
+      if(fileIdentity(dest)!==previous)throw conflict();
+      if(previous!==null){
+        // A same-volume hard link retains the old bytes without copying a second model.
+        fs.linkSync(dest,reserved);backup=true;
+        fs.renameSync(part,dest);
+      }else{
+        // No-clobber commit: another import that won between the check and link is never overwritten.
+        try{fs.linkSync(part,dest);}catch(e){if(e.code==='EEXIST')throw conflict();throw e;}
+        fs.unlinkSync(part);
+      }
+      replaced=true;headerCache.clear();
+      if(managed)physicalDirs(paths.storageRoot,path.dirname(dbFile));
+      result=updateMeta({key:rel,...(alias&&{alias}),...(kind&&{kind}),...(trigger&&{trigger}),...(family&&{family})});
+      return {...result,importReceipt:{bytes:receipt.bytes,sha256:receipt.sha256,source:'modelscope'}};
+    }catch(e){
+      if(replaced){
+        try{if(backup){fs.renameSync(reserved,dest);backup=false;}else{fs.unlinkSync(dest);}headerCache.clear();}
+        catch{recovered=false;throw Error('写入元数据失败，自动恢复也失败。请保留同目录 .previous 恢复文件，勿重试覆盖。',{cause:e});}
+      }
+      throw e;
+    }finally{
+      if(fs.existsSync(part))fs.unlinkSync(part);
+      if(backup && recovered && fs.existsSync(reserved))fs.unlinkSync(reserved);
     }
-    const part = dest + '.' + randomUUID() + '.part';
-
-    const env = { ...process.env };
-    for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) delete env[key];
-
-    await new Promise((resolve, reject) => {
-      const proc = spawn('curl.exe', [
-        '-fL', '--noproxy', '*', '--connect-timeout', '20', '--retry', '3', '--retry-delay', '2',
-        '--max-filesize', String(1024 * 1024 * 1024),
-        '-o', part, downloadUrl,
-      ], { env, windowsHide: true });
-      let stderr = '';
-      proc.stderr.on('data', chunk => { stderr += chunk.toString(); });
-      const onAbort = () => { try { proc.kill(); } catch {} reject(Error('已取消下载 LoRA。')); };
-      signal?.addEventListener('abort', onAbort, { once: true });
-      proc.on('error', err => { signal?.removeEventListener('abort', onAbort); reject(err); });
-      proc.on('close', code => {
-        signal?.removeEventListener('abort', onAbort);
-        if (code === 0) resolve();
-        else reject(Error('魔搭直连下载失败：' + (stderr.trim().split(/\r?\n/).at(-1) || `退出码 ${code}`)));
-      });
-    }).catch(err => {
-      try { fs.unlinkSync(part); } catch {}
-      throw err;
-    });
-
-    const header = readSafetensorsHeader(part, { verifyData: true });
-    if (!header) {
-      try { fs.unlinkSync(part); } catch {}
-      throw Error('下载的文件不是完整有效的 .safetensors LoRA 权重（张量数据校验失败），原文件未改动。');
-    }
-    const detected = detectFamily(filename, header, null);
-    if (detected !== 'unknown' && detected !== subfolder) {
-      try { fs.unlinkSync(part); } catch {}
-      throw Error(`权重底模不匹配：检测为 ${detected}，与所选目标目录 ${subfolder} 冲突，已中止导入。`);
-    }
-    if (fs.existsSync(dest) && !overwrite) {
-      try { fs.unlinkSync(part); } catch {}
-      throw Object.assign(Error(`同目录已存在同名 LoRA（${rel}），已取消覆盖。`), { statusCode: 409 });
-    }
-    fs.renameSync(part, dest);
-    return updateMeta({
-      key: rel,
-      ...(alias && { alias }),
-      ...(kind && { kind }),
-      ...(trigger && { trigger }),
-      ...(family && { family }),
-    });
   }
 
   return { list, updateMeta, bindChatCharacter, getChatBinding, thumbFile, importFromModelScope };

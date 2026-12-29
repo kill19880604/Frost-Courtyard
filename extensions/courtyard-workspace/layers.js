@@ -102,6 +102,7 @@ export function setupInspector({ button, closePage, shell, actions }) {
     function register(key, { panel, label, title, icon, onOpen }) {
         const toggle = button(label, icon, () => current === key ? dismiss(true) : select(key, true), 'cw-inspector-tab');
         toggle.id = 'cw-' + key + '-toggle';
+        toggle.dataset.cwInspector = key;
         toggle.setAttribute('aria-controls', root.id);
         toggle.setAttribute('aria-expanded', 'false');
         toggle.setAttribute('aria-label', title);

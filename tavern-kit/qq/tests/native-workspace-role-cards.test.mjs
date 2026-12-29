@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {randomUUID,createHash} from 'node:crypto';import {importCard} from '../../characters/card.mjs';import {createFixture,startFixture} from './native-workspace-fixture.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+test('native original card field CAS, identical image/unknown card bytes and group identity, independent PNG/JSON imports and restart',async t=>{
+ const f=createFixture({write:true});let service;t.after(async()=>{try{await service?.stop();}finally{f.cleanup();}});
+ async function login(){const h={Origin:service.origin,'Content-Type':'application/json'},raw=(r,b={})=>fetch(service.origin+'/native-api/'+r,{method:'POST',headers:h,body:JSON.stringify({version:1,account:'default-user',...b})});
+ const s=await raw('session',{ticket:service.ticket});h.Cookie=s.headers.get('set-cookie').split(';')[0];h['X-Frost-Native-Session']=(await s.json()).proof;
+ const get=async(r,b)=>{const reply=await raw(r,b),v=await reply.json();assert.equal(reply.status,200,JSON.stringify(v));return v.data;};await get('bootstrap');return {get,raw};}
+ service=await startFixture(f);let {get,raw}=await login();const roleId='actor-a.png',file=path.join(f.roles,roleId),original=fs.readFileSync(file),baseline=f.snapshot();
+ const view=await get('role-card-read',{roleId});assert.equal(view.fields.name,'同名角色');const changed=await get('role-card-save',{roleId,revision:view.revision,patch:{description:'原位角色描述更新',alternate_greetings:['多行\n开场']}});
+ assert.equal(changed.roleId,roleId);assert.equal(changed.fields.description,'原位角色描述更新');assert.equal((await raw('role-card-save',{roleId,revision:view.revision,patch:{name:'过时修改'}})).status,409);
+ const patched=fs.readFileSync(file);assert.notEqual(sha(patched),sha(original));const data=importCard(patched).card.data;assert.equal(data.character_book.entries[0].content,'原嵌入');assert.equal(data.extensions.world,'A 世界书');assert.ok(patched.includes(original.subarray(original.indexOf(Buffer.from('IDAT'))-4,original.indexOf(Buffer.from('IDAT'))+8)));
+ const png=await get('role-card-import',{format:'png',data:original.toString('base64'),originalSha256:sha(original),patch:{},operationId:randomUUID()});assert.notEqual(png.roleId,roleId);assert.deepEqual(fs.readFileSync(path.join(f.roles,png.roleId)),original);
+ const unsigned=Buffer.from('{"spec":"chara_card_v3","spec_version":"3.0","data":{"name":"JSON 新角色","description":"初始","extensions":{"opaque":9007199254740993}}}');
+ const req={format:'json',data:unsigned.toString('base64'),originalSha256:sha(unsigned),patch:{description:'已确认导入'},operationId:randomUUID()};const json=await get('role-card-import',req);assert.equal((await get('role-card-import',req)).roleId,json.roleId);assert.equal(json.fields.description,'已确认导入');assert.ok((await get('bootstrap')).roles.some(x=>x.id===json.roleId));assert.deepEqual(fs.readFileSync(file),patched);
+ const current=f.snapshot();for(const n of ['2','3','4','5','6','7','8','9','10'])assert.equal(current[n],baseline[n],n);await service.stop();service=await startFixture(f);({get,raw}=await login());assert.equal((await get('role-card-read',{roleId})).fields.description,changed.fields.description);assert.equal((await get('role-card-read',{roleId:json.roleId})).fields.description,'已确认导入');assert.equal(service.providerRequests.length,0);
+});
+

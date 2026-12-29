@@ -1,0 +1,5 @@
+# Frozen world-info scan compatibility
+
+`scan.mjs` contains six unchanged declaration bodies (WorldInfoBuffer, WorldInfoTimedEffects, checkWorldInfo and three inclusion-group helpers) extracted from the project's existing SillyTavern `public/scripts/world-info.js`; upstream SillyTavern contributors, GNU Affero General Public License v3 (see the included LICENSE). The wrapper, dependency injection and standalone adapter are Frost Courtyard changes. Source with LF-normalized SHA-256: `111c7f47945839e75b021e09bdbb112a54f0a9b7857d2b95435f573efc7cd9a5`. The compatibility package has no DOM imports, project credentials or dependency on the installed ST node_modules to run.
+
+To verify the reviewed source, license and generated file offline: `node tools/sync-frozen-lore.mjs --check`. Regeneration requires the development checkout’s existing acorn, reads only frozen source, and does not overwrite an existing output. The adapter works on explicit sorted inputs and session-scoped timer copies; unknown extension hooks, user regex and unpinned randomness decline rather than quietly changing their behavior. Full ST runtime parity needs separate per-profile fixtures.

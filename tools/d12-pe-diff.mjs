@@ -1,0 +1,8 @@
+// Read-only COFF diagnostics for build reproducibility. Never edit output, signatures or timestamps.
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+function info(p){const b=fs.readFileSync(p),u=p=>b.readUInt32LE(p),pe=u(60),num=b.readUInt16LE(pe+6),opt=b.readUInt16LE(pe+20),sections={};for(let i=0;i<num;i++){const o=pe+24+opt+i*40,n=b.subarray(o,o+8).toString('ascii').replace(/\0+$/g,'');sections[n]={start:u(o+20),length:u(o+16)}}return{b,sections,pe,timestamp:u(pe+8),rsds:b.indexOf('RSDS')}}
+export function diagnose(x,y){const a=info(x),b=info(y),different=[];let n=0,groups=0;for(let p=0;p<Math.max(a.b.length,b.b.length);p++){if(a.b[p]!==b.b[p]){if(p===0||a.b[p-1]===b.b[p-1])groups++;n++}}
+ for(const [name,v] of Object.entries(a.sections)){const q=b.sections[name];if(!q)continue;const x=a.b.subarray(v.start,v.start+v.length),y=b.b.subarray(q.start,q.start+q.length);if(!x.equals(y)){let diff=0;for(let i=0;i<Math.max(x.length,y.length);i++)if(x[i]!==y[i])diff++;different.push({section:name,differentBytes:diff});}}
+ const safeDebug=v=>{const p=v.rsds;if(p<0)return null;const stop=v.b.indexOf(0,p+24);return{pdb:path.basename(v.b.subarray(p+24,stop>p+24?stop:p+24).toString()),guid:v.b.subarray(p+4,p+20).toString('hex'),age:v.b.readUInt32LE(p+20)}};
+ return {bytes:[a.b.length,b.b.length],totalDifferentBytes:n,ranges:groups,sections:different,timeDateStamp:[a.timestamp,b.timestamp],codeView:[safeDebug(a),safeDebug(b)]};}
+if(import.meta.main)console.log(JSON.stringify(diagnose(process.argv[2],process.argv[3]),null,2));

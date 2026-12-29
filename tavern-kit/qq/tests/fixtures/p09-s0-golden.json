@@ -1,0 +1,48 @@
+{
+  "baseline": "installed S0 App program code only; deterministic synthetic fixture; no profile/QQ/model/GPU access",
+  "sourceSha256": {
+    "tavern-kit/drawing/workflow.mjs": "3f5ef2a134d4a773fa545ced722216098c2f276347f20e78cb26a583cc4d1228",
+    "extensions/courtyard-workspace/drawing-catalog.js": "98f5ada9ba75a5b65802461ca29b28449ce353f1c58af58862301479571bbaa5",
+    "extensions/courtyard-workspace/drawing-model.js": "e84875a696ba6a21421ba1966fd89af1137ea39ec91740e901a07da143578bcb",
+    "extensions/courtyard-workspace/drawing-prompts.js": "4338d85c77788703c9bc6473241ba4379049aca2915e3f21b36b881aa32d2d9a"
+  },
+  "orderedMessagesSha256": "a25088befa9176bcee29b95cb0bedb483f689b7ae6619008cb86c77b90798619",
+  "preparedRecipe": {
+    "engine": "anima-aesthetic",
+    "family": "anima",
+    "width": 512,
+    "height": 768,
+    "steps": 18,
+    "cfg": 4.5,
+    "sampler": "euler",
+    "scheduler": "normal",
+    "seed": 23017,
+    "model": "anima-aesthetic-v1.1.safetensors",
+    "encoder": "qwen_3_06b_base.safetensors",
+    "device": "cpu",
+    "vae": "qwen_image_vae.safetensors",
+    "loras": [
+      {
+        "name": "anima/fixture.safetensors",
+        "strength": 0.62,
+        "trigger": "fixture_lighting"
+      }
+    ],
+    "lora": "anima/fixture.safetensors",
+    "strength": 0.62,
+    "hiresFix": true,
+    "hiresScale": 1.25,
+    "hiresDenoise": 0.28,
+    "hiresSteps": 8,
+    "references": [
+      {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png",
+        "title": "合成银色萤火虫",
+        "site": "local"
+      }
+    ],
+    "prompt": "fixture_lighting, A silver firefly beside a glass bottle at dusk, violet reflected light.",
+    "negativePrompt": "blurry, duplicate lights"
+  },
+  "graphSha256": "4f8e99a32f4e21c63ccb38c6a41bf79f6d267b1f3e86c9a92f19458735609943"
+}

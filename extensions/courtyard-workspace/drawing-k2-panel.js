@@ -1,4 +1,4 @@
-import { BRIDGE, bridge } from './bridge-client.js';
+import { BRIDGE, bridge, withBridgeToken } from './bridge-client.js';
 
 const PAGE_SIZE = 12;
 
@@ -11,7 +11,7 @@ const HEAVY_SERIES_BADGE = {
 };
 
 function thumbUrl(kind, id) {
-    return `${BRIDGE}/api/drawing/k2/thumb?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
+    return withBridgeToken(`${BRIDGE}/api/drawing/k2/thumb?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`);
 }
 
 export function setupK2Panels({ motifHost, charHost, button, getEngine = () => 'mossyume', onChange = () => {}, onRecommendAspect = () => {}, onAssemble = null }) {
@@ -26,11 +26,12 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
     let motifLoaded = false;
     let outfitLoaded = false;
     let motifTimer, charTimer, outfitTimer;
+    let motifLoadSeq = 0, motifPickSeq = 0, outfitLoadSeq = 0, charLoadSeq = 0;
 
     motifHost.innerHTML = `
         <div class="cw-k2-selected-bar" hidden></div>
         <details class="cw-k2-browser cw-k2-motif-browser">
-          <summary>本地白垩光母题图鉴 <span class="cw-k2-meta-badge"></span></summary>
+          <summary>白垩光母题图鉴<span class="cw-k2-meta-badge"></span></summary>
           <div class="cw-k2-browser-body">
             <div class="cw-k2-filters">
               <input type="search" class="cw-k2-motif-q" maxlength="100" placeholder="搜索母题中文名、场景、光影或标签…">
@@ -39,6 +40,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
               <select class="cw-k2-motif-aspect" aria-label="母题画幅">
                 <option value="">全部画幅</option>
                 <option value="portrait">竖屏</option>
+                <option value="square">方图</option>
                 <option value="landscape">横屏</option>
               </select>
             </div>
@@ -49,7 +51,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
           </div>
         </details>
         <details class="cw-k2-browser cw-k2-outfit-browser">
-          <summary>本地换装库（可选）<span class="cw-k2-outfit-badge"></span></summary>
+          <summary>换装库<span class="cw-k2-outfit-badge"></span></summary>
           <div class="cw-k2-browser-body">
             <input type="search" class="cw-k2-outfit-q" maxlength="80" placeholder="搜索换装风格，如：针织、卫衣、泳装、制服…">
             <div class="cw-k2-outfit-list"></div>
@@ -60,7 +62,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
         <div class="cw-k2-char-block">
           <div class="cw-k2-char-header">
             <strong>本地 2,432 角色速搜</strong>
-            <span class="cw-drawing-caption cw-k2-char-hint">输入角色中文/英文名或作品名，零联网秒锁 6 槽外貌</span>
+            <span class="cw-drawing-caption cw-k2-char-hint">输入角色名或作品名，查找本机收录的外观设定</span>
           </div>
           <div class="cw-k2-pinned-chips" hidden></div>
           <input type="search" class="cw-k2-char-q" maxlength="100" placeholder="如：甘雨、绝区零、芙莉莲、初音、雷电将军…">
@@ -135,12 +137,14 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
                 densitySelect.value = assembleDensity;
                 densitySelect.addEventListener('change', () => { assembleDensity = densitySelect.value; });
                 actions.append(densitySelect);
-                actions.append(button('零联网装配长文', 'wand-sparkles', () => onAssemble(assembleDensity)));
+                actions.append(button('本地生成长文', 'wand-sparkles', () => onAssemble(assembleDensity)));
             }
-            if (selectedMotif.aspect === 'landscape' || selectedMotif.aspect === 'portrait') {
-                actions.append(button(selectedMotif.aspect === 'landscape' ? '套用横图' : '套用竖图', '', () => onRecommendAspect(selectedMotif.aspect)));
+            if (selectedMotif.aspect === 'landscape' || selectedMotif.aspect === 'portrait' || selectedMotif.aspect === 'square') {
+                const label = selectedMotif.aspect === 'landscape' ? '套用横图' : selectedMotif.aspect === 'square' ? '套用方图' : '套用竖图';
+                actions.append(button(label, '', () => onRecommendAspect(selectedMotif.aspect)));
             }
             actions.append(button('清除', 'x', () => {
+                motifPickSeq += 1;
                 selectedMotif = null;
                 renderSelectedBar();
                 syncMotifSelection();
@@ -180,16 +184,20 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
         }
     }
 
+    let metaGeneration = 0;
     async function loadMeta() {
         if (meta) return meta;
+        const gen = ++metaGeneration;
         try {
-            meta = await bridge('/api/drawing/k2/meta');
+            const result = await bridge('/api/drawing/k2/meta');
+            if (gen !== metaGeneration) return meta;
+            meta = result;
             if (!meta?.available) {
                 motifBadge.textContent = ' · 未安装';
                 return meta;
             }
-            motifBadge.textContent = ` · ${meta.motifs} 套（带缩略图）`;
-            outfitBadge.textContent = ` · ${meta.outfits} 套`;
+            motifBadge.textContent = ` · ${meta.motifs}`;
+            outfitBadge.textContent = ` · ${meta.outfits}`;
             attribution.textContent = meta.attribution || '';
             motifGenre.replaceChildren(
                 new Option('全部题材', ''),
@@ -200,13 +208,15 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
                 ...(meta.series || []).map(s => new Option(`${s.zh} (${s.count})`, s.key)),
             );
         } catch {
-            motifBadge.textContent = ' · 待连接本机服务';
+            if (gen === metaGeneration) motifBadge.textContent = ' · 待连接本机服务';
         }
         return meta;
     }
 
     async function loadMotifs() {
+        const seq = ++motifLoadSeq;
         await loadMeta();
+        if (seq !== motifLoadSeq) return;
         if (!meta?.available) {
             motifStatus.textContent = '本地尚未发现 K2-Editorial 素材目录。';
             return;
@@ -222,6 +232,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
                 offset: String(motifOffset),
             });
             const data = await bridge('/api/drawing/k2/motifs?' + params);
+            if (seq !== motifLoadSeq) return;
             motifTotal = data.total || 0;
             motifLoaded = true;
             motifStatus.textContent = motifTotal
@@ -257,6 +268,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
                 metaLine.textContent = [item.aspectZh, item.shot || item.branchZh].filter(Boolean).join(' · ');
                 card.append(thumb, title, metaLine);
                 card.addEventListener('click', async () => {
+                    const pickSeq = ++motifPickSeq;
                     if (selectedMotif?.id === item.id) {
                         selectedMotif = null;
                         renderSelectedBar();
@@ -265,11 +277,15 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
                         return;
                     }
                     try {
-                        selectedMotif = await bridge('/api/drawing/k2/motif?id=' + encodeURIComponent(item.id));
+                        const fetched = await bridge('/api/drawing/k2/motif?id=' + encodeURIComponent(item.id));
+                        if (pickSeq !== motifPickSeq) return;
+                        selectedMotif = fetched;
                         renderSelectedBar();
                         syncMotifSelection();
                         onChange();
-                    } catch (error) { motifStatus.textContent = error.message; }
+                    } catch (error) {
+                        if (pickSeq === motifPickSeq) motifStatus.textContent = error.message;
+                    }
                 });
                 return card;
             }));
@@ -284,11 +300,13 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
     }
 
     async function loadOutfits() {
+        const seq = ++outfitLoadSeq;
         await loadMeta();
-        if (!meta?.available) return;
+        if (seq !== outfitLoadSeq || !meta?.available) return;
         try {
             const params = new URLSearchParams({ q: outfitSearch.value.trim(), limit: '40' });
             const data = await bridge('/api/drawing/k2/outfits?' + params);
+            if (seq !== outfitLoadSeq) return;
             outfitLoaded = true;
             outfitList.replaceChildren(...(data.items || []).map(item => {
                 const btn = document.createElement('button');
@@ -337,6 +355,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
     }
 
     async function loadCharacters() {
+        const seq = ++charLoadSeq;
         const q = charSearch.value.trim();
         if (!q) {
             charStatus.textContent = '输入角色名或作品名即可搜索本地 2,432 角色库；留空时写词也会按画面需求自动匹配。';
@@ -346,6 +365,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
         charStatus.textContent = '正在检索本地角色库…';
         try {
             const data = await bridge('/api/drawing/k2/characters?' + new URLSearchParams({ q, limit: '12' }));
+            if (seq !== charLoadSeq) return;
             charStatus.textContent = data.total ? `命中 ${data.total} 位角色（展示前 ${data.items.length} 位）` : '本地库未命中该词，写词时仍可自动联网检索。';
             charGrid.replaceChildren(...(data.items || []).map(row => {
                 const card = document.createElement('article');
@@ -419,6 +439,7 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
 
     return {
         loadMeta,
+        leaveMeta() { ++metaGeneration; },
         setEngine(engine) {
             currentEngine = engine;
             renderSelectedBar();
@@ -428,11 +449,13 @@ export function setupK2Panels({ motifHost, charHost, button, getEngine = () => '
         getSelectedOutfit: () => selectedOutfit,
         getPinnedCharacters: () => [...pinnedCharacters.values()],
         clearMotif() {
+            motifPickSeq += 1;
             selectedMotif = null;
             renderSelectedBar();
             syncMotifSelection();
         },
         reset() {
+            motifPickSeq += 1;
             selectedMotif = null;
             selectedOutfit = null;
             pinnedCharacters.clear();

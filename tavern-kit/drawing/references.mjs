@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { imageSize } from 'image-size';
 import path from 'node:path';
-import { CHAT_IMAGE_BYTES, chatImageMime } from '../../SillyTavern/public/scripts/vision-input.js';
+import { CHAT_IMAGE_BYTES, chatImageMime } from '../adapters/frozen-vision-1_19/vision-input.mjs';
 import { createReferenceSources, referenceAsset } from './reference-sources.mjs';
 import { referenceId } from './workflow.mjs';
 
-const require = createRequire(new URL('../../SillyTavern/package.json', import.meta.url));
 const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const previewBytes = 32 * 1024 * 1024;
 const batchLimit = 6;
@@ -16,7 +15,7 @@ export const referenceBodyLimit = Math.ceil(CHAT_IMAGE_BYTES * 4 / 3) + 4096;
 function imageInfo(bytes) {
   const mime = chatImageMime(bytes.subarray(0, 12));
   if (!extensions[mime] || bytes.length > CHAT_IMAGE_BYTES) throw Error('参考图须为 PNG、JPEG 或 WebP，单张最多 6 MiB。');
-  const { width, height } = require('image-size').imageSize(bytes);
+  const { width, height } = imageSize(bytes);
   if (!width || !height || Math.min(width, height) < 32 || width * height > 32000000 || Math.max(width, height) / Math.min(width, height) > 24) {
     throw Error('图片尺寸不适合做参考。请裁取角色、衣装或设定部分再试。');
   }

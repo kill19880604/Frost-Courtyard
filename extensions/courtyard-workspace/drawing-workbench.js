@@ -1,10 +1,14 @@
+import { loadDrawingSurface } from './drawing-read-state.js';
 import { migrateDrawingSettings } from './drawing-migration.js';
 import { getContext } from '/scripts/extensions.js';
 import { drawingModelName } from './drawing-model.js';
-import { BRIDGE, bridge, subscribe } from './bridge-client.js';
+import { BRIDGE, bridge, subscribe, withBridgeToken } from './bridge-client.js';
 import { COMFY_URL } from './endpoints.js';
 import { drawingReady, drawingVision } from './connection-state.js';
-import { countPromptWords, DRAWING_ASPECTS, DRAWING_MOTIFS, getMotif, splitDrawingPromptIssues } from './drawing-motifs.js';
+import {
+    countPromptWords, DRAWING_MOTIFS, getDrawingAspects, getMotif,
+    recommendedAspectFor, remapAspectForEngine, splitDrawingPromptIssues,
+} from './drawing-motifs.js';
 import { applyConflictQuickFix } from './drawing-conflicts.js';
 import { sceneFromChat, writeDrawingPrompt } from './drawing-prompts.js';
 import { drawingSourceList } from './drawing-references.js';
@@ -13,6 +17,10 @@ import { setupDrawingReferences } from './drawing-reference-panel.js';
 import { setupK2Panels } from './drawing-k2-panel.js';
 import { setupDrawingLoraPanel } from './drawing-lora-panel.js';
 import { captureOrigin } from './media-results.js';
+import { renderDiagnosticsPanel, runDiagnostics } from './diagnostics-ui.js';
+import { setupDrawingComparison } from './drawing-comparison.js';
+import { openExternalUrl } from './desktop-shell.js';
+import { cwConfirm } from './modal.js';
 
 import { DRAWING_ENGINES, DRAWING_DEFAULTS, ALLOWED_SAMPLERS, ALLOWED_SCHEDULERS } from './drawing-catalog.js';
 import { recipeEngineId } from './media-profiles.js';
@@ -66,7 +74,7 @@ const descriptions = {
             sampler: '基准 euler（Comfy-Org 官方模板默认，最稳最快）',
             scheduler: '基准 simple（匹配 Krea 2 内置 shift=1.15 Flow Matching）',
         },
-        promptPlaceholder: '点母题栏「零联网装配长文」直接装入 1,200–2,400 词白垩光长文，或输入纯英文视觉散文（禁 @画师/score_* 标签）…',
+        promptPlaceholder: '用英文描述画面，省略画师与评分标签。也可选定母题后点「本地生成长文」。',
     },
     'krea2-raw': {
         summary: 'Krea 2 Raw 12.9B INT8（未蒸馏完整基座 · 内存动态卸载）+ Qwen3-VL-4B（CPU 编码）· 精绘可调',
@@ -76,7 +84,7 @@ const descriptions = {
             sampler: '基准 euler（官方推荐）；er_sde 笔触更具层次',
             scheduler: '基准 simple（原生 Flow Matching 曲线）；beta 过渡偏柔',
         },
-        promptPlaceholder: '点母题栏「零联网装配长文」或由主模型生成 Krea 2 纯自然英语视觉散文（支持 24,000 字符超长文）…',
+        promptPlaceholder: '输入英文画面描述，或选定母题后点「本地生成长文」。最多 24,000 字符。',
     },
 };
 
@@ -99,27 +107,28 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
           <div class="cw-drawing-engines" role="group" aria-label="模型家族"></div>
           <div class="cw-drawing-variants" role="group" aria-label="绘图档位"></div>
           <div class="cw-drawing-sizes" role="group" aria-label="推荐画幅"></div>
+          <div class="cw-drawing-sizes-hd" role="group" aria-label="1.5MP 原生精绘画幅" hidden></div>
           <p class="cw-weight-warning" role="status" hidden></p>
           <div class="cw-drawing-motif-row">
-            <label>快捷画面母题（一键锁定光色与空间）<select name="motif">${DRAWING_MOTIFS.map(item =>
+            <label>画面母题<select name="motif">${DRAWING_MOTIFS.map(item =>
                 `<option value="${item.id}">${item.label}</option>`).join('')}</select></label>
             <p id="cw-drawing-motif-hint" class="cw-drawing-caption"></p>
             <div class="cw-k2-motif-host"></div>
           </div>
           <details class="cw-drawing-archive">
-            <summary>本地角色库（2,432 角色离线复用）<span class="cw-drawing-archive-count"></span></summary>
+            <summary>角色库 · 2,432<span class="cw-drawing-archive-count"></span></summary>
             <div class="cw-drawing-archive-body">
-              <p class="cw-drawing-caption">已接入 2,432 位带标签本地角色档案，写词与聊天 2B 配图按名称自动命中，也可下方速搜带入；联网临时核对的新角色仅用于本轮，不自动收录。换装与 R18 场景自动让位原设衣物。</p>
+              <p class="cw-drawing-caption">写词按角色名自动命中，也可下方速搜带入。</p>
               <div class="cw-k2-char-host"></div>
               <ul class="cw-drawing-archive-list" aria-label="自建角色档案列表" hidden></ul>
             </div>
           </details>
           <details class="cw-drawing-loras">
-            <summary>挂载本机 LoRA 与触发词（最多 3 枚 · 可选）<span class="cw-drawing-lora-count"></span></summary>
+            <summary>LoRA 挂载<span class="cw-drawing-lora-count"></span>　<span class="cw-lora-total"></span></summary>
             <div class="cw-lora-host"></div>
           </details>
           <details class="cw-drawing-ref-fold">
-            <summary>识图参考图（供主模型核对外貌 · 可选）<span class="cw-drawing-ref-summary"></span></summary>
+            <summary>参考图<span class="cw-drawing-ref-summary"></span></summary>
             <section class="cw-drawing-references" aria-label="识图参考图"></section>
           </details>
           <details class="cw-drawing-discussion"></details>
@@ -129,7 +138,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
           <div class="cw-drawing-step-head"><span class="cw-drawing-step-num">3</span><span class="cw-drawing-section-label">提示词定稿</span></div>
           <div class="cw-drawing-draft-bar">
             <div class="cw-drawing-draft-actions cw-drawing-discussion-actions"></div>
-            <p class="cw-drawing-caption">汇总上方引擎、画幅、需求、母题、角色、LoRA 与参考图，直接写入下方提示词框。</p>
+            <p class="cw-drawing-caption">根据上方设定自动生成提示词。</p>
           </div>
           <div class="cw-drawing-prompt-heading">
             <label for="cw-drawing-prompt">正向提示词</label>
@@ -153,8 +162,8 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
           <p id="cw-drawing-engine-note" class="cw-drawing-caption"></p>
           <fieldset class="cw-drawing-parameters">
             <div class="cw-drawing-fields">
-              <label>宽度<input type="number" name="width" min="512" max="2048" step="16" required><small class="cw-field-hint">512–2048 的 16 倍数（竖图 832 / 横图 1344）</small></label>
-              <label>高度<input type="number" name="height" min="512" max="2048" step="16" required><small class="cw-field-hint">512–2048 的 16 倍数（竖图 1216 / 横图 768）</small></label>
+              <label>宽度<input type="number" name="width" min="512" max="2048" step="16" required><small class="cw-field-hint" id="cw-hint-width">512–2048 的 16 倍数（甜点：竖 832 / 方 1024 / 横 1344）</small></label>
+              <label>高度<input type="number" name="height" min="512" max="2048" step="16" required><small class="cw-field-hint" id="cw-hint-height">512–2048 的 16 倍数（甜点：竖 1216 / 方 1024 / 横 768）</small></label>
               <label>步数<input type="number" name="steps" min="4" max="60" step="1" required><small class="cw-field-hint" id="cw-hint-steps"></small></label>
               <label>CFG（引导强度）<input type="number" name="cfg" min="1" max="9" step="0.1" required><small class="cw-field-hint" id="cw-hint-cfg"></small></label>
               <label>采样器<select name="sampler"></select><small class="cw-field-hint" id="cw-hint-sampler"></small></label>
@@ -166,7 +175,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
               <label class="cw-check">
                 <input type="checkbox" name="hiresFix">
                 <span class="cw-check-mark" aria-hidden="true"></span>
-                <span>二阶段高清精修（可选 · 放大至 1.35× 并低去噪细化纹理）</span>
+                <span>二阶段高清精修</span>
               </label>
               <div class="cw-drawing-fields cw-drawing-hires-fields" hidden>
                 <label>放大倍率<input type="number" name="hiresScale" min="1.1" max="1.6" step="0.01"><small class="cw-field-hint">基准 1.35（8G 显存建议 ≤1.4）</small></label>
@@ -178,7 +187,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
           <h4>权重与运行设备</h4>
             <label>绘图模型<select name="model"></select></label>
             <label class="cw-drawing-encoder-row"><span class="cw-drawing-encoder-label">文本编码器</span><select name="encoder"></select></label>
-            <label class="cw-drawing-device-row">编码设备<select name="device"><option value="cpu">CPU 内存编码（8GB 显存必选）</option><option value="default">自动</option></select></label>
+            <label class="cw-drawing-device-row">编码设备<select name="device"><option value="cpu">CPU 内存编码</option><option value="default">自动</option></select></label>
             <label class="cw-drawing-vae-row"><span class="cw-drawing-vae-label">VAE</span><select name="vae"></select></label>
             <p class="cw-drawing-caption cw-drawing-krea2-only" hidden>Krea 2 12.9B INT8 走 --lowvram 内存动态卸载，Qwen3-VL-4B 默认驻留内存避免 8GB 显存抖动；共用 qwen_image_vae。</p>
             <p class="cw-drawing-caption cw-drawing-anima38b-only" hidden>Anima 3.8B 自动联动 qwen_3_06b_base 与 qwen_image_vae，编码完成后自动释放显存。</p>
@@ -266,6 +275,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     })) {
         fields[name].value = settings[name] ?? fallback;
     }
+    if (initialSpec.family === 'anima') device.value = settings.anima2bDevice ?? initialSpec.device;
     hiresFix.checked = Boolean(settings.hiresFix);
     q('.cw-drawing-hires-fields').hidden = !hiresFix.checked;
 
@@ -299,7 +309,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         const isKrea2 = spec.family === 'krea2';
         const isAnima2b = spec.family === 'anima';
 
-        for (const el of page.body.querySelectorAll('.cw-drawing-device-row')) el.hidden = !(isMoss || isKrea2);
+        for (const el of page.body.querySelectorAll('.cw-drawing-device-row')) el.hidden = !(isMoss || isKrea2 || isAnima2b);
         for (const el of page.body.querySelectorAll('.cw-drawing-vae-row')) el.hidden = !(isMoss || isKrea2);
         for (const el of page.body.querySelectorAll('.cw-drawing-krea2-only')) el.hidden = !isKrea2;
         for (const el of page.body.querySelectorAll('.cw-drawing-anima38b-only')) el.hidden = !is38b;
@@ -378,6 +388,85 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     }
 
     let k2Panels = null;
+    let sizes = [];
+    let renderedSizeFamily = '';
+
+    function renderSizeControls() {
+        const baseTrack = q('.cw-drawing-sizes');
+        const hdTrack = q('.cw-drawing-sizes-hd');
+        const fam = ENGINES[currentEngine].family;
+        if (renderedSizeFamily === fam && sizes.length) return;
+        renderedSizeFamily = fam;
+        const presets = getDrawingAspects(currentEngine);
+        const basePresets = presets.filter(item => item.tier !== 'hd');
+        const hdPresets = presets.filter(item => item.tier === 'hd');
+        const nextSizes = [];
+
+        const syncTrack = (track, list) => {
+            if (!track) return;
+            track.hidden = !list.length;
+            if (!list.length) {
+                for (const old of track.querySelectorAll(':scope > button')) old.setAttribute('aria-pressed', 'false');
+                return;
+            }
+            const existing = [...track.querySelectorAll(':scope > button')];
+            const reuse = existing.length === list.length;
+            const btns = list.map((item, idx) => {
+                let btn;
+                if (reuse) {
+                    btn = existing[idx];
+                    let span = btn.querySelector(':scope > span');
+                    if (!span) {
+                        span = document.createElement('span');
+                        btn.prepend(span);
+                    }
+                    span.textContent = item.shortLabel || item.label;
+                } else {
+                    btn = button(item.shortLabel || item.label, '', () => {
+                        const w = Number(btn.dataset.w), h = Number(btn.dataset.h);
+                        if (!w || !h) return;
+                        width.value = w;
+                        height.value = h;
+                        save();
+                        if (prompt.value.trim()) showFormat(diagnosePrompt());
+                        compareApi?.notifyBaseChanged?.();
+                        render();
+                    });
+                }
+                btn.dataset.w = String(item.width);
+                btn.dataset.h = String(item.height);
+                btn.dataset.tier = item.tier || 'base';
+                btn.title = item.label;
+                nextSizes.push({ control: btn, w: item.width, h: item.height });
+                return btn;
+            });
+            if (!reuse) track.replaceChildren(...btns);
+        };
+
+        syncTrack(baseTrack, basePresets);
+        syncTrack(hdTrack, hdPresets);
+        sizes = nextSizes;
+    }
+
+    function updateDimensionHints() {
+        const fam = ENGINES[currentEngine].family;
+        const wHint = q('#cw-hint-width');
+        const hHint = q('#cw-hint-height');
+        if (!wHint || !hHint) return;
+        if (fam === 'krea2') {
+            wHint.textContent = 'Krea 2 推荐 32 倍数原生 1K 桶（竖 832 / 方 1024 / 横 1376）';
+            hHint.textContent = 'Krea 2 推荐 32 倍数原生 1K 桶（竖 1248 / 方 1024 / 横 768）';
+        } else if (fam === 'moss') {
+            wHint.textContent = '16 倍数 · 1 MP 竖 832 / 方 1024 / 横 1344；1.5 MP 精绘 1056 / 1408';
+            hHint.textContent = '16 倍数 · 1 MP 竖 1216 / 方 1024 / 横 768；1.5 MP 精绘 1408 / 1056';
+        } else if (fam === 'anima-3.8b') {
+            wHint.textContent = '16 倍数 · 1 MP 甜点（竖 832 / 方 1024 / 横 1344）';
+            hHint.textContent = '16 倍数 · 1 MP 甜点（竖 1216 / 方 1024 / 横 768）';
+        } else {
+            wHint.textContent = '16 倍数 · 8 GB 显存上限约 157 万像素（竖 832 / 方 1024 / 横 1344）';
+            hHint.textContent = '16 倍数 · 8 GB 显存上限约 157 万像素（竖 1216 / 方 1024 / 横 768）';
+        }
+    }
 
     function selectEngine(id, applyDefaults = false, recipeModel) {
         if (!Object.hasOwn(ENGINES, id)) return;
@@ -388,11 +477,16 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             cfg.value = spec.cfg;
             sampler.value = spec.sampler;
             scheduler.value = spec.scheduler;
-            device.value = spec.device;
+            device.value = spec.family === 'anima' ? settings.anima2bDevice ?? spec.device : spec.device;
             model.value = spec.model;
             encoder.value = spec.encoder;
             vae.value = spec.vae;
             negativePrompt.value = settings.negativeByEngine?.[id] ?? spec.negativePrompt;
+            const remapped = remapAspectForEngine(+width.value, +height.value, id);
+            if (remapped) {
+                width.value = remapped.width;
+                height.value = remapped.height;
+            }
         }
         q('#cw-drawing-engine-note').textContent = [spec.summary || spec.label, spec.steps + ' 步', 'CFG ' + spec.cfg, spec.sampler + ' + ' + spec.scheduler].join(' · ');
         if (spec.hints) {
@@ -401,9 +495,11 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
                 if (el) el.textContent = text;
             }
         }
+        updateDimensionHints();
         prompt.maxLength = spec.family === 'krea2' ? 24000 : 12000;
         prompt.placeholder = spec.promptPlaceholder;
         renderEngines();
+        renderSizeControls();
         model.dataset.recipe = recipeModel || '';
         populateModelSelectors(recipeModel);
         updateConnection();
@@ -411,6 +507,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         k2Panels?.setEngine(currentEngine);
         updateWordCount();
         if (prompt.value.trim()) showFormat(diagnosePrompt());
+        compareApi?.notifyBaseChanged?.();
         save();
         render();
     }
@@ -425,17 +522,25 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     const archiveList = q('.cw-drawing-archive-list'), archiveCount = q('.cw-drawing-archive-count');
 
     const saveImage = button('确认保存', '', async () => {
+        if (!job?.id) return;
         saving = true; render();
         try { show(await bridge('/api/drawing/save', { id: job.id }, AbortSignal.timeout(30000))); }
         catch (error) { page.tell(error.message, true); }
         finally { saving = false; render(); }
     }, 'cw-primary cw-ripple-target');
     const strip = q('.cw-drawing-drafts');
-    let draftRequest = 0;
+    const draftWarnings = document.createElement('p');
+    draftWarnings.hidden = true; draftWarnings.className = 'cw-drawing-draft-warnings'; draftWarnings.setAttribute('role', 'status');
+    strip.after(draftWarnings);
+    let draftRequest = 0, archiveRequest = 0, surfaceEpoch = 0;
     async function refreshDrafts() {
         const seq = ++draftRequest;
-        const entries = await bridge('/api/drawing/drafts');
+        const data = await bridge('/api/drawing/drafts?details=1');
         if (seq !== draftRequest) return;
+        const entries = Array.isArray(data) ? data : data.items;
+        const warnings = Array.isArray(data?.warnings) ? data.warnings.length : 0;
+        draftWarnings.textContent = warnings ? '另有 ' + warnings + ' 份草稿无法读取，原件已保留。' : '';
+        draftWarnings.hidden = !warnings;
         strip.hidden = !entries.length;
         strip.replaceChildren(...entries.map(item => {
             const tile = document.createElement('button');
@@ -447,7 +552,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             thumb.crossOrigin = 'anonymous';
             thumb.referrerPolicy = 'origin';
             thumb.loading = 'lazy';
-            thumb.src = item.result.url;
+            thumb.src = withBridgeToken(item.result.url);
             tile.append(thumb);
             tile.onclick = () => {
                 if (saving || submitting || active(job)) return;
@@ -465,7 +570,14 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         render();
     }
     const discard = button('舍弃草稿', 'trash', async () => {
-        if (saving || !window.confirm('舍弃这张尚未保存的绘图？')) return;
+        if (!job?.id || saving) return;
+        const ok = await cwConfirm({
+            title: '舍弃绘图草稿',
+            message: '舍弃这张尚未保存的绘图？此操作不可撤销。',
+            confirmText: '舍弃草稿',
+            danger: true,
+        });
+        if (!ok || !job?.id || saving) return;
         const id = job.id;
         try {
             await bridge('/api/drawing/discard', { id });
@@ -476,7 +588,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     output.prepend(saveImage, discard);
 
     const draft = button('主模型写提示词', 'wand-sparkles', () => write(), 'cw-ripple-target');
-    const assembleBtn = button('纯本地装配白垩光长文', 'sparkles', () => void assembleK2(k2Panels?.getAssembleDensity() || 'full'), 'cw-ripple-target');
+    const assembleBtn = button('本地生成长文', 'sparkles', () => void assembleK2(k2Panels?.getAssembleDensity() || 'full'), 'cw-ripple-target');
     const clear = button('清空', 'x', () => {
         setPrompt('');
         page.tell('');
@@ -511,24 +623,112 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     generate.setAttribute('form', form.id);
 
     const stop = button('停止生成', 'square', async () => {
+        if (!job?.id) return;
         stopping = true; render();
         try { await bridge('/api/drawing/cancel', { id: job.id }); }
         catch (error) { page.tell(error.message, true); }
         finally { stopping = false; render(); }
     });
 
-    const sizes = DRAWING_ASPECTS.map(({ width: w, height: h, label }) => {
-        const control = button(label, '', () => { width.value = w; height.value = h; save(); render(); });
-        q('.cw-drawing-sizes').append(control);
-        return { control, w, h };
-    });
+    renderSizeControls();
 
     q('.cw-drawing-draft-actions').append(draft, assembleBtn);
     q('.cw-drawing-prompt-heading').append(clear);
-    q('.cw-drawing-submit').append(generate, stop);
+    const compareApi = setupDrawingComparison({
+        host: q('.cw-drawing-result'),
+        button,
+        getBaseRecipe: () => {
+            const spec = ENGINES[currentEngine];
+            const isMoss = spec.family === 'moss', is38b = spec.family === 'anima-3.8b', isKrea2 = spec.family === 'krea2';
+            return {
+                engine: currentEngine,
+                width: +width.value || 832,
+                height: +height.value || 1216,
+                steps: +steps.value || spec.steps,
+                cfg: +cfg.value || spec.cfg,
+                sampler: sampler.value || spec.sampler,
+                scheduler: scheduler.value || spec.scheduler,
+                seed: seed.value,
+                model: model.value || spec.model,
+                encoder: (isMoss || is38b || isKrea2) ? encoder.value : spec.encoder,
+                device: is38b ? 'default' : device.value,
+                vae: (isMoss || isKrea2) ? vae.value : spec.vae,
+                loras: loraPanel.selected().map(({ name, strength, trigger }) => ({ name, strength, trigger: trigger || '' })),
+                hiresFix: Boolean(hiresFix.checked) && currentEngine !== 'anima-turbo' && currentEngine !== 'krea2-turbo',
+                hiresScale: +hiresScale.value || 1.35,
+                hiresDenoise: +hiresDenoise.value || 0.28,
+                hiresSteps: +hiresSteps.value || 14,
+                prompt: prompt.value,
+                negativePrompt: negativePrompt.value,
+                references: references.selectedList(),
+                origin,
+            };
+        },
+        applyRecipeToDraft: recipe => {
+            if (!recipe) return;
+            if (recipe.engine && Object.hasOwn(ENGINES, recipe.engine)) selectEngine(recipe.engine, false);
+            if (recipe.steps) steps.value = recipe.steps;
+            if (recipe.cfg) cfg.value = recipe.cfg;
+            if (recipe.sampler) sampler.value = recipe.sampler;
+            if (recipe.scheduler) scheduler.value = recipe.scheduler;
+            if (recipe.seed !== undefined) seed.value = recipe.seed;
+            if (Array.isArray(recipe.loras)) loraPanel.setSelected(recipe.loras);
+            save();
+            render();
+        },
+        onTell: (msg, err) => page.tell(msg, err),
+        onSaved: () => void refreshDrafts().catch(() => {}),
+    });
+    const compareBtn = button('加入对照', 'sliders', () => compareApi.openFromDraft());
+    const submitHint = document.createElement('p');
+    submitHint.className = 'cw-drawing-submit-hint cw-drawing-caption';
+    submitHint.hidden = true;
+    q('.cw-drawing-submit').before(submitHint);
+    q('.cw-drawing-submit').append(generate, compareBtn, stop);
+    const openComfyLink = page.body.querySelector('.cw-drawing-result-heading a');
+    openComfyLink?.addEventListener('click', async event => {
+        event.preventDefault();
+        if (installed.connected !== true) {
+            page.tell('正在唤醒本机 ComfyUI，就绪后自动在浏览器打开…');
+            try {
+                const ensured = await bridge('/api/services/ensure', { serviceId: 'comfyui', timeoutMs: 90000 }, AbortSignal.timeout(95000));
+                if (ensured?.ok === false) throw Error(ensured.error || 'ComfyUI 未能启动');
+                void check({ wake: false });
+            } catch (err) {
+                page.tell('无法打开 ComfyUI：' + err.message, true);
+                return;
+            }
+        }
+        await openExternalUrl(`${COMFY_URL}/`);
+    });
     const refreshBtn = button('检查绘图', 'rotate', () => check());
     refreshBtn.title = '重新读取 ComfyUI 节点和本地模型';
-    q('.cw-drawing-refresh').append(refreshBtn);
+    const drawingDiagBox = document.createElement('div');
+    drawingDiagBox.hidden = true;
+    const drawingDiagnose = button('诊断原因', 'sliders', async () => {
+        drawingDiagnose.disabled = true;
+        drawingDiagnose.setAttribute('aria-busy', 'true');
+        try {
+            const res = await runDiagnostics({ symptom: 'drawing' });
+            renderDiagnosticsPanel({
+                container: drawingDiagBox,
+                result: res,
+                button,
+                handlers: { check_drawing: () => check({ wake: true }) },
+                onError: msg => page.tell(msg, true),
+            });
+        } catch (error) {
+            page.tell(error.message, true);
+        } finally {
+            drawingDiagnose.disabled = false;
+            drawingDiagnose.removeAttribute('aria-busy');
+        }
+    }, 'cw-diag-btn');
+    const refreshActions = document.createElement('div');
+    refreshActions.className = 'cw-drawing-refresh-actions';
+    refreshActions.append(refreshBtn, drawingDiagnose);
+    q('.cw-drawing-refresh').append(refreshActions);
+    q('.cw-drawing-refresh').after(drawingDiagBox);
 
     const references = setupDrawingReferences({
         panel: q('.cw-drawing-references'), button, brief: () => description.value.trim(),
@@ -540,7 +740,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         if (!selectedMotif) {
             const browser = page.body.querySelector('.cw-k2-motif-browser');
             if (browser) browser.open = true;
-            return page.tell('请先在上方「本地白垩光母题图鉴」里选定 1 个母题，再一键装配长文。', true);
+            return page.tell('请先在「白垩光母题图鉴」选择一个母题。', true);
         }
         assembling = true;
         render();
@@ -565,7 +765,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             setPrompt(res.prompt, null, split, [], false, [...pinnedK2, ...customArchive]);
             status.dataset.error = 'false';
             const chineseTip = res.hasChineseNote ? ' · 检测到需求栏含中文剧情，如需融合请点「主模型写提示词」' : '';
-            page.tell(`零联网白垩光长文已装配 · 「${selectedMotif.zh}」 · ${res.wordCount} 词${chineseTip}`);
+            page.tell(`本地长文已生成 · 「${selectedMotif.zh}」 · ${res.wordCount} 词${chineseTip}`);
             if (!page.root.hidden) {
                 prompt.focus();
                 prompt.setSelectionRange(0, 0);
@@ -591,9 +791,12 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             render();
         },
         onRecommendAspect: aspect => {
-            if (aspect === 'landscape') { width.value = 1344; height.value = 768; }
-            else { width.value = 832; height.value = 1216; }
+            const target = recommendedAspectFor(currentEngine, aspect);
+            width.value = target.width;
+            height.value = target.height;
             save();
+            if (prompt.value.trim()) showFormat(diagnosePrompt());
+            compareApi?.notifyBaseChanged?.();
             render();
         },
     });
@@ -617,7 +820,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
 
     function updateCanvasAspect() {
         const w = Number(width.value) || 832, h = Number(height.value) || 1216;
-        canvas.dataset.orientation = w >= h ? 'landscape' : 'portrait';
+        canvas.dataset.orientation = w === h ? 'square' : w > h ? 'landscape' : 'portrait';
     }
 
     function matchedArchiveCharacters() {
@@ -671,12 +874,14 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         }));
     }
 
-    async function loadArchive() {
+    async function loadArchive({ report = false } = {}) {
+        const seq = ++archiveRequest;
         try {
             const data = await bridge('/api/drawing/characters');
+            if (seq !== archiveRequest) return;
             archiveRecords = Array.isArray(data.characters) ? data.characters : [];
             renderArchive();
-        } catch {}
+        } catch (error) { if (report && seq === archiveRequest) throw error; }
     }
 
     function render() {
@@ -694,6 +899,17 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         q('#cw-negative-state').textContent = +cfg.value > 1 ? '· 已启用' : '· CFG ≤ 1，不参与采样';
         q('.cw-parameter-summary').textContent = steps.value + ' 步 · CFG ' + cfg.value;
         generate.disabled = draftBusy || saving || !prompt.value.trim() || hasBlockingIssue || Boolean(missing);
+        const disableReason = missing
+            ? '当前档位缺少对应权重，请先在模型详情选择可用权重。'
+            : hasBlockingIssue
+                ? '提示词存在阻断项，请先按上方提示修正后再生成。'
+                : !prompt.value.trim()
+                    ? '先在左侧填写提示词或由主模型生成，即可开始绘图。'
+                    : (draftBusy || saving)
+                        ? '正在处理当前任务，请稍候…'
+                        : '';
+        submitHint.textContent = disableReason;
+        submitHint.hidden = !disableReason;
         const hiresTag = hiresFix.checked && !isTurbo ? ' + 高清精修' : '';
         generate.querySelector('span').textContent = `确认生成 · ${ENGINES[currentEngine].label}${hiresTag}`;
         q('.cw-drawing-hires-row').hidden = isTurbo;
@@ -712,8 +928,8 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         const activeK2Motif = k2Panels.getSelectedMotif();
         q('#cw-drawing-motif-hint').textContent = activeK2Motif
             ? (isKrea2
-                ? `当前已锁定白垩光母题「${activeK2Motif.zh}」· 可直接点「零联网装配长文」0 Token 装入完整长文，或结合中文需求由主模型融合定稿。`
-                : `当前已锁定本地母题「${activeK2Motif.zh}」（${activeK2Motif.styleModeZh || '兼容 D 图半厚涂画风'}）· 写词将完整提取该母题的镜头构图、主景、光影与配色（若已写明具体地点绝不串场）。`)
+                ? `已选「${activeK2Motif.zh}」。可在本地生成长文，或让主模型结合画面需求写词。`
+                : `已选「${activeK2Motif.zh}」。写词时参考构图、光影和配色，地点以画面需求为准。`)
             : getMotif(motif.value).hint;
         const activeLorasCount = loraPanel.selected().length;
         const loraCountEl = q('.cw-drawing-lora-count');
@@ -796,10 +1012,12 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         }
         if (action.id === 'swap-aspect') {
             const curW = Number(width.value) || 832, curH = Number(height.value) || 1216;
-            if (curH >= curW) { width.value = 1344; height.value = 768; }
-            else { width.value = 832; height.value = 1216; }
+            const target = recommendedAspectFor(currentEngine, curH >= curW ? 'landscape' : 'portrait');
+            width.value = target.width;
+            height.value = target.height;
             save();
             showFormat(diagnosePrompt());
+            compareApi?.notifyBaseChanged?.();
             render();
             page.tell(`已切换画幅为 ${width.value}×${height.value}。`);
             return;
@@ -915,19 +1133,24 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         if (value.total) { progress.max = value.total; progress.value = value.step; }
         else progress.removeAttribute('value');
         status.dataset.error = String(value.status === 'failed');
-        const info = value.error || (value.status === 'done'
+        let info = value.error || (value.status === 'done'
             ? `${value.result.saved ? '已保存至素材库' : '待保存'} · ${value.result.width}×${value.result.height} · ${(value.elapsedMs / 1000).toFixed(1)} 秒 · 种子 ${value.seed}`
             : value.phase + (value.step && sampling ? ` · ${value.step} / ${value.total}` : '…'));
+        if (sampling && active(value)) {
+            if (value.stepMs > 0) info += ` · 上一步 ${(value.stepMs / 1000).toFixed(1)} 秒`;
+            if (Number.isFinite(value.handoffFreeBytes)) info += ` · 切换时可用 ${(value.handoffFreeBytes / 1024 ** 3).toFixed(1)} GiB`;
+        }
         if (status.textContent !== info) status.textContent = info;
         if (value.result) {
             if (value.result.saved) preview.removeAttribute('crossorigin');
             else preview.crossOrigin = 'anonymous';
-            if (preview.src !== value.result.url) preview.src = value.result.url;
+            const resultUrl = value.result.saved ? value.result.url : withBridgeToken(value.result.url);
+            if (preview.src !== resultUrl) preview.src = resultUrl;
             preview.alt = '绘图生成结果';
             if (!preview.isConnected) canvas.prepend(preview);
             const link = output.querySelector('a');
             link.referrerPolicy = 'origin';
-            link.href = value.result.url;
+            link.href = resultUrl;
             link.textContent = value.result.saved ? '打开 PNG' : '打开预览';
             output.querySelector(':scope > span').textContent = value.result.file || '';
             output.hidden = false;
@@ -942,38 +1165,67 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         } else if (value.previewVersion && active(value) && shownFrame !== value.previewVersion) {
             shownFrame = value.previewVersion;
             preview.crossOrigin = 'anonymous'; preview.alt = 'ComfyUI 采样预览';
-            preview.src = BRIDGE + '/api/drawing/preview?id=' + value.id + '&frame=' + shownFrame;
+            preview.src = withBridgeToken(BRIDGE + '/api/drawing/preview?id=' + value.id + '&frame=' + shownFrame);
             if (!preview.isConnected) canvas.prepend(preview);
         }
         render();
     }
     preview.addEventListener('load', () => { preview.hidden = false; });
 
-    let checkRequest;
-    function check() {
-        return checkRequest ??= checkModels().finally(() => { checkRequest = null; });
+    let passiveCheckRequest, wakeCheckRequest, checkSeq = 0;
+    function check(options = {}) {
+        const isEvent = options && typeof options === 'object' && 'isTrusted' in options;
+        const wake = isEvent ? true : options?.wake !== false;
+        if (wake) {
+            if (wakeCheckRequest) return wakeCheckRequest;
+            const seq = ++checkSeq;
+            const req = checkModels({ wake: true, seq }).finally(() => { if (wakeCheckRequest === req) wakeCheckRequest = null; });
+            wakeCheckRequest = req;
+            return wakeCheckRequest;
+        }
+        if (wakeCheckRequest) return wakeCheckRequest;
+        if (passiveCheckRequest) return passiveCheckRequest;
+        const seq = ++checkSeq;
+        const req = checkModels({ wake: false, seq }).finally(() => { if (passiveCheckRequest === req) passiveCheckRequest = null; });
+        passiveCheckRequest = req;
+        return passiveCheckRequest;
     }
-    async function checkModels() {
+    async function checkModels({ wake = true, seq = checkSeq } = {}) {
         const note = q('#cw-drawing-connection');
-        note.textContent = '正在检查本机连接…';
+        note.textContent = wake ? '正在检查并连接本机绘图…' : '正在检查本机绘图状态…';
         note.dataset.error = 'false';
         refreshBtn.disabled = true;
         refreshBtn.setAttribute('aria-busy', 'true');
         try {
-            installed = await bridge('/api/drawing/encoders', undefined, AbortSignal.timeout(30000));
+            const url = wake ? '/api/drawing/encoders' : '/api/drawing/encoders?wake=0';
+            const data = await bridge(url, undefined, AbortSignal.timeout(wake ? 95000 : 12000));
+            if (seq !== checkSeq) return;
+            if (!wake && data?.dormant) {
+                installed.connected = undefined;
+                const current = getContext();
+                const writer = drawingReady(current) ? '主模型 · ' + drawingModelName(current) : '主模型待连接';
+                note.dataset.error = 'false';
+                note.textContent = writer + ' · ComfyUI 未启动（按需唤醒）';
+                return;
+            }
+            installed = data;
             populateModelSelectors(model.dataset.recipe);
             updateConnection();
-            save();
+            if (data?.connected) save();
             render();
         } catch (error) {
+            if (seq !== checkSeq) return;
             installed.connected = undefined;
             const current = getContext();
             const writer = drawingReady(current) ? '主模型 · ' + drawingModelName(current) : '主模型待连接';
-            note.dataset.error = 'true';
-            note.textContent = writer + ' · ' + (/Failed to fetch/i.test(error.message) ? '本机工作台未连接' : /fetch failed|ECONNREFUSED/i.test(error.message) ? 'ComfyUI 未连接' : error.message);
+        const isDormant = !wake && /fetch failed|ECONNREFUSED/i.test(error.message);
+            note.dataset.error = String(!isDormant);
+            note.textContent = writer + ' · ' + (/Failed to fetch/i.test(error.message) ? '本机工作台未连接' : /fetch failed|ECONNREFUSED/i.test(error.message) ? (wake ? 'ComfyUI 未连接' : 'ComfyUI 未启动（按需唤醒）') : error.message);
         } finally {
-            refreshBtn.disabled = false;
-            refreshBtn.removeAttribute('aria-busy');
+            if (seq === checkSeq) {
+                refreshBtn.disabled = false;
+                refreshBtn.removeAttribute('aria-busy');
+            }
         }
     }
 
@@ -988,7 +1240,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         const states = [drawingReady(current) ? '主模型 · ' + drawingModelName(current) : '主模型待连接'];
         states.push(!installed.connected ? 'ComfyUI 缺少核心绘图节点'
             : missing.length ? '当前引擎缺少 ' + missing.join('、') : 'ComfyUI 已就绪');
-        if (installed.staleDisk) states.push('后端代码已更新，重启酒馆后生效');
+        if (installed.staleDisk) states.push('项目文件已更新，重启后生效');
         note.dataset.error = String(!installed.connected || missing.length > 0);
         const summary = states.join(' · ');
         if (note.textContent !== summary) note.textContent = summary;
@@ -1055,8 +1307,13 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
                 prompt.setSelectionRange(0, 0);
                 prompt.scrollTop = 0;
             }
-        } catch (error) { page.tell(controller.signal.aborted ? controller.signal.reason.message : error.message, true); }
-        finally { writing = null; render(); }
+        } catch (error) {
+            const msg = controller.signal.aborted
+                ? (controller.signal.reason?.message || '已取消写提示词。')
+                : error.message;
+            page.tell(msg, true);
+        }
+        finally { if (writing === controller) writing = null; render(); }
     }
 
     for (const event of [ctx.eventTypes.CHATCOMPLETION_MODEL_CHANGED, ctx.eventTypes.CHATCOMPLETION_SOURCE_CHANGED]) {
@@ -1075,6 +1332,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
         if (event.target === negativePrompt && prompt.value.trim()) {
             showFormat(diagnosePrompt());
         }
+        compareApi.notifyBaseChanged();
         render();
     });
     form.addEventListener('change', event => {
@@ -1083,10 +1341,12 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             updateConnection();
         }
         if (event.target === motif && motif.value !== 'auto') k2Panels.clearMotif();
+        if (event.target === device && ENGINES[currentEngine].family === 'anima') settings.anima2bDevice = device.value;
         if (event.target === hiresFix || storedKeys.includes(event.target.name) || event.target === negativePrompt) {
             save();
             if (prompt.value.trim()) showFormat(diagnosePrompt());
         }
+        compareApi.notifyBaseChanged();
         render();
     });
 
@@ -1113,7 +1373,7 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
             seed: seed.value,
             model: model.value,
             encoder: (isMoss || is38b || isKrea2) ? encoder.value : spec.encoder,
-            device: (isMoss || isKrea2) ? device.value : 'default',
+            device: is38b ? 'default' : device.value,
             vae: (isMoss || isKrea2) ? vae.value : spec.vae,
             loras: activeLoras.map(({ name, strength, trigger }) => ({ name, strength, trigger: trigger || '' })),
             hiresFix: Boolean(hiresFix.checked) && currentEngine !== 'anima-turbo' && currentEngine !== 'krea2-turbo',
@@ -1148,13 +1408,18 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     const { eventSource, eventTypes } = getContext();
     eventSource.on(eventTypes.ONLINE_STATUS_CHANGED, updateConnection);
     document.addEventListener('cw:comfy-ready', () => {
-        if (!page.root.hidden && installed.connected !== true) void check();
+        if (!page.root.hidden && installed.connected !== true) void check({ wake: false });
     });
     document.addEventListener('cw:bridge-connected', async () => {
-        if (!page.root.hidden) void check();
-        if (!active(job)) return;
-        try { show(await bridge('/api/drawing/status?id=' + job.id)); }
-        catch (error) { job = null; render(); page.tell(error.message, true); }
+        if (!page.root.hidden) void check({ wake: false });
+        const id = job?.id, epoch = surfaceEpoch;
+        if (!active(job) || page.root.hidden) return;
+        try {
+            const current = await bridge('/api/drawing/status?id=' + encodeURIComponent(id));
+            if (epoch === surfaceEpoch && job?.id === id && active(job) && !page.root.hidden) show(current);
+        } catch (error) {
+            if (epoch === surfaceEpoch && job?.id === id && active(job) && !page.root.hidden) page.tell('暂未取回绘图状态，保留当前作业：' + error.message, true);
+        }
     });
 
     const copySeed = button('固定结果种子', 'rotate', () => { if (job?.result) { seed.value = job.seed; save(); } });
@@ -1163,12 +1428,40 @@ export function setupDrawingWorkbench({ page, button, saveMediaResult }) {
     selectEngine(currentEngine, false);
     render();
 
-    page.load = async () => {
-        if (!job) {
-            const current = await bridge('/api/drawing/latest');
-            if (current && !current.result?.saved) show(current);
+    const loadNotes = new Map();
+    function clearLoadNote(key) { loadNotes.get(key)?.remove(); loadNotes.delete(key); }
+    async function loadSection(key, title, anchor, run, epoch) {
+        try { await run(); if (epoch === surfaceEpoch) clearLoadNote(key); }
+        catch (error) {
+            if (epoch !== surfaceEpoch || page.root.hidden) return;
+            clearLoadNote(key);
+            const note = document.createElement('div'); note.className = 'cw-drawing-load-error';
+            note.setAttribute('role', 'status'); note.dataset.section = key;
+            const reason = document.createElement('span');
+            reason.textContent = title + '暂时未能读取：' + (error?.message || error);
+            const retry = button('重试', 'rotate', async () => {
+                retry.disabled = true; await loadSection(key, title, anchor, run, epoch);
+            });
+            note.append(reason, retry); anchor.after(note); loadNotes.set(key, note);
         }
-        await Promise.all([refreshDrafts(), check(), loadArchive(), k2Panels.loadMeta(), loraPanel.load()]);
+    }
+    page.onLeave = () => {
+        ++surfaceEpoch; ++draftRequest; ++archiveRequest; ++checkSeq;
+        passiveCheckRequest = wakeCheckRequest = null; loraPanel.leave(); k2Panels.leaveMeta();
+    };
+    page.load = async () => {
+        const epoch = ++surfaceEpoch;
+        if (page.root.hidden) return;
+        for (const key of loadNotes.keys()) clearLoadNote(key);
+        const latest = async () => {
+            if (job) return;
+            const current = await bridge('/api/drawing/latest');
+            if (epoch === surfaceEpoch && !page.root.hidden && !job && current && !current.result?.saved) show(current);
+        };
+        // Start each independent read even when another source is unavailable or slow.
+        return loadDrawingSurface({directory:()=>loraPanel.load(),latest:()=>loadSection('latest','最近绘图',status,latest,epoch),
+            drafts:()=>loadSection('drafts','待保存草稿',strip,refreshDrafts,epoch), health:check,
+            archive:()=>loadSection('archive','角色档案',archiveList,()=>loadArchive({report:true}),epoch),k2:()=>k2Panels.loadMeta()});
     };
     page.nav.addEventListener('click', event => {
         if (event.isTrusted && page.root.hidden && !submitting && !active(job) && !writing) {

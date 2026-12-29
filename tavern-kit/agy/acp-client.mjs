@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { resolveAgyBinary } from './quota.mjs';
+import {requireManagedEngine,managedChildEnvironment} from '../config/managed-execution.mjs';
 
 // Thin, isolated adapter over the official unmodified `agy acp --stdio` JSON-RPC 2.0 server.
 // Keeping protocol details confined to this single file ensures long-term maintainability across CLI updates.
@@ -19,13 +20,14 @@ export class AgyAcpClient {
   lastError = '';
 
   constructor({
-    agyBin = resolveAgyBinary(),
+    managedRoot, env=process.env,
+    agyBin = resolveAgyBinary(env,managedRoot),
     cwd = process.cwd(),
     spawnFn = spawn,
     requestTimeoutMs = 180_000,
     initTimeoutMs = 25_000,
   } = {}) {
-    Object.assign(this, { agyBin, cwd, spawnFn, requestTimeoutMs, initTimeoutMs });
+    Object.assign(this, { agyBin, cwd, spawnFn, requestTimeoutMs, initTimeoutMs, managedRoot, env });
   }
 
   get alive() {
@@ -41,8 +43,10 @@ export class AgyAcpClient {
 
   async #startAndInitialize() {
     this.close();
-    const proc = this.spawnFn(this.agyBin, ['acp', '--stdio'], {
-      cwd: this.cwd,
+    const spec=requireManagedEngine('agy-acp',{root:this.managedRoot,env:this.env,requestedExe:this.agyBin || undefined});
+    const proc = this.spawnFn(spec?.exe || this.agyBin, spec?.args || ['acp', '--stdio'], {
+      cwd: spec?.cwd || this.cwd,
+      ...(spec?{env:managedChildEnvironment(spec,this.env)}:{}),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -131,14 +135,23 @@ export class AgyAcpClient {
     }
   }
 
+  static isAllowedTavernToolName(rawName) {
+    const canonical = String(rawName || '').trim().toLowerCase();
+    return /^(?:(?:mcp__)?tavern-mcp(?:__|[. :/]+))?tavern_(?:memory_(?:list|recall|save)|plan|image|speech|search)$/i.test(canonical);
+  }
+
+  static isAllowedNativeToolName(rawName){return /^(?:(?:mcp__)?tavern-mcp(?:__|[. :/]+))?tavern_(?:plan|image|speech|search)$/i.test(String(rawName||'').trim());}
   async #handleServerRequest(msg) {
     if (msg.method === 'session/request_permission') {
       const sid = msg.params?.sessionId;
       const policy = this.sessionPolicies.get(sid) || 'tavern_only';
       const options = Array.isArray(msg.params?.options) ? msg.params.options : [];
-      const title = String(msg.params?.toolCall?.title || msg.params?.toolCall?.name || '').toLowerCase();
-      const isTavernMcp =  /^(?:(?:mcp__)?tavern-mcp(?:__|[. :/]+))?tavern_(?:memory_(?:list|recall|save)|plan|image|speech|search)$/i.test(title.trim());
-      const allow = policy === 'allow_all' || (policy === 'tavern_only' && isTavernMcp);
+      // Prefer canonical tool name; if present, never allow a spoofed display title to override it.
+      // Only fall back to title when ACP omits name/toolName entirely.
+      const explicitName = String(msg.params?.toolCall?.name || msg.params?.toolCall?.toolName || '').trim();
+      const targetName = explicitName || String(msg.params?.toolCall?.title || '').trim();
+      const isTavernMcp = AgyAcpClient.isAllowedTavernToolName(targetName);
+      const allow = policy === 'allow_all' || (policy === 'tavern_only' && isTavernMcp) || (policy==='native_tavern_tools'&&AgyAcpClient.isAllowedNativeToolName(targetName));
       const chosen = allow
         ? options.find(o => /^(allow_once|allow)$/i.test(o.kind || o.optionId || ''))
         : options.find(o => /^(reject_once|reject|deny)$/i.test(o.kind || o.optionId || ''));
@@ -199,8 +212,11 @@ export class AgyAcpClient {
     modelId = '',
     thoughtLevel = '',
     permissionPolicy = 'tavern_only',
+    signal,
   } = {}) {
+    signal?.throwIfAborted();
     await this.ensureReady();
+    signal?.throwIfAborted();
     const params = {
       cwd,
       mcpServers,
@@ -210,6 +226,10 @@ export class AgyAcpClient {
     const sessionId = result?.sessionId;
     if (!sessionId) throw Error('官方 agy acp 未返回有效的 sessionId。');
 
+    if (signal?.aborted) {
+      await this.closeSession(sessionId);
+      signal.throwIfAborted();
+    }
     if (Array.isArray(result?.models?.availableModels) && result.models.availableModels.length) {
       this.availableModels = result.models.availableModels;
     }
@@ -221,6 +241,10 @@ export class AgyAcpClient {
     if (modelId) {
       try { await this.setModel(sessionId, modelId, thoughtLevel); }
       catch (error) { await this.closeSession(sessionId); throw error; }
+    }
+    if (signal?.aborted) {
+      await this.closeSession(sessionId);
+      signal.throwIfAborted();
     }
     return {
       sessionId,
@@ -257,13 +281,18 @@ export class AgyAcpClient {
   }
 
   async prompt(sessionId, blocks, { onChunk, onThought, onUsage, onTool, signal } = {}) {
+    signal?.throwIfAborted();
     await this.ensureReady();
+    signal?.throwIfAborted();
     let text = '';
     let thought = '';
     let latestUsed = 0;
     let contextSize = 0;
+    let policyViolation = null;
+    const policy = this.sessionPolicies.get(sessionId) || 'tavern_only';
 
     const listener = update => {
+      if (signal?.aborted) return;
       const kind = update?.sessionUpdate;
       if (kind === 'agent_message_chunk') {
         const piece = update?.content?.type === 'text' ? String(update.content.text || '') : '';
@@ -282,6 +311,15 @@ export class AgyAcpClient {
         if (Number.isFinite(Number(update.size))) contextSize = Number(update.size);
         onUsage?.({ used: latestUsed, size: contextSize });
       } else if (kind === 'tool_call' || kind === 'tool_call_update') {
+        // Guard against auto-approved built-in workspace tools (e.g. read_file/list_dir) that skip request_permission.
+        const toolName = String(update?.toolCall?.name || update?.name || update?.toolName || '').trim();
+        if (toolName && policy !== 'allow_all' && (policy === 'deny_all' || !(policy==='native_tavern_tools'?AgyAcpClient.isAllowedNativeToolName(toolName):AgyAcpClient.isAllowedTavernToolName(toolName)))) {
+          if (!policyViolation) {
+            policyViolation = Error(`已拦截未授权的内置工具调用：${toolName}`);
+            this.notify('session/cancel', { sessionId });
+          }
+          return;
+        }
         onTool?.(update);
       }
     };
@@ -293,11 +331,20 @@ export class AgyAcpClient {
     this.sessionListeners.set(sessionId, listener);
 
     try {
+      signal?.throwIfAborted();
       const result = await this.request('session/prompt', { sessionId, prompt: blocks }, this.requestTimeoutMs);
+      signal?.throwIfAborted();
+      if (policyViolation) throw policyViolation;
+      if(result?.stopReason !== 'end_turn'){
+        const cancelled=result?.stopReason==='cancelled';
+        const err=Object.assign(Error(cancelled?'这次生成已取消。':'ACP 未返回完整结束回执，不保存或送达。'),{code:cancelled?'cancelled':'incomplete_stream',statusCode:cancelled?499:502});
+        if(text)Object.defineProperty(err,'partialDraft',{value:text,enumerable:false});
+        throw err;
+      }
       return {
         text: text.trim(),
         thought: thought.trim(),
-        stopReason: result?.stopReason || 'end_turn',
+        stopReason: result.stopReason,
         usage: {
           ...(result?.usage || {}),
           used: latestUsed || result?.usage?.totalTokens || 0,

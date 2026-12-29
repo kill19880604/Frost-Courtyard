@@ -477,22 +477,24 @@ export function analyzeDrawingConflicts({
         const isPortrait = h > w;
         const isLandscape = w > h;
         if (isPortrait && /\b(?:wide panoramic|panoramic vista|cinematic widescreen|ultra[- ]wide landscape)\b/i.test(rawPrompt)) {
+            const landLabel = isKrea2 ? '1376×768' : '1344×768';
             pushConflict({
                 id: 'aspect-framing-clash',
                 severity: 'info',
                 title: '竖图画幅与全景横构图描述冲突',
                 detail: `当前画幅为竖图（${w}×${h}），但提示词写了宽银幕/全景横构图，容易被裁切或压扁。`,
                 tokens: [],
-                actions: [{ id: 'swap-aspect', label: '一键切为 1344×768 横图' }],
+                actions: [{ id: 'swap-aspect', label: `一键切为 ${landLabel} 横图` }],
             });
         } else if (isLandscape && /\b(?:vertical portrait framing|tall vertical composition)\b/i.test(rawPrompt)) {
+            const portLabel = isKrea2 ? '832×1248' : '832×1216';
             pushConflict({
                 id: 'aspect-framing-clash',
                 severity: 'info',
                 title: '横图画幅与竖构图描述冲突',
                 detail: `当前画幅为横图（${w}×${h}），但提示词写了竖构图指令，建议切回竖图以获得最佳人像比例。`,
                 tokens: [],
-                actions: [{ id: 'swap-aspect', label: '一键切为 832×1216 竖图' }],
+                actions: [{ id: 'swap-aspect', label: `一键切为 ${portLabel} 竖图` }],
             });
         }
     }

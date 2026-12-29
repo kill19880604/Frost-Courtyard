@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "purpose": "Public source pins only. No machine path, login, execution receipt or promotion authority.",
+  "node": {
+    "version": "24.20.0",
+    "release": "https://nodejs.org/dist/v24.20.0/node-v24.20.0-win-x64.zip",
+    "signedChecksums": "https://nodejs.org/dist/v24.20.0/SHASUMS256.txt.asc",
+    "officialReleaseKey": "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356",
+    "zipSha256": "6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba",
+    "nodeExeSha256": "5c976096e04e5c2c1f091938926234cc9fbebfe9787ddd149351b3b0ecc707b5"
+  },
+  "rust": {
+    "version": "1.100.1",
+    "target": "x86_64-pc-windows-msvc",
+    "releaseManifest": "https://static.rust-lang.org/dist/channel-rust-1.100.1.toml",
+    "officialReleaseKey": "108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE",
+    "archives": {
+      "cargo": "2b11b1e1838b7a4725d3a1c9a8ada9224725a288a7aefaa2f63a172f2428fc1c",
+      "rust-std": "d0c5ef973943cc926f5d57716ffbaec82f94f30557da4607a668ba9b09b922a6",
+      "rustc": "89d7f3846c892f5c025dfbb8b9a0291895cf51c80441b9e9e4a1139b7218ea6c"
+    }
+  },
+  "web": {
+    "repository": "https://github.com/SillyTavern/SillyTavern",
+    "commit": "06bde939fb1e9c4c8d8641d810f0a916b5bce127",
+    "tree": "9218207b1e3bfe78224afe10e71ece3b8e79f572",
+    "patchLock": "deployment/release-inputs/build-inputs.lock.json"
+  },
+  "locks": [
+    "desktop-app/package-lock.json",
+    "desktop-app/src-tauri/Cargo.lock",
+    "tavern-kit/package-lock.json",
+    "SillyTavern/package-lock.json"
+  ],
+  "approvedRegistries": [
+    "https://registry.npmjs.org",
+    "https://static.crates.io/crates"
+  ],
+  "windows": {
+    "provider": "Local vendor-installed Microsoft VS Build Tools and Windows SDK",
+    "sdk": "10.0.26100.0",
+    "msvc": "14.44.35207",
+    "qualifiedPaths": "Resolved and independently verified per machine; not committed."
+  }
+}

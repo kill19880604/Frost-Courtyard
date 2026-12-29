@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "status": "provenance-only",
+  "target": "CPython 3.12.16 Windows x64",
+  "source": {
+    "repository": "astral-sh/python-build-standalone",
+    "tag": "20261215",
+    "name": "cpython-3.12.16+20261215-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "directMirror": "https://mirror.nju.edu.cn/github-release/astral-sh/python-build-standalone/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "bytes": 47572318,
+    "sha256": "b5bd28026facbca690b9bd546d98e638a1fa9351298de0896f0d31073c4e7a81"
+  },
+  "projection": [
+    "python.exe",
+    "python3.dll",
+    "python312.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "LICENSE.txt",
+    "Lib",
+    "DLLs"
+  ],
+  "excluded": [
+    "Lib/site-packages",
+    "Lib/ensurepip",
+    "Lib/venv",
+    "__pycache__",
+    ".pyc",
+    ".pdb",
+    "activation startup files"
+  ],
+  "runtimeImportPolicy": "python312._pth: .; Lib; DLLs; site-packages; no import site. Only reviewed packages in the separate voice dependency component. Do not upload binaries or treat package hashes as authorization to execute."
+}

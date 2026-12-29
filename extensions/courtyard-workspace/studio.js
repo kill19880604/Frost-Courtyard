@@ -3,6 +3,7 @@ import { closeCurrentChat } from '/script.js';
 import { getContext } from '/scripts/extensions.js';
 import { connectionState } from './connection-state.js';
 import { agySelection } from './model-catalog.js';
+import { transitionPage } from './motion.js';
 
 function homeStatus(ctx) {
     const model = ctx.extensionSettings.courtyardWorkspace?.agyModel;
@@ -10,12 +11,18 @@ function homeStatus(ctx) {
 }
 import { setupRecentRail } from './recent-rail.js';
 
+function setClass(el, name, enabled) {
+    if (!el) return;
+    const want = Boolean(enabled);
+    if (el.classList.contains(name) !== want) el.classList.toggle(name, want);
+}
+
 function improveWelcome(root) {
     const panels = root.matches?.('.welcomePanel') ? [root] : root.querySelectorAll('.welcomePanel');
     for (const panel of panels) {
         if (panel.classList.contains('cw-home-layout')) continue;
         panel.classList.add('cw-home-layout');
-        document.body.classList.add('cw-home');
+        setClass(document.body, 'cw-home', true);
         const intro = document.createElement('section');
         intro.className = 'cw-home-intro';
         intro.innerHTML = '<div><h1>欢迎回到霜庭</h1><p>继续熟悉的对话，也为下一段故事留一点想象。</p><div class="cw-home-actions"></div></div><div class="cw-home-emblem" aria-hidden="true"><span></span></div>';
@@ -101,11 +108,22 @@ export function improveRecentChats(root = document) {
 export function setupStudio({ button, closePanel }) {
     const q = selector => document.querySelector(selector);
     document.body.classList.add('courtyard-studio');
+    const activeBeforeMove = document.activeElement;
+    const sheldEl = q('#sheld');
+    const keepFocus = activeBeforeMove && sheldEl?.contains(activeBeforeMove);
+    const selStart = keepFocus && typeof activeBeforeMove.selectionStart === 'number' ? activeBeforeMove.selectionStart : null;
+    const selEnd = keepFocus && typeof activeBeforeMove.selectionEnd === 'number' ? activeBeforeMove.selectionEnd : null;
     const stage = document.createElement('main');
     stage.id = 'cw-main-stage';
     stage.setAttribute('aria-label', '聊天工作区');
-    stage.append(q('#sheld'));
+    stage.append(sheldEl);
     document.body.append(stage);
+    if (keepFocus && activeBeforeMove.isConnected) {
+        activeBeforeMove.focus({ preventScroll: true });
+        if (selStart !== null && selEnd !== null) {
+            try { activeBeforeMove.setSelectionRange(selStart, selEnd); } catch {}
+        }
+    }
 
     const nav = q('#top-settings-holder');
     nav.setAttribute('role', 'navigation');
@@ -119,10 +137,16 @@ export function setupStudio({ button, closePanel }) {
     nav.prepend(brand);
     const chat = button('聊天', 'book-open', () => {
         nav.scrollTop = 0;
+        transitionPage(sheld, 'chat');
         closePanel(undefined, false);
+        sheld.inert = false;
         document.dispatchEvent(new CustomEvent('cw:panel-open', { detail: 'chat' }));
         update();
-        queueMicrotask(() => q('#send_textarea').focus({ preventScroll: true }));
+        requestAnimationFrame(() => {
+            if (document.body.classList.contains('cw-workbench-open') || document.body.classList.contains('cw-qq-open')) return;
+            const ta = q('#send_textarea');
+            if (ta && !ta.closest('[inert]')) ta.focus({ preventScroll: true });
+        });
     }, 'cw-nav-chat');
     chat.id = 'cw-chat-home';
     chat.setAttribute('aria-label', '聊天工作区');
@@ -171,7 +195,7 @@ export function setupStudio({ button, closePanel }) {
         const otherPage = panelOpen || utilityOpen;
         if (!panelOpen) {
             if (stage.inert) stage.inert = false;
-            document.body.classList.remove('cw-native-page-open');
+            setClass(document.body, 'cw-native-page-open', false);
             const scrim = q('#cw-panel-scrim');
             if (scrim && !scrim.hidden) scrim.hidden = true;
         }
@@ -182,8 +206,8 @@ export function setupStudio({ button, closePanel }) {
         const isHome = !(ctx.characterId !== undefined || ctx.groupId);
         if (leave.hidden !== isHome) leave.hidden = isHome;
         if (inspectorActions.hidden !== isHome) inspectorActions.hidden = isHome;
-        nav.classList.toggle('cw-nav-other-page', otherPage);
-        document.body.classList.toggle('cw-home', isHome && Boolean(q('.welcomePanel')));
+        setClass(nav, 'cw-nav-other-page', otherPage);
+        setClass(document.body, 'cw-home', isHome && Boolean(q('.welcomePanel')));
         const status = q('.cw-home-connection');
         if (status) {
             const nextText = homeStatus(ctx);
@@ -191,12 +215,17 @@ export function setupStudio({ button, closePanel }) {
         }
     };
     const scheduleUpdate = () => { updateFrame ||= requestAnimationFrame(update); };
-    const observer = new MutationObserver(scheduleUpdate);
-    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    for (const panel of nav.querySelectorAll('.drawer-content')) observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+    const observer = new MutationObserver(records => {
+        if (records.some(r => r.oldValue !== r.target.getAttribute('class'))) update();
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+    for (const panel of nav.querySelectorAll('.drawer-content')) observer.observe(panel, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
     const ctx = getContext();
     ctx.eventSource.on(ctx.eventTypes.CHAT_CHANGED, scheduleUpdate);
     ctx.eventSource.on(ctx.eventTypes.ONLINE_STATUS_CHANGED, scheduleUpdate);
+    document.addEventListener('cw:panel-open', update);
+    document.addEventListener('cw:connection-changed', scheduleUpdate);
+    document.addEventListener('cw:models-loaded', scheduleUpdate);
     window.addEventListener('pagehide', () => { observer.disconnect(); cancelAnimationFrame(updateFrame); }, { once: true });
     document.addEventListener('error', event => {
         const audio = event.target.closest?.('audio');

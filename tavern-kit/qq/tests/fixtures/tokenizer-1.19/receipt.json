@@ -1,0 +1,11 @@
+{
+  "url": "https://registry.npmjs.org/tiktoken/-/tiktoken-1.0.22.tgz",
+  "version": "1.0.22",
+  "registryIntegrity": "sha512-PKvy1rVF1RibfF3JlXBSP0Jrcw2uq3yXdgcEXtKTYn3QJ/cBRBHDnrJ5jHky+MENZ6DIPwNUGWpkVx+7joCpNA==",
+  "lockIntegrity": "sha512-PKvy1rVF1RibfF3JlXBSP0Jrcw2uq3yXdgcEXtKTYn3QJ/cBRBHDnrJ5jHky+MENZ6DIPwNUGWpkVx+7joCpNA==",
+  "actualIntegrity": "sha512-PKvy1rVF1RibfF3JlXBSP0Jrcw2uq3yXdgcEXtKTYn3QJ/cBRBHDnrJ5jHky+MENZ6DIPwNUGWpkVx+7joCpNA==",
+  "bytes": 10611708,
+  "sha256": "55c339e756fdb17604f7c7e3eb35d2bcbffe4d960e8096e50285d1cefa51dd90",
+  "repo": "git+https://github.com/dqbd/tiktoken.git",
+  "license": "MIT"
+}

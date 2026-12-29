@@ -5,21 +5,33 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { AuthStore } from './gateway/auth.mjs';
+import { ENDPOINTS } from './config/endpoints.mjs';
+import { resolveTavernPaths } from './config/paths.mjs';
 import { readMcpResponse } from '../extensions/courtyard-workspace/mcp-client.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const paths = resolveTavernPaths({ root });
 const source = path.join(root, 'SillyTavern/data/default-user');
 const settings = JSON.parse(fs.readFileSync(path.join(source, 'settings.json'), 'utf8'));
-const store = await new AuthStore(path.join(root, 'tavern-kit/data')).init();
+const store = await new AuthStore(paths.dataDir).init();
 const model = settings.oai_settings.custom_model;
-const headers = { Origin: 'http://127.0.0.1:8000', 'Content-Type': 'application/json' };
+function readBridgeToken() {
+  if (process.env.TAVERN_BRIDGE_TOKEN) return process.env.TAVERN_BRIDGE_TOKEN.trim();
+  try {
+    const tokenFile = path.join(paths.dataDir, '.bridge-session.token');
+    if (fs.existsSync(tokenFile)) return fs.readFileSync(tokenFile, 'utf8').trim();
+  } catch {}
+  return '';
+}
+const bridgeToken = readBridgeToken();
+const headers = { Origin: ENDPOINTS.webUrl, 'Content-Type': 'application/json', ...(bridgeToken ? { 'X-Tavern-Token': bridgeToken } : {}) };
 async function api(route, body) {
-  const response = await fetch('http://127.0.0.1:9190' + route, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000) });
+  const response = await fetch(ENDPOINTS.bridgeUrl + route, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000) });
   const result = await response.json(); if (!response.ok) throw Error(result.error || '本机接口失败'); return result;
 }
 async function rpc(method, params) {
   const id = randomUUID();
-  return readMcpResponse(await fetch('http://127.0.0.1:9190/mcp', { method: 'POST', headers: { ...headers, Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), signal: AbortSignal.timeout(600000) }), id);
+  return readMcpResponse(await fetch(ENDPOINTS.bridgeUrl + '/mcp', { method: 'POST', headers: { ...headers, Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), signal: AbortSignal.timeout(600000) }), id);
 }
 await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'tavern-maintenance', version: '1.0.0' } });
 const catalogue = await api('/api/agent/catalog'), discovery = await rpc('tools/list', {});

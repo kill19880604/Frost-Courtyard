@@ -4,7 +4,16 @@ import path from 'node:path';
 import { OFFICIAL, authorizationUrl, requirePlanGrant, validateIdToken } from './core.mjs';
 
 export class AuthStore {
-  constructor(directory, fetcher = fetch) { this.directory = directory; this.fetcher = fetcher; this.pending = new Map(); this.refreshing = new Map(); this.modelRequests = new Map(); this.jwks = null; }
+  constructor(directory, fetcher = fetch, { onResponseHeaders = null } = {}) {
+    this.directory = directory;
+    this.fetcher = fetcher;
+    this.onResponseHeaders = onResponseHeaders;
+    this.pending = new Map();
+    this.refreshing = new Map();
+    this.modelEpoch=0;
+    this.modelRequests = new Map();
+    this.jwks = null;
+  }
   async init() {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     this.file = path.join(this.directory, 'credentials.json');
@@ -89,26 +98,48 @@ export class AuthStore {
     })().finally(() => this.refreshing.delete(profile.client_id));
     this.refreshing.set(profile.client_id, task); return task;
   }
-  async api(endpoint, options = {}) {
-    const call = async force => this.fetcher(OFFICIAL.resource+endpoint, { ...options, signal: options.signal || AbortSignal.timeout(300000), headers: { ...options.headers, Authorization: 'Bearer '+await this.access(force) } });
+  async api(endpoint, { observeQuota = true, assertCurrent = () => {}, ...options } = {}) {
+    const profile = this.active();
+    const call = async force => {
+      assertCurrent();
+      if (profile !== this.active()) throw new Error('登录账号已切换');
+      const token = await this.access(force);
+      assertCurrent();
+      if (profile !== this.active()) throw new Error('登录账号已切换');
+      return this.fetcher(OFFICIAL.resource + endpoint, {
+        ...options, signal: options.signal || AbortSignal.timeout(300000),
+        headers: { ...options.headers, Authorization: 'Bearer ' + token },
+      });
+    };
     let response = await call(false);
     if (response.status === 401) { await response.body?.cancel(); response = await call(true); }
+    try { assertCurrent(); } catch(err) { await response.body?.cancel(); throw err; }
+    if (profile !== this.active()) {
+      await response.body?.cancel();
+      throw new Error('登录账号已切换');
+    }
+    if (observeQuota) {
+      try { this.onResponseHeaders?.(response.headers); } catch {}
+    }
     if (!response.ok) {
       let error; try { error = await response.json(); } catch {}
       throw new Error('官方推理 HTTP '+response.status+'：'+(error?.error?.code || error?.code || '请检查网络、套餐权限或额度'));
     }
     return response;
   }
+  invalidateModelDirectory(){this.modelEpoch++;this.modelRequests.clear();this.modelCache=null;}
   async models() {
-    const account = this.data.active;
+    const account = this.data.active,epoch=this.modelEpoch;
     if (this.modelCache?.account === account && this.modelCache.expires > Date.now()) return this.modelCache.models;
     if (this.modelRequests.has(account)) return this.modelRequests.get(account);
-    const task = this.readModels(account).finally(() => this.modelRequests.delete(account));
+    const task=this.readModels(account,epoch).finally(()=>{if(this.modelRequests.get(account)===task)this.modelRequests.delete(account);});
     this.modelRequests.set(account, task);
     return task;
   }
-  async readModels(account) {
-    const body = await (await this.api('/models')).json();
+  async readModels(account,epoch=this.modelEpoch) {
+    const assertCurrent=()=>{if(epoch!==this.modelEpoch || account!==this.data.active)throw Object.assign(Error('账号已切换，旧目录不适用于新账号。'),{statusCode:409});};
+    const body = await (await this.api('/models',{assertCurrent})).json();
+    assertCurrent();
     if (!Array.isArray(body.models)) throw new Error('官方模型列表格式与当前实现不符，请核对文档');
     const models = body.models.filter(m => m.visibility === 'list' && m.slug).map(m => ({
       id: m.slug, object: 'model', owned_by: 'openai', display_name: m.display_name || m.slug,

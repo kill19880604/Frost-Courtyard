@@ -1,0 +1,195 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {randomBytes,timingSafeEqual} from 'node:crypto';
+import {takeNativeBackendGrant,createNativeAcpLink} from '../adapters/native-acp-link.mjs';
+import {resolveTavernPaths} from '../config/paths.mjs';
+import {libraryRoutes,nativeCap} from './library-actions.mjs';
+import {createNativeReadonlyRepository} from './repository.mjs';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const assetsRoot=path.join(root,'extensions','courtyard-workspace');
+const assets=new Map([
+    ['/native/', ['native-workspace/index.html','text/html; charset=utf-8']],
+    ['/native/main.js',['native-workspace/main.js','text/javascript; charset=utf-8']],
+    ['/native/media-panel.js',['native-workspace/media-panel.js','text/javascript; charset=utf-8']],
+    ['/native/tools.css',['native-workspace/tools.css','text/css; charset=utf-8']],
+    ['/native/tools-panel.js',['native-workspace/tools-panel.js','text/javascript; charset=utf-8']],
+    ['/native/settings.css',['native-workspace/settings.css','text/css; charset=utf-8']],
+    ['/native/history-panel.js',['native-workspace/history-panel.js','text/javascript; charset=utf-8']],
+    ['/native/settings-panel.js',['native-workspace/settings-panel.js','text/javascript; charset=utf-8']],
+    ['/native/library-panel.js',['native-workspace/library-panel.js','text/javascript; charset=utf-8']],
+    ['/native/style.css',['native-workspace/style.css','text/css; charset=utf-8']],
+    ['/native/icons.js',['icons.js','text/javascript; charset=utf-8']],
+    ['/native/modal.js',['modal.js','text/javascript; charset=utf-8']],
+    ['/native/desktop-shell.js',['desktop-shell.js','text/javascript; charset=utf-8']],
+    ['/native/portraits/openai.webp',['portraits/openai.webp','image/webp']],
+    ['/native/portraits/gemini.webp',['portraits/gemini.webp','image/webp']],
+    ['/native/portraits/deepseek.webp',['portraits/deepseek.webp','image/webp']],
+    ['/native/portraits/claude.webp',['portraits/claude.webp','image/webp']],
+    ['/native/provider-theme.css',['provider-theme.css','text/css; charset=utf-8']],
+]);
+const secretFormat=/^[0-9a-f]{64}$/;
+const equal=(a,b)=>{if(typeof a!=='string'||typeof b!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);};
+const token=()=>randomBytes(32).toString('hex');
+const requireText=(value,key)=>{if(typeof value!=='string'||!value)throw Object.assign(Error(key+' 无效。'),{status:400,code:'invalid-request'});return value;};
+function error(status,code,message){throw Object.assign(Error(message),{status,code});}
+function jsonHeaders(res){res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');}
+function reply(res,status,body){if(res.destroyed)return;res.statusCode=status;jsonHeaders(res);res.end(JSON.stringify(body));}
+function protectedHeaders(res){
+    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('X-Frame-Options','DENY');res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'");
+}
+async function bodyOf(req,max=16384){
+    if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))error(415,'json-required','仅接受 JSON 请求。');
+    let total=0;const parts=[];for await(const chunk of req){total+=chunk.length;if(total>max)error(413,'request-too-large','请求超限。');parts.push(chunk);}
+    try{const v=JSON.parse(Buffer.concat(parts));if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}
+    catch{error(400,'invalid-json','请求格式无效。');}
+}
+function cookie(req,name){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)??'';}
+export function createNativeWorkspaceServer({repository,bootToken,probeToken,shutdownToken,runId,assetDirectory=assetsRoot,onShutdown=()=>{},fixtureTurns=null,ownedTurns=null}){
+    if(!repository||!secretFormat.test(bootToken)||!secretFormat.test(probeToken)||!secretFormat.test(shutdownToken)||new Set([bootToken,probeToken,shutdownToken]).size!==3)
+        throw Error('Native workspace launch credentials invalid.');
+    const turnDriver=ownedTurns??fixtureTurns;
+    let redeemed=false,session=null;
+    const server=http.createServer(async(req,res)=>{
+        protectedHeaders(res);
+        try{
+            const address=server.address(),origin='http://127.0.0.1:'+address.port;
+            if(req.socket.remoteAddress!=='127.0.0.1'||req.headers.host!=='127.0.0.1:'+address.port)error(403,'loopback-host','仅允许本机固定来源。');
+            const url=new URL(req.url,origin);
+            if(url.origin!==origin||url.search)error(400,'invalid-url','此入口不接受查询参数或其他来源。');
+            const name=url.pathname;
+            if(name==='/health'&&(req.method==='GET'||req.method==='HEAD')){
+                // Separate public-ready proof, never transmit the actual one-time auth ticket to an unknown port.
+                const health={status:'ok',mode:repository.production?'native-workspace':repository.writes?'native-write-fixture':'native-readonly',runId,proof:probeToken};
+                if(req.method==='HEAD'){res.statusCode=200;res.end();return;}
+                return reply(res,200,health);
+            }
+            if(name==='/api/courtyard/shutdown'&&req.method==='POST'){
+                if(!equal(req.headers['x-tavern-shutdown-token'],shutdownToken))error(403,'shutdown-denied','宿主授权无效。');
+                reply(res,200,{ok:true});setImmediate(()=>{server.close();server.closeAllConnections();onShutdown();});return;
+            }
+            if(req.method==='GET'&&assets.has(name)){
+                const [relative,type]=assets.get(name);res.setHeader('Content-Type',type);
+                return res.end(fs.readFileSync(path.join(assetDirectory,relative)));
+            }
+            if(name==='/'&&req.method==='GET'){res.statusCode=302;res.setHeader('Location','/native/');return res.end();}
+            if(!name.startsWith('/native-api/')||req.method!=='POST')error(404,'route-unavailable','此只读模式不提供该入口或写操作。');
+            if(req.headers.origin!==origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')
+                error(403,'origin-denied','拒绝其他来源。');
+            const short=name.slice('/native-api/'.length),libraryAction=Object.hasOwn(libraryRoutes,short);
+            if(libraryAction){
+                if(!repository.library)error(404,'route-unavailable','只读模式不提供资料管理入口。');
+                if(!session?.bootstrapped||!equal(cookie(req,'frost_native'),session.cookie)||!equal(req.headers['x-frost-native-session'],session.proof))error(401,'session-denied','需要本次已初始化的窗口授权。');
+            }
+            const body=await bodyOf(req,libraryAction?nativeCap(short):repository.writes?1024*1024:16384);
+            // Body account is a compare guard. Repository was fixed before HTTP startup.
+            if(body.version!==1||body.account!=='default-user')error(403,'account-denied','此窗口只允许固定的合成账号。');
+            const schema={
+                '/native-api/session':['ticket'],'/native-api/bootstrap':[],'/native-api/role':['roleId'],
+                '/native-api/history-list':['roleId'],'/native-api/history-window':['roleId','historyId','revision','end','limit'],
+                '/native-api/persona':[],'/native-api/worldbook':['roleId'],
+                '/native-api/chat-create':['roleId','operationId','createdAt'],
+                '/native-api/message-edit':['roleId','historyId','revision','line'],
+                '/native-api/message-save':['roleId','historyId','editToken','text','saveAs','operationId'],
+                '/native-api/message-cancel':['roleId','historyId','editToken'],
+                '/native-api/draft-get':['roleId','historyId'],'/native-api/draft-put':['roleId','historyId','text','operationId','revision'],
+                '/native-api/turn-start':['groupId','groupRevision','roleId','historyId','revision','requestId','userText','createdAt'],'/native-api/turn-cancel':['groupId','roleId','historyId','requestId'],
+            };
+            if(libraryAction){
+                if(Object.keys(body).some(k=>!['version','account',...libraryRoutes[short]].includes(k)))error(400,'unexpected-request-field','操作包含未知参数。');
+                const data=await repository.library(short,body);
+                if(short==='media-bytes'){
+                    res.setHeader('Content-Type',data.mime);res.setHeader('Content-Length',data.bytes.length);return res.end(data.bytes);
+                }
+                return reply(res,200,{version:1,account:'default-user',data});
+            }
+            if(!Object.hasOwn(schema,name))error(404,'route-unavailable','此只读模式不提供该操作。');
+            if(Object.keys(body).some(k=>!['version','account',...schema[name]].includes(k)))error(400,'unexpected-request-field','不接受外部目录或未知参数。');
+            if(name==='/native-api/session'){
+                if(redeemed||!equal(body.ticket,bootToken))error(403,'launch-denied','启动授权无效或已使用，请重新启动合成候选。');
+                redeemed=true;session={cookie:token(),proof:token(),bootstrapped:false};
+                // Cookie alone cannot authorize any read; the per-tab proof is stored
+                // only in origin-scoped sessionStorage and expires with this process.
+                res.setHeader('Set-Cookie','frost_native='+session.cookie+'; HttpOnly; SameSite=Strict; Path=/native-api');
+                return reply(res,200,{version:1,account:'default-user',proof:session.proof});
+            }
+            if(!session||!equal(cookie(req,'frost_native'),session.cookie)||!equal(req.headers['x-frost-native-session'],session.proof))
+                error(401,'session-denied','启动会话已失效，请重新启动合成候选。');
+            if(Object.hasOwn(schema,name)&&['/native-api/chat-create','/native-api/message-edit','/native-api/message-save','/native-api/message-cancel','/native-api/draft-get','/native-api/draft-put'].includes(name)&&!repository.writes)error(404,'route-unavailable','只读候选不会写入原位资料。');
+            if(name!=='/native-api/bootstrap'&&!session.bootstrapped)error(409,'profile-not-ready','当前原位账号尚未通过启动资料校验。');
+            const roleId=()=>requireText(body.roleId,'角色');
+            const historyId=()=>requireText(body.historyId,'历史');
+            let data;
+            if(name==='/native-api/turn-start'){
+                if(!turnDriver)error(404,'generation-disabled','本机没有配置可用的模型服务。');
+                if(body.groupId!==undefined&&!ownedTurns)error(404,'native-group-disabled','仅自有运行通道支持群角色生成。');
+                const input={...(body.groupId!==undefined?{groupId:body.groupId,groupRevision:body.groupRevision}:{}),roleId:roleId(),historyId:historyId(),revision:body.revision,requestId:requireText(body.requestId,'请求'),userText:body.userText,createdAt:body.createdAt};
+                res.statusCode=200;res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');res.flushHeaders();
+                const emit=event=>{if(!res.destroyed)res.write(JSON.stringify(event)+'\n');};
+                res.once('close',()=>{if(!res.writableEnded)turnDriver.cancel(input);});
+                try{const result=await turnDriver.execute(input,emit);emit({type:'done',result});}
+                catch(e){emit({type:'error',code:e.code??'fixture-turn-failed',message:e.status===409||e.statusCode===409?e.message:e.code==='cancelled'||e.name==='AbortError'?'已停止，未保存未完成的生成。':e.message||'合成生成未完成。'});}
+                finally{if(!res.destroyed)res.end();}
+                return;
+            }
+            switch(name){
+                case '/native-api/draft-get':data=repository.draftStore.get(body);break;
+                case '/native-api/draft-put':data=repository.draftStore.save(body);break;
+                case '/native-api/bootstrap':data={...repository.bootstrap(),fixtureGenerationEnabled:!!fixtureTurns,ownedGenerationEnabled:!!ownedTurns?.available};session.bootstrapped=true;break;
+                case '/native-api/role':data=repository.role(roleId());break;
+                case '/native-api/history-list':data=repository.historyList(roleId());break;
+                case '/native-api/history-window':data=await repository.historyWindow(roleId(),historyId(),{revision:body.revision,end:body.end,limit:body.limit});break;
+                case '/native-api/persona':data=repository.person();break;
+                case '/native-api/worldbook':data=repository.worldbook(roleId());break;
+                case '/native-api/chat-create':data=repository.writes.createChat({roleId:roleId(),operationId:body.operationId,createdAt:body.createdAt});break;
+                case '/native-api/message-edit':data=repository.writes.openEdit({roleId:roleId(),historyId:historyId(),revision:body.revision,line:body.line});break;
+                case '/native-api/message-save':
+                    if(typeof body.saveAs!=='boolean')error(400,'chat-mode','必须明确选择保存还是另存。');
+                    data=repository.writes.saveEdit({roleId:roleId(),historyId:historyId(),editToken:requireText(body.editToken,'草稿'),text:body.text,saveAs:body.saveAs,operationId:body.operationId});break;
+                case '/native-api/turn-cancel':if(!turnDriver)error(404,'generation-disabled','本机没有配置可用的模型服务。');data=turnDriver.cancel({...(body.groupId!==undefined?{groupId:body.groupId}:{}),roleId:roleId(),historyId:historyId(),requestId:requireText(body.requestId,'请求')});break;
+                case '/native-api/message-cancel':data=repository.writes.cancelEdit({roleId:roleId(),historyId:historyId(),editToken:requireText(body.editToken,'草稿')});break;
+                default:error(404,'route-unavailable','此只读模式不提供该操作。');
+            }
+            return reply(res,200,{version:1,account:'default-user',data});
+        }catch(e){
+            const status=Number.isInteger(e.status)?e.status:Number.isInteger(e.statusCode)?e.statusCode:500;
+            return reply(res,status,{error:e.code??'native-read-failed',message:status===500?'原资料读取失败，未写入任何资料。':e.message});
+        }
+    });
+    server.requestTimeout=30000;server.headersTimeout=10000;return server;
+}
+export async function startManagedNativeWorkspace(env=process.env){
+    const grant=takeNativeBackendGrant(env);
+    if(env.FROST_NATIVE_WORKSPACE!=='1')throw Error('Native workspace is not enabled.');
+    const paths=resolveTavernPaths({root,env});
+    // Actual program startup never accepts a profile path from argv, HTTP, or loose env override.
+    const synthetic=paths.managedProfile==='synthetic',normal=paths.desktopTopology==='native-no-st';
+    if(paths.managed!==true||!(synthetic||normal&&paths.managedProfile==='production'))throw Error('Native workspace requires a verified program topology and username.');
+    if(!synthetic&&[env.FROST_NATIVE_FIXTURE_PROVIDER_PORT,env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT].some(v=>v!==undefined))throw Error('Synthetic transport cannot run with a production profile.');
+    if(grant&&!normal)throw Error('The native backend grant cannot be used for an older slot.');
+    const mediaLink=grant?(await import('../adapters/native-media-link.mjs')).createNativeMediaLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const repository=createNativeReadonlyRepository(paths,{mediaLink,writeEnabled:normal||synthetic&&env.FROST_NATIVE_WRITE==='1'});
+    const acp=grant?createNativeAcpLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    let fixtureTurns=null,ownedTurns=null;
+    if(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined||normal&&env.FROST_NATIVE_FIXTURE_PROVIDER_PORT===undefined){
+        if(!repository.writes||env.FROST_NATIVE_FIXTURE_PROVIDER_PORT!==undefined)throw Error('Select only one explicitly scoped chat provider.');
+        const {createOwnedNativeTurns}=await import('./owned-turns.mjs');
+        ownedTurns=createOwnedNativeTurns(repository,{synthetic,acp,loopbackPort:env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined?Number(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT):null});
+    }else if(env.FROST_NATIVE_FIXTURE_PROVIDER_PORT!==undefined){
+        if(!repository.writes)throw Error('Fixture generation requires the explicit synthetic write mode.');
+        const {createNativeFixtureTurns}=await import('./fixture-turns.mjs');
+        fixtureTurns=createNativeFixtureTurns(repository,{port:Number(env.FROST_NATIVE_FIXTURE_PROVIDER_PORT)});
+    }
+    const port=Number(env.TAVERN_WEB_PORT);
+    if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Native workspace port invalid.');
+    const server=createNativeWorkspaceServer({repository,bootToken:env.FROST_NATIVE_BOOT_TOKEN,probeToken:env.FROST_NATIVE_PROBE_TOKEN,shutdownToken:env.TAVERN_SHUTDOWN_TOKEN,runId:env.TAVERN_RUN_ID,onShutdown:()=>process.exit(0),fixtureTurns,ownedTurns});
+    server.listen(port,'127.0.0.1',()=>console.log('Frost native readonly workspace ready.'));
+    return server;
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+    try{await startManagedNativeWorkspace();}catch(error){console.error('Frost native workspace startup rejected:',error.code??error.message);process.exitCode=1;}
+}

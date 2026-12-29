@@ -1,0 +1,38 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Allow local Frost Courtyard loopback windows to invoke host window and boot controls.",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-hide",
+    "core:window:allow-start-dragging",
+    "allow-get-boot-status",
+    "allow-get-boot-telemetry",
+    "allow-get-runtime-endpoints",
+    "allow-get-desktop-prefs",
+    "allow-set-close-to-tray",
+    "allow-ensure-service",
+    "allow-window-ready-handshake",
+    "allow-retry-boot",
+    "allow-continue-chat-only",
+    "allow-open-logs-dir",
+    "allow-open-external",
+    "allow-window-minimize",
+    "allow-window-toggle-maximize",
+    "allow-window-is-maximized",
+    "allow-window-close-to-tray",
+    "allow-window-start-dragging"
+  ]
+}

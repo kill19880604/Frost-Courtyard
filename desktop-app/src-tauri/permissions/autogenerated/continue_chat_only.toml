@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-continue-chat-only"
+description = "Enables the continue_chat_only command without any pre-configured scope."
+commands.allow = ["continue_chat_only"]
+
+[[permission]]
+identifier = "deny-continue-chat-only"
+description = "Denies the continue_chat_only command without any pre-configured scope."
+commands.deny = ["continue_chat_only"]

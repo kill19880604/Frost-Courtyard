@@ -1,0 +1,119 @@
+name: Verify Frost Courtyard desktop (Windows)
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+# Test builds cannot publish, push, sign on the user's behalf, or read release credentials.
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { run: [first, second] }
+    runs-on: windows-2022
+    env:
+      TAVERN_QQ_BACKEND: external
+      TAVERN_SKIP_EXTERNAL_QQ: '1'
+      SOURCE_DATE_EPOCH: '0'
+    steps:
+      - name: Preserve canonical Git bytes on Windows
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - name: Checkout the project at the triggering SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Read reviewed input lock
+        id: lock
+        shell: pwsh
+        run: |
+          $l=Get-Content -Raw deployment/release-inputs/build-inputs.lock.json|ConvertFrom-Json
+          "node=$($l.node)" >> $env:GITHUB_OUTPUT
+          "npm=$($l.npm)" >> $env:GITHUB_OUTPUT
+          "rust=$($l.rust)" >> $env:GITHUB_OUTPUT
+          "st=$($l.st.upstream)" >> $env:GITHUB_OUTPUT
+      - name: Checkout pinned upstream ST, never its moving branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: SillyTavern/SillyTavern
+          ref: ${{ steps.lock.outputs.st }}
+          path: SillyTavern
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ steps.lock.outputs.node }}
+      - name: Restore reviewed ST patch, public workflow defaults and canonical extension mapping
+        shell: pwsh
+        run: |
+          $epoch=(git -C SillyTavern show -s --format=%ct HEAD).Trim()
+          if($epoch -notmatch '^\d{1,12}$'){throw 'Pinned ST source date missing'}
+          "SOURCE_DATE_EPOCH=$epoch" >> $env:GITHUB_ENV
+          if ((npm.cmd -v) -ne '${{ steps.lock.outputs.npm }}') {throw 'npm toolchain mismatch'}
+          node tools/d12-st-inputs.mjs prepare
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node tools/d12-test-media.mjs
+      - name: Build from exact lockfiles
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          rustup toolchain install '${{ steps.lock.outputs.rust }}' --profile minimal
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          $env:RUSTUP_TOOLCHAIN='${{ steps.lock.outputs.rust }}'
+          $userRoot=[Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+          $cargoHome=if($env:CARGO_HOME){$env:CARGO_HOME}else{Join-Path $userRoot '.cargo'}
+          $realRust=(rustup which rustc).Trim()
+          $env:CARGO_ENCODED_RUSTFLAGS=(node tools/d12-native-privacy.mjs flags $userRoot $env:GITHUB_WORKSPACE (Join-Path $env:GITHUB_WORKSPACE 'desktop-app/src-tauri/target') $cargoHome (Split-Path (Split-Path $realRust -Parent) -Parent))
+          if($LASTEXITCODE -or !$env:CARGO_ENCODED_RUSTFLAGS){throw 'Privacy flags failed'}
+          foreach($p in 'desktop-app','SillyTavern','tavern-kit') {
+            npm.cmd ci --prefix $p --ignore-scripts --no-audit --no-fund
+            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          }
+          cargo test --features custom-protocol --locked --manifest-path desktop-app/src-tauri/Cargo.toml
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          cargo build --release --features custom-protocol --locked --manifest-path desktop-app/src-tauri/Cargo.toml
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          Copy-Item 'desktop-app/src-tauri/target/release/frost-courtyard.exe' 'Frost Courtyard.exe'
+          node tavern-kit/build-st-assets.mjs
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node tavern-kit/build-st-assets.mjs
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          ./tools/d12-bounded-verify.ps1 -NodeExe (Get-Command node.exe).Source -Source (Get-Location).Path
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node --test tools/d12-release.test.mjs tools/d12-native-privacy.test.mjs tools/d12-slot.test.mjs tools/d12-frozen-adapter.test.mjs tools/d12-text.test.mjs tools/storage-layout.test.mjs
+      - name: Assemble unsigned non-distributable QA package including runtime
+        shell: pwsh
+        run: |
+          $dest=Join-Path $env:RUNNER_TEMP 'Frost-QA'
+          ./tools/d12-package.ps1 -Mode QA -HostFile (Resolve-Path 'Frost Courtyard.exe') -NodeExe (Get-Command node.exe).Source -Output $dest
+          node tools/d12-receipt.mjs check $dest
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          Copy-Item -LiteralPath "$dest/.frost-distribution.json" -Destination 'qa-inventory.json'
+          node tools/d12-provenance.mjs . $dest qa-provenance.json
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - name: Boot the actual packaged host with fresh synthetic state; do not dismiss OS prompts
+        shell: pwsh
+        timeout-minutes: 4
+        run: ./tools/d12-ci-host-smoke.ps1 -Package (Join-Path $env:RUNNER_TEMP 'Frost-QA')
+      - name: Keep evidence only, not an unsigned public executable
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: frozen-inventory-${{ matrix.run }}
+          path: |
+            qa-inventory.json
+            qa-provenance.json
+          if-no-files-found: error
+  compare:
+    runs-on: windows-2022
+    needs: build
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: 'frozen-inventory-*', path: evidence }
+      - name: Compare both independent inventories; do not ignore unknown differences
+        shell: pwsh
+        run: |
+          $a=Get-Content -Raw 'evidence/frozen-inventory-first/qa-inventory.json'|ConvertFrom-Json -AsHashtable
+          $b=Get-Content -Raw 'evidence/frozen-inventory-second/qa-inventory.json'|ConvertFrom-Json -AsHashtable
+          if($a.channel -ne 'QA' -or $b.channel -ne 'QA'){throw 'Unexpected artifact'}
+          $diff=@(@($a.files.Keys)+@($b.files.Keys)|Sort-Object -Unique|Where-Object {$a.files[$_] -ne $b.files[$_]})
+          if($diff.Count){$diff|Select-Object -First 40;throw "$($diff.Count) files diverged; no public release."}
+          Write-Output "Matched $($a.files.Count) QA files; this is not publisher approval."

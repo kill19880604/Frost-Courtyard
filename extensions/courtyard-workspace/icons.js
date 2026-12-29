@@ -48,6 +48,9 @@ const nodes = {
 };
 
 nodes.notebook = '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 3v18M12 7h5M12 11h5M2 7h4M2 11h4M2 15h4"/>';
+nodes['window-minus'] = '<path d="M5 12h14"/>';
+nodes['window-maximize'] = '<rect x="5" y="5" width="14" height="14" rx="2.5"/>';
+nodes['window-restore'] = '<rect x="8" y="4" width="12" height="12" rx="2"/><path d="M16 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2"/>';
 
 export function createIcon(name) {
     if (name === 'courtyard') {

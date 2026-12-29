@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
+import { buffer } from 'node:stream/consumers';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,22 @@ import { test } from 'node:test';
 import { WebSocketServer } from 'ws';
 import { bindingId } from '../core.mjs';
 import { startQQServer } from '../server.mjs';
+import { createQQStateStore } from '../state-store.mjs';
+
+test('restart scopes legacy ids and requires a receipt or manual confirmation for each completed segment', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-ack-recovery-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  const job = { account: '10001', key: '10001:private:20001', eventId: '10001:27', status: 'sending',
+    output: [{ type: 'text' }, { type: 'image' }], sent: [{ index: 0, messageId: '-52' }, { index: 1, manual: true }] };
+  const jobs = [job, { ...job, eventId: '10001:28', sent: [job.sent[0], { index: 1, messageId: 'undefined' }] }];
+  fs.writeFileSync(file, JSON.stringify({ enabled: false, jobs, bindings: [], seen: ['10001:27', '10001:28', '10001:29'] }));
+  for (let i = 0; i < 2; i++) {
+    const { state } = createQQStateStore({ file });
+    assert.deepEqual(state.jobs.map(j => j.status), ['done', 'review']);
+    assert.deepEqual(state.seen, [job.key + ':id:27', job.key + ':id:28', '10001:29']);
+  }
+});
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const role = 'fixture.png';
@@ -42,6 +59,7 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
   const sockets = new WebSocketServer({ server: mock });
   let account = '10001', loginAllowed = false, workerAlive = false, adapterAlive = false, starts = 0, elapsed = 0;
   let coordinator, url, messageId = 0, ack = true;
+  let omitReceiptFor = '';
   const outgoing = [];
   const imageRequests = [];
   sockets.on('connection', socket => socket.on('message', data => {
@@ -49,6 +67,9 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
     if (action.startsWith('send_')) {
       outgoing.push({ account, action, params });
       if (!ack) return socket.close(1012, 'no-receipt');
+      if (omitReceiptFor === params.message[0]?.type) {
+        return socket.send(JSON.stringify({ echo, status: 'ok', retcode: 0, data: {} }));
+      }
     }
     if (action === 'get_image') imageRequests.push(params.file);
     const ok = action !== 'get_login_info' || loginAllowed;
@@ -80,11 +101,20 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
     await once(coordinator.server, 'listening');
     url = 'http://127.0.0.1:' + coordinator.server.address().port;
   }
-  async function request(route, body) {
-    const response = await fetch(url + route, { method: body === undefined ? 'GET' : 'POST',
+  // Windows can allocate ephemeral ports that Fetch reserves for other protocols.
+  async function localRequest(route, body) {
+    const req = http.request(url + route, {
+      method: body === undefined ? 'GET' : 'POST',
       headers: { Origin: route.startsWith('/worker/') ? 'http://127.0.0.1:8001' : 'http://127.0.0.1:8000', 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body) });
-    return { code: response.status, body: await response.json() };
+    });
+    const reply = once(req, 'response');
+    req.end(JSON.stringify(body));
+    const [res] = await reply;
+    return { code: res.statusCode, headers: res.headers, bytes: await buffer(res) };
+  }
+  async function request(route, body) {
+    const { code, bytes } = await localRequest(route, body);
+    return { code, body: JSON.parse(bytes.toString('utf8')) };
   }
   async function call(route, body) {
     const response = await request(route, body);
@@ -110,7 +140,7 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
 
   await start();
   assert.equal((await state()).enabled, false);
-  assert.equal((await state()).bindings[0].needsConfirmation, true);
+  assert.equal((await state()).bindings.length, 0, 'pre-login must not expose previously owned binding metadata');
   assert.equal(starts, 0);
   loginAllowed = true;
   await call('/api/prepare', {});
@@ -139,14 +169,14 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
   const firstId = messageId + 1;
   inject({ id: firstId, image: true }); inject({ id: firstId, image: true });
   inject({ target: B.target, image: true }); inject({ type: 'group', target: G.target, image: true }); inject({ self: '10002' });
-  inject({ type: 'group', target: G.target, at: true, image: true });
+  inject({ type: 'group', target: G.target, at: true, image: true, id: firstId });
   await until(state, value => value.queue.waiting === 2);
   const a = await claim(); assert.equal(a.binding.id, legacy.id);
   assert.equal(a.rawText, ''); assert.equal(a.inputMedia.length, 1);
   const photoRoute = `/api/history/image?id=${legacy.id}&file=${a.inputMedia[0].url.split('/').at(-1)}`;
-  const imageResponse = await fetch(url + photoRoute, { headers: { Origin: 'http://127.0.0.1:8000' } });
-  assert.equal(imageResponse.headers.get('content-type'), 'image/png');
-  assert.equal(Buffer.from(await imageResponse.arrayBuffer()).toString('base64'), picture);
+  const imageResponse = await localRequest(photoRoute);
+  assert.equal(imageResponse.headers['content-type'], 'image/png');
+  assert.equal(imageResponse.bytes.toString('base64'), picture);
   await complete(a.id); await complete(a.id);
   const g = await claim(); assert.equal(g.target, G.target);
   assert.equal(g.inputMedia.length, 1);
@@ -167,7 +197,7 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
   assert.equal(paused.bindings.find(b => b.id === legacy.id).enabled, true);
   inject(); await wait(70); assert.equal(await claim(), null);
   await set('/api/enabled', { enabled: true });
-  await set('/api/manual', { id: legacy.id, text: '隔离人工接管' });
+  await set('/api/manual', { id: legacy.id, text: '隔离人工接管', operationId:'manual-tested-once' });
   await stop(); await start(); await until(state, value => value.online); await heartbeat();
   assert.equal((await state()).bindings.find(b => b.id === legacy.id).enabled, false);
   inject(); await wait(70); assert.equal(await claim(), null);
@@ -238,5 +268,332 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
   assert.deepEqual(outgoing.slice(-3).map(r => r.params.message[0].type), ['text','image','record']);
   for (const r of outgoing.slice(-2)) assert(fs.statSync(fileURLToPath(r.params.message[0].data.file)).size > 0);
   assert.equal((await state()).queue.waiting, 0);
+
+  // A successful WebSocket action with no receipt must not advance delivery.
+  await heartbeat();
+  const count = outgoing.length;
+  const id = ++messageId;
+  inject({ id });
+  await until(state, s => s.queue.waiting === 1);
+  const mixed = await claim();
+  omitReceiptFor = 'image';
+  await call('/worker/complete', { id: mixed.id, output: [
+    { type: 'text', text: '收到' }, { type: 'image', url: pic }, { type: 'audio', url: voice },
+  ] });
+  const pendingSegment = async () => (await state()).jobs.find(j => j.id === mixed.id);
+  const first = await pendingSegment();
+  assert.equal(first.uncertain, true);
+  assert.equal(first.sent, 1);
+  assert.equal(first.delivery.type, 'image');
+  assert.equal(first.delivery.index, 1);
+  assert.equal(outgoing.length, count + 2);
+  await stop(); await start(); await until(state, s => s.online); await heartbeat();
+  inject({ id }); await wait(50);
+  assert.equal((await state()).queue.waiting, 0);
+  assert.deepEqual((await pendingSegment()).delivery, first.delivery);
+  const staleDelivery = { id: mixed.id, confirmed: true, delivery: first.delivery };
+  assert.equal((await request('/api/resend', staleDelivery)).code, 409, 'old confirmation alone cannot authorize a new send');
+  assert.equal(outgoing.length, count + 2);
+  const freshIntent = { ...staleDelivery, decision: 'verified-not-delivered', operationId: 'fresh-resend-test' };
+  assert.notEqual((await request('/api/resend', freshIntent)).code, 200);
+  const second = await pendingSegment();
+  assert.notEqual(second.delivery.revision, first.delivery.revision);
+  assert.equal((await request('/api/confirm-delivery', staleDelivery)).code, 409);
+  assert.equal((await request('/api/resend', staleDelivery)).code, 409);
+  assert.equal(outgoing.length, count + 3);
+  await call('/api/confirm-delivery', { ...staleDelivery, delivery: second.delivery });
+  const tail = await pendingSegment();
+  assert.equal(tail.uncertain, false);
+  assert.equal(tail.delivery.index, 2);
+  assert.equal(tail.delivery.type, 'audio');
+  assert.equal((await request('/api/resend', { ...staleDelivery, delivery: second.delivery })).code, 409);
+  await call('/api/resend', { id: mixed.id, delivery: tail.delivery });
+  assert.deepEqual(outgoing.slice(count).map(r => r.params.message[0].type), ['text','image','image','record']);
+  assert.equal((await pendingSegment()).status, 'done');
+  omitReceiptFor = '';
+
+  // Closing during the pacing delay must not lose the unsent text or repeat the ACKed segment.
+  await heartbeat();
+  inject();
+  await until(state, s => s.queue.waiting === 1);
+  const pending = await claim();
+  const before = outgoing.length;
+  const pendingReply = complete(pending.id, ['首段'.repeat(100), '保留此段']);
+  const pausedJob = () => saved().jobs.find(j => j.id === pending.id);
+  await until(pausedJob, j => j.sent.length === 1 && j.status === 'sending');
+  const started = performance.now();
+  await Promise.all([stop(), pendingReply]);
+  assert.ok(performance.now() - started < 2500, 'shutdown must interrupt the three-second segment wait');
+  assert.equal(pausedJob().status, 'held');
+  assert.equal(pausedJob().sent.length, 1);
+  assert.equal(pausedJob().output.at(-1).text, '保留此段');
+  await start(); await until(state, s => s.online);
+  assert.equal((await state()).queue.blocked, pending.id);
+  assert.equal(outgoing.length, before + 1);
   await stop();
+});
+
+test('R1: controlled state.json write ordering prevents stale deferred snapshots from reverting preferences and handles failures/shutdown cleanly', async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tavern-r1-order-'));
+  const storeDir = path.join(base, 'store');
+  fs.mkdirSync(storeDir);
+  const stateFile = path.join(storeDir, 'state.json');
+
+  const mock = http.createServer();
+  const sockets = new WebSocketServer({ server: mock });
+  let account = '10001', workerAlive = false, adapterAlive = false, messageId = 0;
+  let holdNextImage = false;
+  let releaseHeldImage = null;
+  let imageStartedResolve = null;
+  const outgoing = [];
+  sockets.on('connection', socket => socket.on('message', async data => {
+    const { action, params, echo } = JSON.parse(data);
+    if (action.startsWith('send_')) outgoing.push({ account, action, params });
+    if (action === 'get_image' && holdNextImage) {
+      holdNextImage = false;
+      imageStartedResolve?.();
+      imageStartedResolve = null;
+      await new Promise(resolve => { releaseHeldImage = resolve; });
+      releaseHeldImage = null;
+    }
+    const result = action === 'get_image' ? { base64: picture } : action === 'get_login_info' ? { user_id: account } : { message_id: outgoing.length };
+    socket.send(JSON.stringify({ echo, status: 'ok', data: result }));
+  }));
+  mock.listen(0, '127.0.0.1');
+  await once(mock, 'listening');
+
+  // Intercept fs.promises write/rename ONLY for this test's isolated stateFile.
+  const origRename = fs.promises.rename;
+  const origWriteFile = fs.promises.writeFile;
+  let renameGate = null;
+  let failNextWriteError = null;
+  fs.promises.writeFile = async function patchedWriteFile(target, data, ...rest) {
+    if (typeof target === 'string' && target.startsWith(stateFile + '.') && failNextWriteError) {
+      const err = failNextWriteError;
+      failNextWriteError = null;
+      throw err;
+    }
+    return origWriteFile.call(this, target, data, ...rest);
+  };
+  fs.promises.rename = async function patchedRename(from, to, ...rest) {
+    if (to === stateFile && renameGate) {
+      const gate = renameGate;
+      renameGate = null;
+      gate.onHit(from);
+      await gate.promise;
+    }
+    return origRename.call(this, from, to, ...rest);
+  };
+
+  let coordinator, url;
+  t.after(async () => {
+    fs.promises.rename = origRename;
+    fs.promises.writeFile = origWriteFile;
+    releaseHeldImage?.();
+    await coordinator?.close();
+    sockets.close();
+    await new Promise(resolve => mock.close(resolve));
+    assert(path.dirname(base) === path.resolve(os.tmpdir()) && path.basename(base).startsWith('tavern-r1-order-'));
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+
+  const runtime = {
+    root, base, data: base, source: base,
+    characters: () => [{ file: role, name: '隔离角色' }],
+    provisionBinding(binding) { assert.equal(binding.character, role); },
+    prepareAdapter() { adapterAlive = true; },
+    async prepareWorker() { workerAlive = true; },
+    alive: name => name === 'worker-browser' ? workerAlive : adapterAlive,
+    async stopAll() { workerAlive = adapterAlive = false; },
+  };
+  const saved = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  const armRenameGate = () => {
+    let release, hitResolve;
+    const hit = new Promise(resolve => { hitResolve = resolve; });
+    const promise = new Promise(resolve => { release = resolve; });
+    renameGate = { onHit: tmpPath => hitResolve(tmpPath), promise };
+    return { hit, release };
+  };
+  async function start() {
+    coordinator = startQQServer({
+      runtime, port: 0,
+      backend: { mode: 'local', onebotUrl: `ws://127.0.0.1:${mock.address().port}/` },
+      workspaceFile: path.join(base, 'workspace.json'),
+      oneBotOptions: { retryMs: 25, timeoutMs: 700 },
+      monitorMs: 20, sendPacing: false,
+    });
+    await once(coordinator.server, 'listening');
+    url = 'http://127.0.0.1:' + coordinator.server.address().port;
+  }
+  async function request(route, body) {
+    const req = http.request(url + route, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Origin: route.startsWith('/worker/') ? 'http://127.0.0.1:8001' : 'http://127.0.0.1:8000', 'Content-Type': 'application/json' },
+    });
+    const reply = once(req, 'response');
+    if (body !== undefined) req.end(JSON.stringify(body));
+    else req.end();
+    const [res] = await reply;
+    const raw = (await buffer(res)).toString('utf8');
+    return { code: res.statusCode, body: JSON.parse(raw) };
+  }
+  async function call(route, body) {
+    const r = await request(route, body);
+    assert.equal(r.code, 200, JSON.stringify(r.body));
+    return r.body;
+  }
+  const state = () => call('/api/state');
+  const set = async (route, values, snap = null) => {
+    const { preferenceAccount, revision } = snap ?? await state();
+    return call(route, { ...values, account: preferenceAccount, revision });
+  };
+  function inject({ type = 'private', target = A.target, at = false, self = account, id = ++messageId, image = false } = {}) {
+    const event = {
+      self_id: Number(self), message_id: id, post_type: 'message', message_type: type,
+      user_id: Number(type === 'group' ? A.target : target), group_id: Number(target),
+      message: [...(at ? [{ type: 'at', data: { qq: self } }] : []), image ? { type: 'image', data: { file: 'fixture-image' } } : { type: 'text', data: { text: '时序验证' } }],
+    };
+    for (const socket of sockets.clients) if (socket.readyState === 1) socket.send(JSON.stringify(event));
+  }
+  const heartbeat = () => call('/worker/heartbeat', {});
+  const claim = async () => (await call('/worker/next', {})).job;
+  const complete = (id, lines = ['隔离回复']) => call('/worker/complete', { id, output: lines.map(text => ({ type: 'text', text })) });
+  const stop = async () => { await call('/api/shutdown', {}); await coordinator.close(); coordinator = null; };
+
+  await start();
+  await call('/api/prepare', {});
+  await until(state, v => v.online);
+  await heartbeat();
+  await set('/api/binding', A);
+  await set('/api/binding', G);
+  await set('/api/enabled', { enabled: true });
+
+  // 1. Forward race (ON -> OFF): delayed image snapshot A writes tmp and pauses before rename;
+  //    user disables global auto-reply (B); release A; shutdown & restart -> disk and memory MUST stay OFF!
+  const gate1 = armRenameGate();
+  inject({ image: true });
+  await gate1.hit; // A has written tmp (enabled: true) and is paused right before rename
+  const snapBeforeDisable = await state();
+  const disableReq = set('/api/enabled', { enabled: false }, snapBeforeDisable);
+  await until(state, v => v.enabled === false);
+  gate1.release();
+  await disableReq;
+  await stop();
+  assert.equal(saved().replyPreferences.accounts['10001'].enabled, false, 'stale deferred write A must not revert global enabled=false on disk');
+
+  await start();
+  await call('/api/prepare', {});
+  await until(state, v => v.online);
+  await heartbeat();
+  assert.equal((await state()).enabled, false);
+  const queuedBefore = (await state()).queue.waiting;
+  inject({ target: A.target });
+  inject({ type: 'group', target: G.target, at: true });
+  await wait(80);
+  assert.equal((await state()).queue.waiting, queuedBefore, 'disabled global preference must not enqueue new messages after restart');
+
+  // Clear earlier queued image job so queue is clean for reverse test
+  const oldHead = (await state()).queue.blocked;
+  if (oldHead) await call('/api/skip', { id: oldHead });
+
+  // 2. Reverse race (OFF -> ON): trigger an in-flight image save while enabled=false, pause its rename (A),
+  //    then user enables global auto-reply (B); verify enable does NOT take effect before commit; release A;
+  //    restart -> MUST stay enabled=true and reply exactly once!
+  await set('/api/enabled', { enabled: true });
+  holdNextImage = true;
+  const imgHeld = new Promise(resolve => { imageStartedResolve = resolve; });
+  inject({ image: true });
+  await imgHeld;
+  const snapBeforeOff = await state();
+  await set('/api/enabled', { enabled: false }, snapBeforeOff);
+  const gate2 = armRenameGate();
+  releaseHeldImage();
+  await gate2.hit; // A (enabled: false) has written tmp and paused right before rename
+  const snapBeforeOn = await state();
+  const enableReq = request('/api/enabled', { account, revision: snapBeforeOn.revision, enabled: true });
+  // Wait briefly for HTTP request to enter handler; before disk commit completes, auto-reply must still NOT enqueue!
+  await wait(40);
+  const waitingWhileEnabling = (await state()).queue.waiting;
+  inject({ target: A.target });
+  await wait(40);
+  assert.equal((await state()).queue.waiting, waitingWhileEnabling, 'enabling must not accept messages before disk commit succeeds');
+  gate2.release();
+  const enableRes = await enableReq;
+  assert.equal(enableRes.code, 200);
+  await stop();
+  assert.equal(saved().replyPreferences.accounts['10001'].enabled, true, 'stale deferred write A must not revert global enabled=true on disk');
+
+  await start();
+  await until(state, v => v.online);
+  await heartbeat();
+  assert.equal((await state()).enabled, true);
+  // Skip any previous restarted image job so we cleanly test single reply for one fresh message
+  while ((await state()).queue.blocked) await call('/api/skip', { id: (await state()).queue.blocked });
+  const sentBefore = outgoing.length;
+  inject({ target: A.target });
+  await until(state, v => v.queue.waiting === 1);
+  const freshJob = await claim();
+  assert.ok(freshJob);
+  await complete(freshJob.id, ['开启后唯一回复']);
+  assert.equal(outgoing.length, sentBefore + 1);
+
+  // 3. Concurrent double-submit with the same revision: one succeeds (200), the other fails with 409.
+  const revSnap = await state();
+  const [r1, r2] = await Promise.all([
+    request('/api/enabled', { account, revision: revSnap.revision, enabled: false }),
+    request('/api/enabled', { account, revision: revSnap.revision, enabled: false }),
+  ]);
+  const codes = [r1.code, r2.code].sort();
+  assert.deepEqual(codes, [200, 409], `expected [200, 409] for concurrent same-revision submit, got ${JSON.stringify(codes)}`);
+
+  // 4. Persist failure reports unsaved error, does not mutate committed state, and allows clean retry with same revision.
+  const failSnap = await state();
+  assert.equal(failSnap.enabled, false);
+  failNextWriteError = Object.assign(Error('simulated disk full'), { code: 'ENOSPC' });
+  const failed = await request('/api/enabled', { account, revision: failSnap.revision, enabled: true });
+  assert.notEqual(failed.code, 200, 'disk write failure must not report HTTP 200');
+  assert.equal((await state()).enabled, false);
+  assert.equal((await state()).revision, failSnap.revision);
+  const retried = await request('/api/enabled', { account, revision: failSnap.revision, enabled: true });
+  assert.equal(retried.code, 200, 'retry after disk error should succeed with same revision');
+  assert.equal((await state()).enabled, true);
+
+  // 5. Preference commit must not clobber a concurrent incoming message.
+  const gate3 = armRenameGate();
+  const bindSnap = await state();
+  const bindReq = request('/api/binding', { ...G, enabled: false, account, revision: bindSnap.revision });
+  await gate3.hit;
+  inject({ target: A.target }); // arrives while binding save is mid-commit
+  await wait(30);
+  gate3.release();
+  assert.equal((await bindReq).code, 200);
+  await stop();
+  const persistedAfterConcurrent = saved();
+  assert.equal(persistedAfterConcurrent.replyPreferences.accounts['10001'].sessions['10001:group:' + G.target], false);
+  assert.ok(persistedAfterConcurrent.jobs.some(j => j.target === A.target && j.status === 'queued'), 'concurrent incoming message must be preserved alongside preference commit');
+
+  // 6a. Shutdown while get_image is still waiting on OneBot aborts promptly without hanging or leaking late writes.
+  await start();
+  await until(state, v => v.online);
+  await heartbeat();
+  while ((await state()).queue.blocked) await call('/api/skip', { id: (await state()).queue.blocked });
+  holdNextImage = true;
+  const imgHeld2 = new Promise(resolve => { imageStartedResolve = resolve; });
+  inject({ image: true });
+  await imgHeld2;
+  const abortStart = performance.now();
+  await stop();
+  releaseHeldImage?.();
+  assert.ok(performance.now() - abortStart < 1500, 'shutdown must abort pending get_image promptly');
+  assert.deepEqual(saved().jobs.at(-1).inputMedia, []);
+
+  // 6b. Shutdown right after storeImages completes (while 50ms deferred save is pending) flushes inputMedia to disk.
+  await start();
+  await until(state, v => v.online);
+  await heartbeat();
+  while ((await state()).queue.blocked) await call('/api/skip', { id: (await state()).queue.blocked });
+  inject({ image: true });
+  await until(async () => (await call('/api/history?id=' + bindingId(A.kind, A.target))).messages.at(-1)?.inputMedia?.length, n => n === 1);
+  await stop();
+  assert.equal(saved().jobs.at(-1).inputMedia?.length, 1, 'shutdown must flush pending deferred image metadata to disk');
 });

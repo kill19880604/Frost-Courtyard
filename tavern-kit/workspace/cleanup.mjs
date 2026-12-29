@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, readdir, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveTavernPaths } from '../config/paths.mjs';
+import { inspectMediaRetention, requireMediaUnretained, retentionName } from './media-retention.mjs';
 import { referenceId } from '../drawing/workflow.mjs';
 
 const day = 86400000;
@@ -18,10 +19,10 @@ export function createGlobalCleanup({ root, source, getProtected, now = Date.now
   const paths = resolveTavernPaths({ root });
   const referenceDir = path.join(paths.dataDir, 'drawing-references');
   const known = [
-    { key: 'preview', name: 'ComfyUI 临时预览', directory: path.join(root, comfy, 'temp'), age: day, matches: name => /\.(png|jpe?g|webp)$/i.test(name) },
+    { key: 'preview', name: 'ComfyUI 临时预览', directory: path.join(root, comfy, 'temp'), age: day, matches: name => !paths.customDataDir && /\.(png|jpe?g|webp)$/i.test(name) },
     { key: 'references', name: '未引用的识图参考图', directory: referenceDir, age: 7 * day, matches: referenceId },
     { key: 'logs', name: '历史运行日志', directory: paths.logsDir, age: 7 * day, matches: name => logPattern.test(name) },
-    { key: 'staging', name: '中断的图片写入', directory: path.join(root, comfy, 'output', 'Drawing'), age: day / 4, matches: name => drawingTemp.test(name) },
+    { key: 'staging', name: '中断的图片写入', directory: path.join(paths.drawingOutputDir,'Drawing'), age: day / 4, matches: name => drawingTemp.test(name) },
     { key: 'staging', name: '中断的图片写入', directory: path.join(source, 'user', 'images'), age: day / 4, matches: name => drawingTemp.test(name) },
     { key: 'staging', name: '中断的参考图导入', directory: referenceDir, age: day / 4,
       matches: name => /^[a-f0-9]{64}\.(?:png|jpg|webp)\.[a-f0-9-]{36}\.tmp$/i.test(name) },
@@ -58,6 +59,15 @@ export function createGlobalCleanup({ root, source, getProtected, now = Date.now
           bytes: stat.size, modified: stat.mtimeMs, file, folder });
       }
     }
+    const candidates=result.filter(r=>r.category==='references'||r.category==='preview');
+    if(candidates.length){
+      const names=candidates.map(r=>r.name);
+      const retained=await Promise.all([...new Set([source,paths.qqRuntimeDataDir])].map(dir=>inspectMediaRetention(dir,names)));
+      for(const row of candidates){
+        if(retained.some(view=>!view.complete))row.keepReason='会话和备份引用未能核全，仅供预览';
+        else if(retained.some(view=>view.uses.has(retentionName(row.name))))row.keepReason='仍有会话或备份引用，保留原件';
+      }
+    }
     return result.sort((a, b) => b.bytes - a.bytes);
   }
   async function scan() {
@@ -73,8 +83,9 @@ export function createGlobalCleanup({ root, source, getProtected, now = Date.now
     const skipped = [];
     for (const id of new Set(ids)) {
       const row = listed.get(id);
-      if (!row || getProtected()[row.category]?.has(row.name)) { skipped.push({ name: row?.name || '文件清单已更新' }); continue; }
+      if (!row || row.keepReason || getProtected()[row.category]?.has(row.name)) { skipped.push({ name:row?.name || '文件清单已更新', reason:row?.keepReason }); continue; }
       try {
+        if (row.category==='preview'||row.category==='references') for(const dir of new Set([source,paths.qqRuntimeDataDir])) await requireMediaUnretained(dir,row.name);
         const stat = await lstat(row.file);
         if (!stat.isFile() || stat.mtimeMs !== row.modified || stat.size !== row.bytes ||
             !inside(row.folder, await realpath(row.file))) throw Error('文件状态已变化');

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { read as readCard, write as writeCard } from '../../SillyTavern/src/character-card-parser.js';
+import { write as writeCard } from '../characters/card.mjs';
 import { discardArtifacts } from './cleanup.mjs';
 
 export function createDiagnostics({ root, data, state, workspace, persist, prepare }) {
@@ -13,11 +13,12 @@ export function createDiagnostics({ root, data, state, workspace, persist, prepa
       const avatar = path.join(data, 'characters', temporary + '.png');
       if (fs.existsSync(avatar)) throw Error('自检角色编号冲突，请重试。');
       const original = fs.readFileSync(path.join(data, 'characters', binding.id + '.png'));
-      const card = JSON.parse(readCard(original)); card.chat = `QQ-diagnostic-${temporary}`;
-      fs.writeFileSync(avatar, writeCard(original, JSON.stringify(card)));
+      // Never forward the original persona or history during provider checks.
+      const profile = { name: '工具自检', description: '按明确要求依次使用工具。', first_mes: '', personality: '', scenario: '', mes_example: '' };
+      fs.writeFileSync(avatar, writeCard(original, JSON.stringify({ ...profile, chat: 'QQ-diagnostic-' + temporary, spec: 'chara_card_v2', spec_version: '2.0', data: profile })));
       const text = '这是本机工具自检，不向 QQ 发消息。先搜索 Google Chrome 官方帮助资料，再用快速模式画一张 512×768 的白色玫瑰放在淡紫桌上的二次元插画，最后用快速语音说：这是酒馆 QQ 工具链验收。';
-      state.jobs.push({ id, operation: 'agent-test', status: 'queued', created: Date.now(), account: 'diagnostic', kind: 'private', nickname: '本机自检', text, rawText: text, binding: { ...binding, id: temporary, label: '本机工具自检', enabled: false, imageMode: 'preview', voiceMode: 'preview' }, output: [], sent: [] });
-      persist(); return { id };
+      state.jobs.push({ id, operation: 'agent-test', status: 'queued', created: Date.now(), account: 'diagnostic', kind: 'private', nickname: '本机自检', text, rawText: text, binding: { ...binding, id: temporary, label: '本机工具自检', enabled: false, webSearch: true, imageMode: 'preview', voiceMode: 'preview' }, output: [], sent: [] });
+      await persist(); return { id };
     },
     async clear(job) {
       if (!job || job.operation !== 'agent-test' || !/^[a-f0-9]{20}$/.test(job.binding.id)) throw Error('自检任务不存在。');
@@ -30,7 +31,7 @@ export function createDiagnostics({ root, data, state, workspace, persist, prepa
       if (fs.existsSync(folder) && !fs.readdirSync(folder).length) fs.rmdirSync(folder);
       const backups = path.join(data, 'backups');
       if (fs.existsSync(backups)) for (const name of fs.readdirSync(backups)) if (name.startsWith('chat_' + job.binding.id + '_') && name.endsWith('.jsonl')) fs.unlinkSync(path.join(backups, name));
-      state.jobs = state.jobs.filter(j => j.id !== job.id); persist(); return { ok: true };
+      state.jobs = state.jobs.filter(j => j.id !== job.id); await persist(); return { ok: true };
     },
   };
 }

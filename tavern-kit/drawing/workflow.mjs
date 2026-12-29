@@ -129,9 +129,36 @@ export function injectLoraTriggers(prompt, loras = [], family = 'moss') {
   return injected + ', ' + text;
 }
 
-export function drawingParameters(value = {}) {
-  const engine = Object.hasOwn(DRAWING_ENGINES, value.engine) ? value.engine : DRAWING_DEFAULTS.engine;
-  const spec = DRAWING_ENGINES[engine];
+function resolveRegistryEngineSpec(engineId, registry) {
+  if (!registry || typeof registry.getProfile !== 'function') return null;
+  const profile = registry.getProfile(engineId);
+  if (!profile) return null;
+  const baseKey = profile.baseEngine && Object.hasOwn(DRAWING_ENGINES, profile.baseEngine)
+    ? profile.baseEngine
+    : (Object.hasOwn(DRAWING_ENGINES, profile.profileId) ? profile.profileId : null);
+  if (!baseKey) return null;
+  const baseSpec = DRAWING_ENGINES[baseKey];
+  const resolved = { ...baseSpec, ...(profile.defaults || {}) };
+  for (const assetId of profile.requiredAssets || []) {
+    const asset = registry.getAsset?.(assetId);
+    const rel = String(asset?.relativePath || '');
+    const file = rel.split(/[\\/]/).at(-1);
+    if (!file) continue;
+    if (rel.startsWith('diffusion_models/')) resolved.model = file;
+    else if (rel.startsWith('text_encoders/')) resolved.encoder = file;
+    else if (rel.startsWith('vae/')) resolved.vae = file;
+  }
+  return { engine: profile.profileId, spec: resolved, declaredModel: resolved.model };
+}
+
+export function drawingParameters(value = {}, { registry = null } = {}) {
+  const registryResolved = !Object.hasOwn(DRAWING_ENGINES, value.engine) && value.engine
+    ? resolveRegistryEngineSpec(value.engine, registry)
+    : null;
+  const engine = registryResolved
+    ? registryResolved.engine
+    : (Object.hasOwn(DRAWING_ENGINES, value.engine) ? value.engine : DRAWING_DEFAULTS.engine);
+  const spec = registryResolved ? registryResolved.spec : DRAWING_ENGINES[engine];
   const width = Number(value.width ?? DRAWING_DEFAULTS.width);
   const height = Number(value.height ?? DRAWING_DEFAULTS.height);
   if (![width, height].every(n => Number.isInteger(n) && n >= 512 && n <= 2048 && n % 16 === 0)) {
@@ -154,25 +181,25 @@ export function drawingParameters(value = {}) {
   let device = ['cpu', 'default'].includes(value.device) ? value.device : spec.device;
   let vae = value.vae || spec.vae;
 
+  const isDeclaredRegistryWeight = Boolean(registryResolved && model === registryResolved.declaredModel && safeModelPath(model));
   if (spec.family === 'moss') {
-    if (!compatibleMossModel(model)) throw Error('请选择兼容 MossYume / MOSS-Image 的绘图权重。');
+    if (!isDeclaredRegistryWeight && !compatibleMossModel(model)) throw Error('请选择兼容 MossYume / MOSS-Image 的绘图权重。');
     if (!compatibleMossEncoder(encoder)) throw Error('请选择已安装的 Qwen3.5-9B 文本编码器权重。');
     if (!compatibleMossVae(vae)) throw Error('请选择兼容 Flux.2 的 VAE 权重（flux2-vae.safetensors）。');
   } else if (spec.family === 'anima-3.8b') {
-    if (!compatibleAnima38BModel(model)) throw Error('请选择兼容 Anima 3.8B 的绘图权重（Anima-3.8B-v1.1.safetensors）。');
+    if (!isDeclaredRegistryWeight && !compatibleAnima38BModel(model)) throw Error('请选择兼容 Anima 3.8B 的绘图权重（Anima-3.8B-v1.1.safetensors）。');
     if (!compatibleAnima38BEncoder(encoder)) throw Error('请选择已安装的 Qwen3.5-4B 文本编码器权重（qwen35_4b.safetensors）。');
     device = 'default';
     vae = ANIMA_VAE;
   } else if (spec.family === 'krea2') {
-    if (!compatibleKrea2Model(model)) throw Error('请选择兼容 Krea 2 的绘图权重（krea2_turbo_* 或 krea2_raw_*）。');
+    if (!isDeclaredRegistryWeight && !compatibleKrea2Model(model)) throw Error('请选择兼容 Krea 2 的绘图权重（krea2_turbo_* 或 krea2_raw_*）。');
     const variant = krea2Variant(model);
-    if (variant && variant !== engine) throw Error('Krea 2 权重与当前档位不匹配，请在模型详情里重新选择。');
+    if (!isDeclaredRegistryWeight && variant && variant !== engine) throw Error('Krea 2 权重与当前档位不匹配，请在模型详情里重新选择。');
     if (!compatibleKrea2Encoder(encoder)) throw Error('请选择已安装的 Qwen3-VL-4B 文本编码器权重（qwen3vl_4b_*.safetensors）。');
     if (!compatibleKrea2Vae(vae)) throw Error('请选择兼容 Krea 2 的 VAE 权重（qwen_image_vae.safetensors）。');
   } else {
-    if (!compatibleAnimaModel(model)) throw Error('请选择兼容 Anima 2B 的绘图权重。');
+    if (!isDeclaredRegistryWeight && !compatibleAnimaModel(model)) throw Error('请选择兼容 Anima 2B 的绘图权重。');
     encoder = ANIMA_ENCODER;
-    device = 'default';
     vae = ANIMA_VAE;
   }
 
@@ -405,3 +432,10 @@ export function pngSize(bytes) {
       bytes.toString('ascii', 12, 16) !== 'IHDR') throw Error('ComfyUI 未返回有效 PNG。');
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
+
+/** The existing six tiers compile unchanged; alternate engines can supply another compiler. */
+export const frostedWorkflowAdapter = Object.freeze({
+  id: 'frost-comfy-workflows', contractMajor: 1, revision: 7,
+  prepare: (recipe, registry) => drawingParameters(recipe, { registry }),
+  build: drawingWorkflow,
+});

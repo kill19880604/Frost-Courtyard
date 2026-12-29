@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { CHAT_IMAGE_BYTES, CHAT_IMAGE_FORMATS, CHAT_IMAGE_TOTAL, chatImageMime } from '../../SillyTavern/public/scripts/vision-input.js';
+import { CHAT_IMAGE_BYTES, CHAT_IMAGE_FORMATS, CHAT_IMAGE_TOTAL, chatImageMime } from '../adapters/frozen-vision-1_19/vision-input.mjs';
 
 const qqCdn = new Set(['gchat.qpic.cn', 'c2cpicdw.qpic.cn', 'multimedia.nt.qq.com.cn', 'p.qpic.cn', 'r.photo.store.qq.com']);
 const filenamePattern = /^[a-f0-9-]{36}\.(jpeg|png|webp|gif)$/;
@@ -48,24 +48,26 @@ async function readIncomingImage(image, bot, fetcher, signal) {
   return downloadUrl(payload?.url, fetcher, signal);
 }
 
-export async function saveQQImages({ data, job, images, bot, signal, fetcher = fetch }) {
+export async function saveQQImages({ data, job, images, bot, signal, fetcher = fetch, report = null }) {
   const files = await Promise.allSettled(images.map(image => readIncomingImage(image, bot, fetcher, signal)));
   const relative = scopedFolder(job.account, job.binding.id);
   const folder = path.join(data, 'user/images', relative);
   const input = [];
   let total = 0;
-  for (const file of files) {
-    if (file.status !== 'fulfilled' || !file.value) continue;
+  const reasons = [];
+  for (const [index, file] of files.entries()) {
+    if (file.status !== 'fulfilled' || !file.value) { reasons.push({ index, code: 'UNAVAILABLE' }); continue; }
     const bytes = file.value, mime = chatImageMime(bytes);
-    if (!mime || bytes.length > CHAT_IMAGE_BYTES || total + bytes.length > CHAT_IMAGE_TOTAL) continue;
+    if (!mime || bytes.length > CHAT_IMAGE_BYTES || total + bytes.length > CHAT_IMAGE_TOTAL) { reasons.push({ index, code: 'TYPE_OR_SIZE' }); continue; }
     const name = randomUUID() + '.' + mime.split('/')[1];
     try {
       await mkdir(folder, { recursive: true });
       await writeFile(path.join(folder, name), bytes, { flag: 'wx' });
-    } catch { continue; }
+    } catch { reasons.push({ index, code: 'STORAGE_ERROR' }); continue; }
     total += bytes.length;
     input.push({ type: 'image', url: `/user/images/${relative}/${name}`, title: 'QQ 收到的图片', source: 'upload', vision_input: true });
   }
+  if (report) { report.reasons = reasons; if (images.length < (job.imageCount || 0)) reasons.push({ code: 'ATTACHMENT_LIMIT', count: job.imageCount - images.length }); }
   return input;
 }
 

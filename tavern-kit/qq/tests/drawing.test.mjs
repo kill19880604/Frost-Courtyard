@@ -12,8 +12,9 @@ import {
   analyzeDrawingConflicts, applyConflictQuickFix, classifyOutfitIntent, detectRefusalResponse,
 } from '../../../extensions/courtyard-workspace/drawing-conflicts.js';
 import {
-  DRAWING_ASPECTS, DRAWING_MOTIFS, countPromptWords, formatActiveLoras, formatArchiveCharacters, formatMotifRule, formatOutfitSelection,
-  splitDrawingPromptIssues, userHasExplicitScene, validateDrawingPrompt,
+  DRAWING_ASPECTS, DRAWING_MOTIFS, aspectFamilyKey, countPromptWords, formatActiveLoras, formatArchiveCharacters,
+  formatAspectRule, formatMotifRule, formatOutfitSelection, getDrawingAspects, recommendedAspectFor,
+  remapAspectForEngine, splitDrawingPromptIssues, userHasExplicitScene, validateDrawingPrompt,
 } from '../../../extensions/courtyard-workspace/drawing-motifs.js';
 import {
   ANIMA_38B_ENCODER, ANIMA_38B_MODEL, ANIMA_DEFAULT_NEGATIVE, ANIMA_ENCODER, ANIMA_MODELS, ANIMA_VAE,
@@ -107,8 +108,8 @@ test('MossYume 5B uses GPT Image 2.5 semi-impasto concept art prose, 130-190 wor
   const longIssues = splitDrawingPromptIssues(longPrompt, { engine: 'mossyume' });
   assert.deepEqual(longIssues.blocking, []);
   assert(longIssues.warnings.some(issue => issue.includes('130–190 词')));
-  assert.equal(DRAWING_ASPECTS.length, 2);
-  assert.deepEqual(DRAWING_ASPECTS.map(a => [a.width, a.height]), [[832, 1216], [1344, 768]]);
+  assert.equal(DRAWING_ASPECTS.length, 3);
+  assert.deepEqual(DRAWING_ASPECTS.map(a => [a.width, a.height]), [[832, 1216], [1024, 1024], [1344, 768]]);
   assert(DRAWING_MOTIFS.length >= 8);
   assert.match(formatMotifRule('warm-bedroom', '1344×768'), /暖灯私密卧室[\s\S]*1344×768/);
 });
@@ -385,7 +386,7 @@ test('unified workbench builds native Anima 2B Aesthetic (er_sde/beta) & Turbo w
     engine: 'anima-aesthetic', prompt: '1girl, solo, sunset overpass.', width: 832, height: 1216, seed: 11,
   }));
   assert.equal(aesthetic[451].inputs.unet_name, ANIMA_MODELS.aesthetic);
-  assert.deepEqual(aesthetic[453].inputs, { clip_name: ANIMA_ENCODER, type: 'stable_diffusion', device: 'default' });
+  assert.deepEqual(aesthetic[453].inputs, { clip_name: ANIMA_ENCODER, type: 'stable_diffusion', device: 'cpu' });
   assert.equal(aesthetic[454].inputs.vae_name, ANIMA_VAE);
   assert.equal(aesthetic[456].class_type, 'EmptyLatentImage');
   assert.equal(aesthetic[458].inputs.steps, 32);
@@ -398,6 +399,13 @@ test('unified workbench builds native Anima 2B Aesthetic (er_sde/beta) & Turbo w
     engine: 'anima-turbo', prompt: '1girl, solo, rainy street.', width: 1344, height: 768, seed: 12,
   }));
   assert.equal(turbo[451].inputs.unet_name, ANIMA_MODELS.turbo);
+  assert.equal(turbo[453].inputs.device, 'cpu');
+  const replay = drawingWorkflow(drawingParameters({
+    engine: 'anima-turbo', device: 'default', prompt: '1girl, solo, rainy street.', width: 1344, height: 768, seed: 12,
+  }));
+  assert.equal(replay[453].inputs.device, 'default');
+  replay[453].inputs.device = 'cpu';
+  assert.deepEqual(replay, turbo);
   assert.equal(turbo[458].inputs.steps, 10);
   assert.equal(turbo[458].inputs.cfg, 1);
   assert.equal(turbo[459].inputs.text, '');
@@ -1228,4 +1236,122 @@ test('Drawing conflict engine covers R18, outfit swap, style guardrail (preservi
     addMedia: async rec => { savedRecord = rec; },
   });
   assert.equal(savedRecord.title, 'Krea 2 配图');
+});
+
+test('per-model aspect sweet spots align to 16/32px grids, remap across families, and build valid workflows', () => {
+  // 1. All 4 families include 1024x1024 square and obey architecture grid strides
+  assert.equal(aspectFamilyKey('mossyume'), 'moss');
+  assert.equal(aspectFamilyKey('anima-3.8b'), 'anima-3.8b');
+  assert.equal(aspectFamilyKey('anima-aesthetic'), 'anima');
+  assert.equal(aspectFamilyKey('krea2-raw'), 'krea2');
+
+  const mossPresets = getDrawingAspects('mossyume');
+  assert.deepEqual(
+    mossPresets.map(p => [p.id, p.tier, p.width, p.height]),
+    [
+      ['portrait', 'base', 832, 1216],
+      ['square', 'base', 1024, 1024],
+      ['landscape', 'base', 1344, 768],
+      ['portrait-hd', 'hd', 1056, 1408],
+      ['landscape-hd', 'hd', 1408, 1056],
+    ],
+  );
+  const kreaPresets = getDrawingAspects('krea2-turbo');
+  assert.deepEqual(
+    kreaPresets.map(p => [p.id, p.width, p.height]),
+    [
+      ['portrait', 832, 1248],
+      ['square', 1024, 1024],
+      ['landscape', 1376, 768],
+    ],
+  );
+  for (const preset of kreaPresets) {
+    assert.equal(preset.width % 32, 0);
+    assert.equal(preset.height % 32, 0);
+  }
+  for (const engine of ['mossyume', 'anima-3.8b', 'anima-aesthetic', 'anima-turbo', 'krea2-turbo', 'krea2-raw']) {
+    const list = getDrawingAspects(engine);
+    assert(list.some(p => p.width === 1024 && p.height === 1024), `${engine} must include 1024x1024`);
+    for (const preset of list) {
+      assert.equal(preset.width % 16, 0);
+      assert.equal(preset.height % 16, 0);
+      // Every preset must pass real workflow validation without throwing
+      const params = drawingParameters({ engine, prompt: mossYumePrompt, width: preset.width, height: preset.height, seed: 42 });
+      const graph = drawingWorkflow(params);
+      assert.equal(graph[456].inputs.width, preset.width);
+      assert.equal(graph[456].inputs.height, preset.height);
+    }
+  }
+
+  // 2. recommendedAspectFor returns family-matched buckets and optional HD tier
+  assert.deepEqual(
+    [recommendedAspectFor('krea2-raw', 'portrait').width, recommendedAspectFor('krea2-raw', 'portrait').height],
+    [832, 1248],
+  );
+  assert.deepEqual(
+    [recommendedAspectFor('krea2-turbo', 'landscape').width, recommendedAspectFor('krea2-turbo', 'landscape').height],
+    [1376, 768],
+  );
+  assert.deepEqual(
+    [recommendedAspectFor('anima-3.8b', 'square').width, recommendedAspectFor('anima-3.8b', 'square').height],
+    [1024, 1024],
+  );
+  assert.deepEqual(
+    [recommendedAspectFor('mossyume', 'portrait', { hd: true }).width, recommendedAspectFor('mossyume', 'portrait', { hd: true }).height],
+    [1056, 1408],
+  );
+  assert.deepEqual(
+    [recommendedAspectFor('anima-3.8b', 'portrait', { hd: true }).width, recommendedAspectFor('anima-3.8b', 'portrait', { hd: true }).height],
+    [832, 1216],
+  );
+
+  // 3. Cross-family remapping preserves orientation, falls back cleanly from 1.5 MP HD, and respects custom sizes
+  assert.deepEqual(remapAspectForEngine(832, 1216, 'krea2-turbo'), { width: 832, height: 1248, orientation: 'portrait' });
+  assert.deepEqual(remapAspectForEngine(1344, 768, 'krea2-raw'), { width: 1376, height: 768, orientation: 'landscape' });
+  assert.deepEqual(remapAspectForEngine(832, 1248, 'mossyume'), { width: 832, height: 1216, orientation: 'portrait' });
+  assert.deepEqual(remapAspectForEngine(1376, 768, 'anima-3.8b'), { width: 1344, height: 768, orientation: 'landscape' });
+  assert.equal(remapAspectForEngine(1024, 1024, 'krea2-turbo'), null);
+  assert.deepEqual(remapAspectForEngine(1056, 1408, 'anima-3.8b'), { width: 832, height: 1216, orientation: 'portrait' });
+  assert.deepEqual(remapAspectForEngine(1408, 1056, 'krea2-turbo'), { width: 1376, height: 768, orientation: 'landscape' });
+  assert.equal(remapAspectForEngine(768, 1024, 'krea2-turbo'), null); // custom user size preserved
+  assert.deepEqual(remapAspectForEngine(1600, 1600, 'anima-aesthetic'), { width: 1024, height: 1024, orientation: 'square' });
+  assert.equal(remapAspectForEngine(1600, 1600, 'mossyume'), null);
+
+  // 4. formatAspectRule recognizes every new preset including 1024x1024, Krea 2 buckets, and MossYume 1.5 MP HD
+  assert.match(formatAspectRule('1024×1024'), /方构图（1024×1024）/);
+  assert.match(formatAspectRule('832×1248'), /Krea 2 原生 2:3 桶/);
+  assert.match(formatAspectRule('1376×768'), /Krea 2 原生 16:9 桶/);
+  assert.match(formatAspectRule('1056×1408'), /1\.5 MP 原生细节/);
+  assert.match(formatAspectRule('1408×1056'), /1\.5 MP 原生细节/);
+
+  // 5. Conflict detector uses Krea 2 native aspect sizes on swap-aspect actions
+  const kreaAspectClash = analyzeDrawingConflicts({
+    prompt: 'A wide panoramic vista of an ancient cliffside library at sunset, cinematic 16:9 composition.',
+    userText: '全景海崖图书馆',
+    engine: 'krea2-raw',
+    width: 832, height: 1248, steps: 28, cfg: 4,
+  });
+  const swapAction = kreaAspectClash.conflicts.find(c => c.id === 'aspect-framing-clash')?.actions?.[0];
+  assert(swapAction, 'expected aspect-framing-clash on Krea 2 portrait + panoramic vista');
+  assert.match(swapAction.label, /1376×768/);
+
+  const mossAspectClash = analyzeDrawingConflicts({
+    prompt: '1girl, solo, vertical portrait framing in a sunlit gallery, @ask, painterly.',
+    userText: '竖图人像',
+    engine: 'mossyume',
+    width: 1344, height: 768, steps: 30, cfg: 4,
+  });
+  const mossSwap = mossAspectClash.conflicts.find(c => c.id === 'aspect-framing-clash')?.actions?.[0];
+  assert(mossSwap, 'expected aspect-framing-clash on MossYume landscape + vertical portrait framing');
+  assert.match(mossSwap.label, /832×1216/);
+
+  const kreaVertClash = analyzeDrawingConflicts({
+    prompt: 'A tall vertical composition of a violinist in an ivory hall.',
+    userText: '竖构图提琴手',
+    engine: 'krea2-turbo',
+    width: 1376, height: 768, steps: 8, cfg: 1,
+  });
+  const kreaVertSwap = kreaVertClash.conflicts.find(c => c.id === 'aspect-framing-clash')?.actions?.[0];
+  assert(kreaVertSwap, 'expected aspect-framing-clash on Krea 2 landscape + tall vertical composition');
+  assert.match(kreaVertSwap.label, /832×1248/);
 });

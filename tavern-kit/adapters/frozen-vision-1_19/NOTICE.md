@@ -1,0 +1,3 @@
+# Frozen Frost/ST image-input contract
+
+The unchanged compatibility snapshot in `vision-input.mjs` comes from the project's frozen SillyTavern worktree, revision `97bc67fb628a4a28f75e8dc55e9653f19171bc39`, `public/scripts/vision-input.js`. The original project/license is retained in `LICENSE` (AGPL-3.0). Existing browser consumers retain the original public path. Frost services import this local copy so a backend process does not need to install or resolve the ST package for four size/type constants and MIME identification. This does not grant any model or image rights or certify a provider. Run `node --test tools/vision-contract.test.mjs` when either copy changes. A parity failure is a compatibility-change review, not a reason to regenerate blindly.

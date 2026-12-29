@@ -2,6 +2,10 @@ import { getContext } from '/scripts/extensions.js';
 import { isGenerating } from '/script.js';
 import { isPlanBridge } from './connection-state.js';
 import { onLayerEscape } from './layers.js';
+import { mountPersonaPanel } from './persona-profile-panel.js';
+import { createPersonaProfileBridge } from './persona-profile-bridge.js';
+import { mountWorldbookPanel } from './worldbook-panel.js';
+import { createWorldbookBridge } from './worldbook-bridge.js';
 
 const q = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -13,7 +17,7 @@ function tabs(root, groups, initial = 0) {
     const nav = node('div', 'cw-settings-nav');
     nav.setAttribute('role', 'tablist');
     nav.setAttribute('aria-label', '设置分类');
-    nav.setAttribute('aria-orientation', 'vertical');
+    nav.setAttribute('aria-orientation', 'horizontal');
     const stage = node('div', 'cw-settings-stage');
     const entries = groups.map(([title, description, elements], i) => {
         const tab = node('button', 'cw-button cw-subtab', title);
@@ -30,11 +34,14 @@ function tabs(root, groups, initial = 0) {
         stage.append(pane);
         return { tab, pane };
     });
-    const select = index => entries.forEach(({ tab, pane }, i) => {
-        tab.setAttribute('aria-selected', String(i === index));
-        tab.tabIndex = i === index ? 0 : -1;
-        pane.hidden = pane.inert = i !== index;
-    });
+    const select = index => {
+        entries.forEach(({ tab, pane }, i) => {
+            tab.setAttribute('aria-selected', String(i === index));
+            tab.tabIndex = i === index ? 0 : -1;
+            pane.hidden = pane.inert = i !== index;
+        });
+        root.dispatchEvent(new CustomEvent('cw:subtab-changed', { bubbles: true, detail: { index } }));
+    };
     entries.forEach(({ tab }, i) => tab.addEventListener('click', () => select(i)));
     nav.addEventListener('keydown', event => {
         const current = entries.findIndex(({ tab }) => tab === document.activeElement);
@@ -208,11 +215,28 @@ function organizePersona(button) {
     const list = root.querySelector('.persona_management_left_column');
     const [description, defaults] = root.querySelector('.persona_management_right_column').children;
     list.append(button('编辑描述与关联', 'pencil', () => revealSetting(q('#persona_description')), 'cw-secondary'));
-    tabs(root, [
+    const compatibility = node('div', '');
+    compatibility.id = 'cw-persona-compat-tabs';
+    tabs(compatibility, [
         ['我的人设', '选择或导入你在聊天中使用的人设。', [list]],
         ['描述与关联', '编辑当前人设的资料与聊天关联。', [description]],
         ['默认与行为', '人设的自动绑定与通知偏好。', [defaults]],
     ]);
+    const foldout = fold('兼容管理：切换、改名、头像、默认和关联', [compatibility]);
+    foldout.id = 'cw-persona-compat';
+    const ownPanel = node('section', '');
+    root.replaceChildren(ownPanel, foldout);
+    mountPersonaPanel(ownPanel, { api: createPersonaProfileBridge(), compatibility: foldout });
+}
+
+function organizeWorldbook() {
+    const root=q('#WorldInfo');
+    if(!root)return;
+    const compatibility=fold('兼容管理：绑定、导入、删除及高级激活规则', [...root.children]);
+    compatibility.id='cw-world-compat';
+    const ownPanel=node('section','');
+    root.replaceChildren(ownPanel,compatibility);
+    mountWorldbookPanel(ownPanel,{api:createWorldbookBridge(),compatibility});
 }
 
 export function setupWorkspace({ button, nativeClick, inspector }) {
@@ -220,6 +244,7 @@ export function setupWorkspace({ button, nativeClick, inspector }) {
     organizeModel();
     organizeExtensions();
     organizePersona(button);
+    organizeWorldbook();
     setupModelCapabilities();
 
     const auxiliary = [['floatingPrompt', 'ANClose', '作者注释'], ['cfgConfig', 'CFGClose', 'CFG 设置'], ['logprobsViewer', 'logprobsViewerClose', '词元概率']];

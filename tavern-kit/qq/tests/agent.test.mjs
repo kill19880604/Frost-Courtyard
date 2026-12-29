@@ -107,7 +107,7 @@ test('a declared workflow enforces dependencies and keeps QQ-independent GPU own
   await assert.rejects(service.invoke(context, 'tavern_speech', {}, 'wrong-order'), /先完成/);
   await service.invoke(context, 'tavern_search', {}, 'search');
   const first = service.invoke(context, 'tavern_image', {}, 'image');
-  await Promise.all([first, service.invoke(context, 'tavern_image', {}, 'image')]);
+  await Promise.all([first, service.invoke(context, 'tavern_image', {}, 'image'), service.invoke(context, 'tavern_image', {}, 'same-intent-new-tool-id')]);
   await service.invoke(context, 'tavern_speech', {}, 'voice');
   assert.deepEqual(calls, ['search', 'image', 'speech']); assert.equal(stored.length, 2); assert.equal(hub.owner, null);
   assert.deepEqual(service.report(context).missing, []);

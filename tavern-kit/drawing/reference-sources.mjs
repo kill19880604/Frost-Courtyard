@@ -1,7 +1,6 @@
-import { createRequire } from 'node:module';
+import { load as loadHtml } from 'cheerio';
 import { matchesArtworkTitle, planReferenceQuery, rankReferenceTags, toTag } from './reference-query.mjs';
 
-const require = createRequire(new URL('../../SillyTavern/package.json', import.meta.url));
 export const referenceSites = {
   pixiv: { label: 'Pixiv', domain: 'pixiv.net', host: 'www.pixiv.net', focus: 'character illustration, official design, model sheet' },
   danbooru: { label: 'Danbooru', domain: 'danbooru.donmai.us', host: 'danbooru.donmai.us', focus: 'tagged character design or full-body reference' },
@@ -266,7 +265,7 @@ export function createReferenceSources({ search, fetcher = fetch }) {
       }] : []).slice(0, 6);
     }
     const html = await fetchPage(page.url, signal);
-    const $ = require('cheerio').load(html);
+    const $ = loadHtml(html);
     const meta = name => $('meta[property="' + name + '"]').attr('content');
     if (/R-18|NSFW/i.test(meta('og:title') || '')) return [];
     const file = meta('og:image');
