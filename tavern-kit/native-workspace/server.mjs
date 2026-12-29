@@ -22,6 +22,7 @@ const assets=new Map([
     ['/native/history-panel.js',['native-workspace/history-panel.js','text/javascript; charset=utf-8']],
     ['/native/connection-admin-panel.js',['native-workspace/connection-admin-panel.js','text/javascript; charset=utf-8']],
     ['/native/settings-panel.js',['native-workspace/settings-panel.js','text/javascript; charset=utf-8']],
+    ['/native/settings-tab-drag.js',['native-workspace/settings-tab-drag.js','text/javascript; charset=utf-8']],
     ['/native/library-panel.js',['native-workspace/library-panel.js','text/javascript; charset=utf-8']],
     ['/native/style.css',['native-workspace/style.css','text/css; charset=utf-8']],
     ['/native/icons.js',['icons.js','text/javascript; charset=utf-8']],

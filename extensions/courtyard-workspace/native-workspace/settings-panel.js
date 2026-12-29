@@ -11,15 +11,16 @@ function field(form,key,label,v,kind='text',opt=null){
  else{n=e(kind==='textarea'?'textarea':'input');if(kind!=='textarea')n.type=kind;if(kind==='number')n.step='any';}
  n.name=key;n.value=v??'';wrap.append(n);form.append(wrap);return n;
 }
+import {bindNativeTabDrag} from './settings-tab-drag.js';
 export async function showNativeSettings(ctx){
  const {host,api,say,alive,lock,openPage}=ctx;
- let state=await api('settings-read'),tab='connection',dirty=false,busy=false,disposed=false;
+ let state=await api('settings-read'),tab='connection',dirty=false,busy=false,disposed=false,clearDrag=()=>{};
  if(!alive())return;const setDirty=v=>{dirty=v;lock(dirty||busy);};
  const apply=()=>{if(themes[state.theme])document.body.dataset.cwProvider=state.theme;};
  const controls=()=>{for(const n of host.querySelectorAll('[role=tab]')){n.disabled=busy||dirty;n.tabIndex=n.dataset.settingTab===tab?0:-1;}};
  async function select(key){if(busy||dirty||!alive())return;tab=key;render();host.querySelector('[aria-selected="true"]')?.focus();}
  function render(){
-  if(!alive()||disposed)return;apply();const component=e('div');component.className='cw-native-settings';
+  if(!alive()||disposed)return;clearDrag();apply();const component=e('div');component.className='cw-native-settings';
   const nav=e('div');nav.className='cw-native-config-tabs';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','对话配置');
   for(const [id,label]of Object.entries(names)){
    const button=b(label,()=>select(id));button.dataset.settingTab=id;button.id='cw-native-tab-'+id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(id===tab));button.setAttribute('aria-controls','cw-native-settings-page');
@@ -27,7 +28,7 @@ export async function showNativeSettings(ctx){
    nav.append(button);
   }
   const pane=e('section');pane.id='cw-native-settings-page';pane.className='cw-native-card';pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby','cw-native-tab-'+tab);
-  component.append(nav,pane);host.replaceChildren(component);controls();
+  component.append(nav,pane);host.replaceChildren(component);controls();clearDrag=bindNativeTabDrag(nav,select,()=>busy||dirty||!alive()||disposed);
   pane.append(e('h2',names[tab]));
   if(tab==='worlds'||tab==='persona'){pane.append(e('p',tab==='worlds'?'搜索、编辑世界书，管理角色绑定。':'查看与编辑本账号已有的人设和身份。'),b('打开'+names[tab],()=>openPage(tab)));return;}
   const form=e('form'),v={};form.autocomplete='off';pane.append(form);
@@ -76,5 +77,5 @@ export async function showNativeSettings(ctx){
     state=next;busy=false;setDirty(false);render();say('已保存'+names[tab]+'；下次打开仍使用此版本。');
    }catch(error){if(alive()){status.textContent=error.message||'未保存，草稿仍在。';say(status.textContent,true);}}finally{busy=false;if(alive()){form.inert=false;lock(dirty);controls();}}};
  }
- render();return ()=>{disposed=true;};
+ render();return ()=>{disposed=true;clearDrag();};
 }
