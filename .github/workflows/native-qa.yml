@@ -2,6 +2,7 @@ name: Verify standalone Frost native program (no ST)
 on:
   workflow_dispatch:
   push:
+    branches: ['qa/build-native-*']
     tags: ['qa-native-*', 'v*']
 permissions:
   contents: read
