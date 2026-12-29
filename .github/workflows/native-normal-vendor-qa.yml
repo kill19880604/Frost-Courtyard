@@ -1,0 +1,130 @@
+name: QA-only exact normal-vendor Frost Windows rebuild
+on:
+  push:
+    branches: ['qa/build-vendor-*']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'kill19880604/Frost-Courtyard' && startsWith(github.ref, 'refs/heads/qa/build-vendor-')
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [first, second]
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Preserve exact Git bytes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - name: Checkout only the reviewed QA build-control branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: qa-control
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact triggering QA control commit and unfiltered Git blob bytes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='${{ github.sha }}'
+          $actual=(git -C qa-control rev-parse HEAD).Trim()
+          if($LASTEXITCODE -or $actual -cne $expected){throw 'Wrong triggering QA control commit'}
+          $eol=(git -C qa-control config --get core.autocrlf).Trim()
+          if($LASTEXITCODE -or $eol -cne 'false'){throw 'Exact control checkout requires core.autocrlf=false'}
+          foreach($rel in @('.github/workflows/native-normal-vendor-qa.yml','tools/qa-normal-vendor/build.ps1','tools/qa-normal-vendor/compare.ps1','tools/qa-normal-vendor/frozen-inputs.json','tools/qa-normal-vendor/physical-ledger.mjs','tools/qa-normal-vendor/prepare.py','tools/qa-normal-vendor/README.md','tools/qa-normal-vendor/recipe.json','tools/qa-normal-vendor/seed-npm.mjs')){
+            $blob=(git -C qa-control rev-parse "$($actual):$rel").Trim()
+            if($LASTEXITCODE){throw ('Missing committed QA control '+$rel)}
+            $raw=(git -C qa-control hash-object --no-filters -- $rel).Trim()
+            if($LASTEXITCODE -or $raw -cne $blob){throw ('Actual raw checkout bytes differ from triggering Git blob: '+$rel)}
+          }
+      - name: Fetch the exact frozen public source commit into a separate new checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: kill19880604/Frost-Courtyard
+          ref: 4ba289c2ed7f3e3a09004d1e33d443cf04ee1b3b
+          path: frozen-public
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Independently fetch the exact public tag from GitHub without persisted credentials
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GIT_TERMINAL_PROMPT='0'
+          git -C frozen-public -c credential.helper= fetch --no-tags https://github.com/kill19880604/Frost-Courtyard.git refs/tags/qa-native-20261229-daa6b37c
+          if($LASTEXITCODE){throw 'Actual public tag fetch failed'}
+          $sha=(git -C frozen-public rev-parse 'FETCH_HEAD^{commit}').Trim()
+          if($LASTEXITCODE -or $sha -cne '4ba289c2ed7f3e3a09004d1e33d443cf04ee1b3b'){throw 'Actually fetched public tag does not peel to exact commit'}
+      - name: Clean official locked vendor inputs and exact normal Windows compiler, native core package and bounded cold proof
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & ./qa-control/tools/qa-normal-vendor/build.ps1 -Checkout ./frozen-public -Lane '${{ matrix.lane }}' -Evidence './qa-evidence-${{ matrix.lane }}'
+      - name: Upload only actual relative-name/size/hash and QA receipts; never executables, archives, private files or raw logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: normal-vendor-${{ matrix.lane }}
+          path: |
+            qa-evidence-${{ matrix.lane }}/status.json
+            qa-evidence-${{ matrix.lane }}/msvc-observations.json
+            qa-evidence-${{ matrix.lane }}/compiler-tools.json
+            qa-evidence-${{ matrix.lane }}/python-helper.json
+            qa-evidence-${{ matrix.lane }}/input-receipt.json
+            qa-evidence-${{ matrix.lane }}/cargo-output.json
+            qa-evidence-${{ matrix.lane }}/node-tools.json
+            qa-evidence-${{ matrix.lane }}/npm-seed.json
+            qa-evidence-${{ matrix.lane }}/native-cold.json
+            qa-evidence-${{ matrix.lane }}/native-inventory.json
+            qa-evidence-${{ matrix.lane }}/physical-ledger.json
+          if-no-files-found: warn
+          retention-days: 14
+  compare:
+    needs: [build]
+    runs-on: windows-2022
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Preserve exact Git bytes before the independent comparison checkout
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: qa-control
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact triggering QA control commit and unfiltered Git blob bytes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected='${{ github.sha }}'
+          $actual=(git -C qa-control rev-parse HEAD).Trim()
+          if($LASTEXITCODE -or $actual -cne $expected){throw 'Wrong triggering QA control commit'}
+          $eol=(git -C qa-control config --get core.autocrlf).Trim()
+          if($LASTEXITCODE -or $eol -cne 'false'){throw 'Exact control checkout requires core.autocrlf=false'}
+          foreach($rel in @('.github/workflows/native-normal-vendor-qa.yml','tools/qa-normal-vendor/build.ps1','tools/qa-normal-vendor/compare.ps1','tools/qa-normal-vendor/frozen-inputs.json','tools/qa-normal-vendor/physical-ledger.mjs','tools/qa-normal-vendor/prepare.py','tools/qa-normal-vendor/README.md','tools/qa-normal-vendor/recipe.json','tools/qa-normal-vendor/seed-npm.mjs')){
+            $blob=(git -C qa-control rev-parse "$($actual):$rel").Trim()
+            if($LASTEXITCODE){throw ('Missing committed QA control '+$rel)}
+            $raw=(git -C qa-control hash-object --no-filters -- $rel).Trim()
+            if($LASTEXITCODE -or $raw -cne $blob){throw ('Actual raw checkout bytes differ from triggering Git blob: '+$rel)}
+          }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: normal-vendor-*
+          path: pair
+          merge-multiple: false
+      - name: Compare independently rebuilt bytes and cold receipts; local B reference remains pending
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          & ./qa-control/tools/qa-normal-vendor/compare.ps1 -First ./pair/normal-vendor-first -Second ./pair/normal-vendor-second -Out ./cloud-comparison.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloud-normal-vendor-comparison
+          path: cloud-comparison.json
+          if-no-files-found: error
+          retention-days: 14
+
