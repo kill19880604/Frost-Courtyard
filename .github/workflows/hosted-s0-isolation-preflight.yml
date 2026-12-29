@@ -1,0 +1,49 @@
+name: S0 hosted isolation preflight only
+on:
+  push:
+    branches:
+      - 'qa/build-s0-hosted-isolation-preflight-*'
+
+permissions:
+  contents: read
+
+jobs:
+  hosted_preflight_only:
+    name: Disposable Windows 2022 benign desktop and outbound isolation canary
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - name: Check out only preflight QA sources without persistent git credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            /qa/hosted-s0-preflight/*
+          sparse-checkout-cone-mode: false
+      - name: Refuse missing or extra files in the preflight source directory
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((@((Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Force).Name | Sort-Object) -join ';') -ne '.git;qa') { throw 'unexpected files outside sparse preflight checkout' }
+          if ((@((Get-ChildItem -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'qa') -Force).Name) -join ';') -ne 'hosted-s0-preflight') { throw 'unexpected files under sparse QA root' }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'qa\hosted-s0-preflight'
+          $actual = @(Get-ChildItem -LiteralPath $dir -Force -Recurse)
+          if ($actual.Count -ne 3 -or @($actual | Where-Object {$_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)}).Count -ne 0) { throw 'unexpected preflight source closure' }
+          if ((@($actual.Name | Sort-Object) -join ';') -ne 'hosted-preflight-watchdog.ps1;hosted-s0-preflight.ps1;HostedWebViewProbe.cs') { throw 'preflight source names do not match' }
+      - name: Run benign preflight only; no legacy program is built or executed
+        shell: powershell
+        env:
+          FROST_HOSTED_PREFLIGHT_MODE: preflight-only
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:GITHUB_WORKSPACE 'qa\hosted-s0-preflight\hosted-s0-preflight.ps1')
+          exit $LASTEXITCODE
+      - name: Publish only the bounded synthetic observations and failure reason
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: s0-hosted-isolation-preflight-only-${{ github.run_id }}
+          path: hosted-preflight-evidence/*.json
+          if-no-files-found: warn
+          retention-days: 5
