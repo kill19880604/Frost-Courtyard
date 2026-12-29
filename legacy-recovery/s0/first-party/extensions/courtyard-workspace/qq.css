@@ -1,0 +1,214 @@
+#cw-qq-page[hidden], #cw-qq-page [hidden] { display: none; }
+#cw-qq-page { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 0; color: var(--cw-ink); background: var(--cw-surface); border-radius: 20px; overflow: hidden; }
+#cw-qq-page h2, #cw-qq-page h3, #cw-qq-page p { margin: 0; }
+#cw-qq-page .cw-button { min-height: 44px; }
+html body.courtyard-ui #cw-qq-page h2 { font-size: var(--cw-type-title) !important; }
+#cw-qq-page h3 { font-size: var(--cw-type-subtitle, 18px); }
+#cw-qq-page p { line-height: 1.65; }
+#cw-qq-page .cw-qq-note, .cw-qq-title p, #cw-qq-chat-subtitle, .cw-qq-message small { color: var(--cw-muted); font-size: var(--cw-type-note); }
+.cw-qq-heading { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 20px 24px 16px; }
+.cw-qq-title { flex: 1 1 220px; min-width: 0; }
+.cw-qq-header-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.cw-qq-header-actions small { color: var(--cw-muted); font-size: var(--cw-type-caption, 13px); white-space: nowrap; }
+.cw-qq-back .cw-icon { transform: rotate(180deg); }
+.cw-qq-connection { flex: 0 0 auto; margin: 0 24px 12px; background: var(--cw-wash); border-radius: 12px; overflow: auto; max-height: 340px; }
+#cw-qq-page .cw-qq-connection > summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+#cw-qq-status { display: flex; align-items: center; gap: 10px; }
+#cw-qq-status::before { content: ''; flex: 0 0 8px; height: 8px; border-radius: 50%; background: #b493a1; }
+.cw-qq-connection[data-online='true'] #cw-qq-status::before { background: #578372; }
+.cw-qq-account-label { font-weight: 500; color: var(--cw-accent); font-size: var(--cw-type-note); }
+.cw-qq-account-label::after { content: ''; display: inline-block; width: 7px; height: 7px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-2px) rotate(45deg); margin-left: 12px; }
+.cw-qq-connection[open] .cw-qq-account-label::after { transform: translateY(2px) rotate(225deg); }
+.cw-qq-account-body { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 28px; padding: 8px 20px 20px; }
+.cw-qq-account-body h3 { margin-bottom: 10px !important; }
+#cw-qq-login-status { max-width: 65ch; overflow-wrap: anywhere; }
+.cw-qq-login-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.cw-qq-qr { padding: 12px; background: #fff; border-radius: 12px; }
+.cw-qq-qr img { display: block; width: 196px; height: 196px; object-fit: contain; }
+.cw-qq-layout { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 244px minmax(0, 1fr); border-top: 1px solid var(--cw-line); }
+@media (max-width: 1120px) {
+    .cw-qq-layout { grid-template-columns: 212px minmax(0, 1fr); }
+    .cw-qq-heading { padding: 14px 18px 12px; }
+    .cw-qq-connection { margin: 0 18px 10px; }
+}
+.cw-qq-sessions { padding: 20px 12px; border-right: 1px solid var(--cw-line); min-height: 0; min-width: 0; overflow: auto; background: var(--cw-wash); }
+.cw-qq-section-title { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+#cw-qq-page .cw-qq-section-title h3 { white-space: nowrap; }
+#cw-qq-directory-actions .cw-button { min-width: 44px; width: 44px; padding: 10px; }
+#cw-qq-directory-actions .cw-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cw-qq-filters { display: flex; gap: 4px; margin: 12px 0 8px; }
+#cw-qq-page .cw-qq-filter { flex: 1; min-height: 44px; padding: 8px; background: transparent; font-size: var(--cw-type-note); }
+#cw-qq-page .cw-qq-filter[aria-pressed='true'] { background: var(--cw-surface); color: var(--cw-accent); font-weight: 600; }
+#cw-qq-directory-note { padding: 0 8px 12px; }
+#cw-qq-list { display: flex; flex-direction: column; gap: 4px; }
+#cw-qq-page .cw-qq-session { display: flex; align-items: flex-start; justify-content: flex-start; gap: 12px; min-height: 76px; min-width: 0; width: 100%; padding: 12px; text-align: left; white-space: normal; background: transparent; }
+.cw-qq-session .cw-icon { flex: 0 0 32px; width: 32px; height: 32px; margin-top: 2px; padding: 6px; color: var(--cw-accent); background: var(--cw-surface); border-radius: 10px; }
+.cw-qq-session > span { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
+.cw-qq-session-name { overflow-wrap: anywhere; }
+.cw-qq-session small { display: block; color: var(--cw-muted); font-size: var(--cw-type-note); font-weight: 400; }
+#cw-qq-page .cw-qq-session[aria-current='true'] { background: var(--courtyard-selected, #eee3f2); color: var(--cw-ink); }
+.cw-qq-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
+.cw-qq-conversation > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 16px; padding: 16px 24px; border-bottom: 1px solid var(--cw-line); }
+.cw-qq-chat-identity { flex: 1 1 20ch; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.cw-qq-chat-avatar {
+    flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; overflow: hidden;
+    display: grid; place-items: center; font-weight: 640; color: var(--cw-accent);
+    background: var(--cw-tone-light, var(--cw-wash));
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 92%), 0 0 0 3.5px color-mix(in srgb, var(--cw-tone) 32%, transparent), 0 4px 12px color-mix(in srgb, var(--cw-tone) 20%, transparent);
+}
+.cw-qq-chat-avatar[hidden] { display: none; }
+.cw-qq-chat-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cw-qq-chat-copy { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.cw-qq-chat-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+#cw-qq-chat-title { font-weight: 660; letter-spacing: -0.012em; }
+.cw-qq-model-pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cw-tone) 12%, rgb(255 255 255 / 88%));
+    border: 1px solid color-mix(in srgb, var(--cw-tone) 32%, rgb(255 255 255 / 85%));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 92%), 0 2px 6px color-mix(in srgb, var(--cw-ink) 7%, transparent);
+    font-size: var(--cw-type-caption, 12.5px) !important; font-weight: 560; color: var(--cw-ink);
+    max-width: 26ch;
+}
+.cw-qq-model-pill[hidden] { display: none; }
+.cw-qq-model-pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#cw-qq-chat-title, #cw-qq-chat-subtitle, #cw-qq-settings-target) { white-space: normal; overflow-wrap: anywhere; }
+#cw-qq-chat-subtitle { margin-top: 0 !important; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+#cw-qq-chat-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+@container (max-width: 500px) {
+    .cw-qq-chat-identity { flex-basis: 100%; }
+    #cw-qq-chat-actions { margin-inline-start: auto; }
+}
+.cw-qq-start {
+    min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 18px;
+    text-align: center; color: var(--cw-ink);
+}
+.cw-qq-start strong { line-height: 1.55; font-size: var(--cw-type-subtitle); }
+.cw-qq-start::before {
+    content: ''; width: 72px; height: 56px; border-radius: 22px 22px 22px 6px;
+    background: radial-gradient(circle, var(--cw-accent) 3px, transparent 3.5px) center / 16px 100% padding-box,
+        linear-gradient(135deg,var(--cw-tone-light),var(--cw-pair-light)); border-inline: 12px solid transparent;
+    box-sizing: border-box; box-shadow: 11px -9px 0 -2px var(--cw-pair);
+}
+#cw-qq-history { flex: 1; min-height: 160px; overflow: auto; padding: 18px 26px; display: flex; flex-direction: column; gap: 12px; }
+.cw-qq-empty { max-width: 42ch; padding: 28px 8px; color: var(--cw-muted); line-height: 1.8; }
+.cw-qq-message {
+    position: relative; padding: 13px 16px; border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--cw-line) 82%, transparent);
+    background: rgb(255 255 255 / 60%);
+    overflow-wrap: anywhere;
+    transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+.cw-qq-message[data-role='user'] {
+    background: color-mix(in srgb, var(--cw-wash) 74%, rgb(255 255 255 / 72%));
+    border-radius: 6px 16px 16px 16px;
+    max-width: min(100%, 66ch);
+}
+.cw-qq-message[data-role='manual'] {
+    align-self: flex-end; max-width: min(88%, 62ch);
+    background: var(--cw-pair-light, #fdf6eb);
+    border-color: color-mix(in srgb, var(--cw-pair) 58%, transparent);
+    border-radius: 16px 6px 16px 16px;
+}
+.cw-qq-message[data-role='assistant'] {
+    max-width: min(100%, 72ch);
+    background: rgb(255 255 255 / 74%);
+}
+.cw-qq-message.cw-qq-latest-reply {
+    padding: 15px 18px 13px 18px;
+    border-radius: 19px;
+    border: 1px solid color-mix(in srgb, var(--cw-tone) 34%, rgb(255 255 255 / 88%));
+    background: linear-gradient(156deg, rgb(255 255 255 / 88%), color-mix(in srgb, var(--cw-tone) 9%, rgb(255 255 255 / 66%)));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 94%), 0 8px 24px color-mix(in srgb, var(--cw-ink) 8%, transparent);
+}
+.cw-qq-message.cw-qq-latest-reply::before {
+    content: '';
+    position: absolute; inset: 14px auto 14px 4px; width: 2.5px; border-radius: 999px;
+    background: linear-gradient(180deg, var(--cw-tone), color-mix(in srgb, var(--cw-pair) 78%, var(--cw-tone)));
+    opacity: 0.84; pointer-events: none;
+}
+.cw-qq-msg-head {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+}
+.cw-qq-msg-avatar {
+    flex: 0 0 26px; width: 26px; height: 26px; border-radius: 9px; overflow: hidden;
+    display: grid; place-items: center; font-size: 12px !important; font-weight: 640;
+    color: var(--cw-accent); background: var(--cw-tone-light, var(--cw-wash));
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 88%), 0 2px 6px rgb(34 32 52 / 10%);
+}
+.cw-qq-message.cw-qq-latest-reply .cw-qq-msg-avatar {
+    width: 30px; height: 30px; flex-basis: 30px; border-radius: 10px;
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 92%), 0 0 0 3px color-mix(in srgb, var(--cw-tone) 32%, transparent);
+}
+.cw-qq-msg-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cw-qq-sender-name {
+    color: var(--cw-ink); font-weight: 650; letter-spacing: -0.01em;
+    font-size: var(--cw-type-note) !important; line-height: 1.3;
+}
+.cw-qq-message.cw-qq-latest-reply .cw-qq-sender-name {
+    font-size: var(--cw-type-body) !important;
+}
+.cw-qq-msg-time {
+    margin-inline-start: auto; color: var(--cw-muted); opacity: 0.84;
+    font-size: var(--cw-type-caption, 12.5px) !important; font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
+}
+.cw-qq-msg-body { min-width: 0; }
+.cw-qq-message p { white-space: pre-wrap; margin-top: 0 !important; line-height: 1.74; }
+.cw-qq-message p + p { margin-top: 0.72em !important; }
+.cw-qq-attachment { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: min(100%, 320px); margin-top: 10px; }
+.cw-qq-attachment a { display: block; max-width: 100%; }
+.cw-qq-attachment img { display: block; max-width: 100%; max-height: 320px; border-radius: 12px; object-fit: contain; }
+.cw-qq-attachment audio { width: 100%; }
+.cw-qq-input-images { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cw-qq-input-images img { display: block; max-width: min(220px, 100%); max-height: 220px; object-fit: contain; border-radius: 10px; }
+.cw-qq-input-images a { max-width: 100%; }
+#cw-qq-compose { padding: 16px 24px; display: grid; gap: 10px; border-top: 1px solid var(--cw-line); }
+#cw-qq-compose button { justify-self: end; }
+.cw-qq-settings { display: none; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 20px; border-left: 1px solid var(--cw-line); background: var(--cw-wash); }
+.cw-qq-settings-open .cw-qq-layout { grid-template-columns: 224px minmax(280px,1fr) 300px; }
+.cw-qq-settings-open .cw-qq-settings { display: flex; }
+#cw-qq-settings-close .cw-button { min-width: 44px; width: 44px; padding: 10px; }
+#cw-qq-settings-close .cw-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#cw-qq-settings-target { margin: -4px 0 20px !important; }
+#cw-qq-binding { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px 0; }
+#cw-qq-binding > label:not(:first-child), #cw-qq-binding details label { margin-top: 12px; }
+#cw-qq-page input:not([type='checkbox']), #cw-qq-page select, #cw-qq-page textarea { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; color: var(--cw-ink); background: var(--cw-surface); border: 1px solid var(--cw-line); border-radius: 10px; font: inherit; caret-color: var(--cw-accent); }
+#cw-qq-page #cw-qq-label { flex-shrink: 0; field-sizing: content; line-height: 1.5; overflow-wrap: anywhere; resize: vertical; }
+#cw-qq-page input::placeholder, #cw-qq-page textarea::placeholder { color: var(--cw-muted); opacity: 1; }
+#cw-qq-page :is(button,input,textarea,select,a,summary):focus-visible { outline: 2px solid var(--cw-accent); outline-offset: 3px; }
+#cw-qq-page :disabled { opacity: .6; cursor: not-allowed; }
+.cw-qq-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.cw-qq-check input { flex: 0 0 auto; accent-color: var(--cw-accent); }
+#cw-qq-binding details { border-top: 1px solid var(--cw-line); margin-top: 12px; padding-top: 4px; }
+#cw-qq-binding details label { display: block; margin-bottom: 6px; }
+#cw-qq-binding details label.cw-qq-check { display: flex; }
+.cw-qq-settings-footer { padding-top: 16px; display: grid; gap: 8px; }
+.cw-qq-settings-footer button { width: 100%; }
+#cw-qq-settings .cw-button:not(.cw-inspector-close):not(.cw-primary) {
+    min-height: 38px; padding: 6px 12px; border-radius: 999px;
+    color: var(--cw-ink); background: var(--cw-soft-lens);
+    border: 1px solid transparent; box-shadow: var(--cw-soft-edge);
+}
+#cw-qq-page summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 600; }
+.cw-qq-jobs { padding: 0 24px 8px; border-top: 1px solid var(--cw-line); max-height: 45%; overflow: auto; flex-shrink: 0; }
+.cw-qq-conversation:has(.cw-qq-jobs[open]) #cw-qq-compose { display: none; }
+.cw-qq-conversation:has(.cw-qq-jobs[open]) #cw-qq-history { min-height: 0; }
+.cw-qq-context { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; }
+.cw-qq-context > div:first-child { flex: 1; min-width: 180px; }
+.cw-qq-context strong { font-size: var(--cw-type-subtitle); }
+.cw-qq-context > details { flex: 1 0 100%; }
+.cw-qq-context textarea { min-height: 100px; }
+.cw-qq-job .cw-button { margin: 8px 8px 0 0; }
+.cw-qq-job { padding: 12px 0; border-bottom: 1px solid var(--cw-line); overflow-wrap: anywhere; }
+.cw-qq-diagnostic-media { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.cw-qq-diagnostic-media img { width: 180px; max-width: 100%; border-radius: var(--cw-radius-md, 12px); }
+.cw-qq-diagnostic-media audio { width: 300px; max-width: 100%; }
+#cw-qq-feedback { padding: 0 24px 12px; color: var(--cw-muted); font-size: var(--cw-type-note); }
+#cw-qq-feedback:empty { display: none; }
+#cw-qq-feedback[data-error='true'] { color: #943748; }
+.cw-qq-policy-disclosure {
+    margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+    background: var(--cw-surface); border: 1px solid color-mix(in srgb, var(--cw-accent) 28%, var(--cw-line));
+    color: var(--cw-ink); font-size: var(--cw-type-note); line-height: 1.55;
+}
+

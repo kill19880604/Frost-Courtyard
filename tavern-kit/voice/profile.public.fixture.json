@@ -1,0 +1,24 @@
+{
+  "fixtureOnly": true,
+  "name": "本机音色（公开中性示例）",
+  "version": "fixture-only",
+  "label": "Not an installed speaker",
+  "gpt": {
+    "file": "fixtures/not-a-real-voice.ckpt",
+    "bytes": 1
+  },
+  "sovits": {
+    "file": "fixtures/not-a-real-voice.pth",
+    "bytes": 1
+  },
+  "presets": {
+    "preview": {
+      "steps": 1,
+      "cfg": 1
+    },
+    "quality": {
+      "steps": 2,
+      "cfg": 1
+    }
+  }
+}

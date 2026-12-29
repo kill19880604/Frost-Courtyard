@@ -1,0 +1,5 @@
+# SillyTavern source and notices for S0 recovery
+
+The files in st-overlay are historical modifications to SillyTavern and are provided with the complete upstream GNU Affero General Public License version 3 text in SillyTavern-AGPL-3.0.txt. The corresponding upstream source is pinned to the public SillyTavern repository (commit 06bde939fb1e9c4c8d8641d810f0a916b5bce127); restore.mjs obtains exactly that source and applies the included modifications, including the approved Frost-derived icons already reviewed for public distribution. The lock enumerates original upstream and modified source bytes. The official upstream repository includes its own copyright notices and license information.
+
+This notice concerns the modified SillyTavern portion. Frost-specific first-party code and its independent third-party components retain their own existing rights and included notices (including the Lucide and Liquid Glass notices). Nothing here grants rights to private speaker models, model weights, recordings, user data, or proprietary external engines; they are excluded. This is a source-only functional rollback candidate, not the historical original executable.

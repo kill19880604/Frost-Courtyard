@@ -1,0 +1,484 @@
+.courtyard-ui {
+  --cw-motion-portrait: var(--cw-motion-disabled-duration, 140ms);
+  --cw-motion-hover: var(--cw-motion-disabled-duration, 175ms);
+  --cw-motion-press: var(--cw-motion-disabled-duration, 115ms);
+  --cw-motion-control: var(--cw-motion-disabled-duration, 210ms);
+  --cw-motion-check: var(--cw-motion-disabled-duration, 155ms);
+  --cw-motion-page: var(--cw-motion-disabled-duration, 220ms);
+  --cw-motion-page-exit: var(--cw-motion-disabled-duration, 115ms);
+  --cw-motion-page-fade: var(--cw-motion-disabled-duration, 115ms);
+  --cw-motion-page-delay: var(--cw-motion-disabled-duration, 0ms);
+  --cw-motion-nav: var(--cw-motion-disabled-duration, 240ms);
+  --cw-nav-spring: linear(0, .08 4%, .36 12%, .68 22%, .89 34%, .99 48%, 1.02 64%, 1.005 82%, 1);
+  --cw-motion-panel: var(--cw-motion-disabled-duration, 210ms);
+  --cw-motion-panel-exit: var(--cw-motion-disabled-duration, 130ms);
+  --cw-motion-swap: var(--cw-motion-disabled-duration, 155ms);
+  --cw-motion-popup: var(--cw-motion-disabled-duration, 190ms);
+  --cw-motion-notice: var(--cw-motion-disabled-duration, 150ms);
+  --cw-motion-message: var(--cw-motion-disabled-duration, 180ms);
+  --cw-motion-ripple: var(--cw-motion-disabled-duration, 300ms);
+  --cw-motion-exit: var(--cw-motion-disabled-duration, 110ms);
+  --cw-motion-out: cubic-bezier(.23, 1, .32, 1);
+  --cw-motion-in: cubic-bezier(.4, 0, .85, .55);
+  --cw-motion-handoff: cubic-bezier(.23, 1, .32, 1);
+  --cw-motion-spring: cubic-bezier(.22, 1.15, .36, 1);
+  --cw-motion-panel-offset: 16px;
+  --cw-motion-small-offset: 7px;
+  --cw-motion-magnet: 2px;
+  --cw-motion-press-scale: .97;
+  --cw-switch-press: 1.16 .92;
+}
+
+/* Unified GPU-compositor hover/press transitions (no 320Hz main-thread color/border RecalcStyle storms). */
+html body.courtyard-ui :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry, .menu_button, .mes_button, .inline-drawer-toggle, #send_but, #options_button, #extensionsMenuButton, .tag.actionable, .paginationjs-pages a) {
+  transition: transform var(--cw-motion-hover) var(--cw-motion-out),
+    opacity var(--cw-motion-hover) ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html body.courtyard-studio :is(.cw-primary, .cw-secondary, #send_but, #cw-model-toggle, .cw-home-actions .cw-button, .cw-recent-open, .menu_button:not(.redWarningBG)):hover:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(-1px);
+  }
+}
+html body.courtyard-studio :is(.cw-primary, #send_but, .cw-home-actions .cw-button:first-child):hover:not(:disabled) {
+  box-shadow: inset 0 1px 1px rgb(255 247 232 / 68%), inset 0 -1.5px 2px rgb(54 46 84 / 40%), 0 8px 20px rgb(111 98 158 / 28%);
+}
+html body.courtyard-studio :is(.cw-secondary, #cw-model-toggle, .cw-home-actions .cw-button:not(:first-child)):hover:not(:disabled) {
+  background: var(--cw-glass-control-hover, rgb(255 254 252 / 90%));
+  border-color: var(--cw-tone);
+  box-shadow: inset 0 1px 0 #fff, 0 5px 14px rgb(92 82 128 / 11%);
+}
+html body.courtyard-studio #top-settings-holder .cw-nav-entry:hover:not([aria-current='page'], [aria-expanded='true']) {
+  background: rgb(254 252 248 / 58%);
+  color: var(--cw-ink);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%);
+}
+html body.courtyard-studio :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry, .menu_button, #send_but, #options_button, #extensionsMenuButton):is(:active, [data-cw-key-press]):not(:disabled, [aria-disabled="true"], .disabled) {
+  transform: translateY(0) scale(var(--cw-motion-press-scale));
+  transition-duration: 90ms;
+  transition-timing-function: ease-out;
+}
+
+.courtyard-ui :is(.cw-button, .cw-nav-entry, #send_but, #options_button, #extensionsMenuButton) > :is(svg, .cw-icon) {
+  transition: transform var(--cw-motion-hover) var(--cw-motion-out);
+}
+/* Halt invisible SillyTavern spinners (.hidden uses visibility:hidden) so they never burn 320Hz ticks. */
+.courtyard-studio :is(.hidden, [hidden], .drawer-content:not(.openDrawer)) :is(.fa-spin, .fa-pulse),
+.courtyard-studio :is(.fa-spin, .fa-pulse):is(.hidden, [hidden]) {
+  animation: none !important;
+}
+.courtyard-ui :is(.cw-button, .cw-nav-entry, #send_but, #options_button, #extensionsMenuButton):hover:not(:disabled, [aria-disabled="true"]) > :is(svg, .cw-icon) {
+  transform: scale(1.06);
+}
+.courtyard-ui :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry, #send_but):is(:active, [data-cw-key-press]):not(:disabled, [aria-disabled="true"]) > :is(svg, .cw-icon) {
+  transform: scale(.94);
+  transition-duration: 80ms;
+}
+
+/* Liquid-glass ripple host limited to primary CTA buttons to avoid global stacking-context overhead. */
+.courtyard-ui :is(.cw-ripple-target, .cw-primary, #send_but) {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.courtyard-ui .cw-ripple {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(143 130 188 / 26%) 0, rgb(248 208 157 / 34%) 42%, rgb(255 255 255 / 0%) 72%);
+  pointer-events: none;
+}
+.courtyard-ui .cw-ripple.cw-ripple-bright {
+  background: radial-gradient(circle, rgb(255 252 246 / 74%) 0, rgb(248 208 157 / 38%) 40%, rgb(255 255 255 / 0%) 72%);
+}
+
+/* Vertical settings rail, plus the main navigation in desktop.css. */
+.courtyard-studio .cw-subtab:has(> .cw-pill-indicator) {
+  position: relative;
+  isolation: isolate;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.courtyard-studio .cw-pill-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: top left;
+  background: var(--cw-clear-lens);
+  box-shadow: var(--cw-pearl);
+}
+
+.courtyard-ui .cw-magnet > svg {
+  translate: var(--cw-magnet-x, 0px) var(--cw-magnet-y, 0px);
+  transition: translate var(--cw-motion-press) var(--cw-motion-out), transform var(--cw-motion-hover) var(--cw-motion-spring);
+}
+
+/* Switches, checkboxes, and range sliders across custom & native views. */
+.courtyard-ui :is(.cw-switch, .cw-check) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.courtyard-ui :is(.cw-switch, .cw-check) > input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
+}
+.courtyard-ui :is(.cw-switch-track, .cw-check-mark) {
+  flex: 0 0 auto;
+  display: inline-grid;
+  align-items: center;
+  position: relative;
+  background-color: var(--cw-surface);
+  border: 1px solid var(--cw-muted);
+  box-shadow: inset 0 1px 2px rgb(86 58 118 / 10%);
+  transition: background-color var(--cw-motion-check) ease-out, border-color var(--cw-motion-check) ease-out, box-shadow var(--cw-motion-hover) ease-out, transform var(--cw-motion-press) var(--cw-motion-spring);
+}
+.courtyard-ui :is(.cw-switch, .cw-check):hover > input:not(:disabled) + :is(.cw-switch-track, .cw-check-mark) {
+  border-color: var(--cw-lavender, var(--cw-accent));
+  box-shadow: 0 0 0 3px rgb(248 208 157 / 36%);
+}
+.courtyard-ui :is(.cw-switch, .cw-check):active > input:not(:disabled) + :is(.cw-switch-track, .cw-check-mark) {
+  box-shadow: var(--cw-pressed-edge);
+}
+.courtyard-ui .cw-switch-track {
+  width: 38px;
+  height: 21px;
+  border-radius: 999px;
+}
+.courtyard-ui .cw-switch-track::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  margin-inline-start: 3px;
+  border-radius: 50%;
+  background: var(--cw-muted);
+  box-shadow: 0 1px 3px rgb(55 40 68 / 28%);
+  transition: translate var(--cw-motion-control) var(--cw-motion-spring), scale var(--cw-motion-check) var(--cw-motion-spring), background-color var(--cw-motion-check) ease-out;
+}
+.courtyard-ui .cw-switch:active > input:not(:disabled) + .cw-switch-track::before { scale: var(--cw-switch-press); }
+.courtyard-ui .cw-check-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  justify-items: center;
+}
+.courtyard-ui .cw-check-mark::before {
+  content: '';
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid white;
+  border-bottom: 2px solid white;
+  rotate: -45deg;
+  scale: .55;
+  opacity: 0;
+  transition: scale var(--cw-motion-check) var(--cw-motion-spring), opacity var(--cw-motion-check) ease-out;
+}
+.courtyard-ui input:is(:checked, :indeterminate) + :is(.cw-switch-track, .cw-check-mark) {
+  background-color: var(--cw-accent);
+  border-color: var(--cw-accent);
+  box-shadow: inset 0 1px 1px rgb(255 247 232 / 34%), 0 2px 8px rgb(111 98 158 / 24%);
+}
+.courtyard-ui input:checked + .cw-switch-track::before { translate: 17px 0; background-color: white; }
+.courtyard-ui input:is(:checked, :indeterminate) + .cw-check-mark::before { scale: 1; opacity: 1; }
+.courtyard-ui input:indeterminate + .cw-check-mark::before { rotate: 0deg; height: 0; border-left: 0; }
+.courtyard-studio:not([data-cw-input='pointer']) input:focus-visible + :is(.cw-switch-track, .cw-check-mark) { outline: 2px solid var(--cw-focus-ring); outline-offset: 2px; }
+.courtyard-ui input:is(:disabled, [aria-disabled="true"]) + :is(.cw-switch-track, .cw-check-mark) { opacity: .64; cursor: not-allowed; }
+
+html body.courtyard-studio input[type='checkbox']:not(.cw-switch input, .cw-check input) {
+  transition: transform var(--cw-motion-press) var(--cw-motion-spring), filter var(--cw-motion-hover) ease-out;
+}
+html body.courtyard-studio input[type='checkbox']:hover:not(:disabled) { transform: scale(1.08); }
+html body.courtyard-studio input[type='checkbox']:active:not(:disabled) { transform: scale(.92); }
+
+/* Inputs, textareas, selects: instant crisp focus/hover tint without 320Hz main-thread RecalcStyle transitions. */
+html body.courtyard-studio :where(select, textarea:not(#send_textarea), input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], .select2-search__field)):hover:not(:disabled, :focus) {
+  border-color: rgb(143 130 188 / 60%);
+  background-color: rgb(255 254 252 / 94%);
+}
+
+/* Interactive cards, rows, thumbnails, keycaps & status feedback (GPU-composited transform only). */
+html body.courtyard-studio :is(.welcomePanel .recentChat, .cw-library-item, .cw-task-row, .cw-preset-row, .cw-qq-session, .cw-drawing-ref-candidates article, .character_select, .select_chat_block, .cw-cleanup-row) {
+  transition: transform var(--cw-motion-hover) var(--cw-motion-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  html body.courtyard-studio :is(.welcomePanel .recentChat, .cw-drawing-ref-candidates article, .select_chat_block):hover {
+    transform: translateY(-2px);
+    background: rgb(255 254 251 / 92%);
+    border-color: rgb(248 208 157 / 74%);
+    box-shadow: inset 0 1px 0 #fff, 0 8px 22px rgb(118 106 154 / 11%);
+  }
+  html body.courtyard-studio .character_select:hover {
+    background: rgb(254 253 250 / 80%);
+    border-radius: 14px;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgb(118 106 154 / 10%);
+  }
+}
+html body.courtyard-studio :is(.cw-library-item > img, .cw-drawing-ref-thumb img, #cw-recent-image a img, .cw-recent-rail-icon img, .character_select .avatar img) {
+  transition: transform var(--cw-motion-panel) var(--cw-motion-out);
+}
+html body.courtyard-studio .cw-library-item:hover > img,
+html body.courtyard-studio .cw-drawing-ref-candidates article:hover .cw-drawing-ref-thumb img,
+html body.courtyard-studio #cw-recent-image a:hover img,
+html body.courtyard-studio .cw-recent-rail-entry:hover .cw-recent-rail-icon img,
+html body.courtyard-studio .character_select:hover .avatar img {
+  transform: scale(1.035);
+}
+html body.courtyard-studio .cw-home-keys kbd {
+  background: rgb(254 253 250 / 86%);
+  border-color: rgb(248 208 157 / 64%);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 0 rgb(143 130 188 / 30%);
+  transition: transform var(--cw-motion-press) var(--cw-motion-spring), box-shadow var(--cw-motion-press) ease-out;
+}
+html body.courtyard-studio .cw-home-keys > span:hover kbd {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 0 rgb(143 130 188 / 30%);
+}
+
+/* Authored subtle welcome entrance & emblem ring shimmer. */
+html body.courtyard-studio .cw-home-intro { animation: cw-home-rise var(--cw-motion-panel) var(--cw-motion-out) both; }
+html body.courtyard-studio .cw-home-recents { animation: cw-home-rise var(--cw-motion-panel) var(--cw-motion-out) 45ms both; }
+html body.courtyard-studio .cw-home-guide { animation: cw-home-rise var(--cw-motion-panel) var(--cw-motion-out) 85ms both; }
+@keyframes cw-home-rise {
+  from { opacity: .68; translate: 0 7px; scale: .995; }
+  to { opacity: 1; translate: none; scale: 1; }
+}
+
+#cw-agent-feedback { margin: 0; padding: 4px 14px; color: var(--cw-muted); font-size: var(--cw-type-note, 14px); }
+#cw-agent-feedback[data-error="true"] { color: #943748; }
+
+.courtyard-ui dialog.popup[opening]:not(.popup--animation-none) { animation: cw-dialog-in var(--cw-motion-panel) var(--cw-motion-out); }
+.courtyard-ui dialog.popup[closing]:not(.popup--animation-none) { animation: cw-dialog-out var(--cw-motion-exit) ease-in; }
+.courtyard-ui dialog.popup[opening]:not(.popup--animation-none)::backdrop { animation-duration: var(--cw-motion-panel); }
+.courtyard-ui dialog.popup[closing]:not(.popup--animation-none)::backdrop { animation-duration: var(--cw-motion-exit); }
+@keyframes cw-dialog-in {
+  from { opacity: .12; translate: 0 26px; scale: .91; }
+  72% { opacity: 1; translate: 0 -1px; scale: 1.004; }
+  to { opacity: 1; translate: none; scale: 1; }
+}
+@keyframes cw-dialog-out {
+  to { opacity: 0; translate: 0 5px; scale: .98; }
+}
+
+.courtyard-studio #toast-container > .toast {
+  animation: cw-toast-in var(--cw-motion-popup) var(--cw-motion-out);
+  backdrop-filter: blur(10px) saturate(1.14);
+}
+@keyframes cw-toast-in {
+  from { opacity: .1; translate: 0 -18px; scale: .88 .68; }
+  68% { opacity: 1; translate: 0 1px; scale: 1.014 1.02; }
+  to { opacity: 1; translate: none; scale: 1; }
+}
+
+@media (forced-colors: active) {
+  .courtyard-ui :is(.cw-switch-track, .cw-check-mark) { forced-color-adjust: none; border-color: ButtonText; background: Canvas; }
+  .courtyard-ui input:is(:checked, :indeterminate) + :is(.cw-switch-track, .cw-check-mark) { border-color: Highlight; background: Highlight; }
+  .courtyard-ui .cw-switch-track::before { background: ButtonText; }
+  .courtyard-ui input:checked + .cw-switch-track::before { background: HighlightText; }
+  .courtyard-ui .cw-check-mark::before { border-color: HighlightText; }
+  .courtyard-studio .cw-pill-indicator { outline: 1px solid Highlight; }
+}
+
+.courtyard-ui.reduced-motion {
+  --cw-motion-disabled-duration: 0ms;
+  --cw-motion-press-scale: 1;
+  --cw-switch-press: 1;
+}
+.courtyard-ui.reduced-motion :is(.cw-home-intro, .cw-home-recents, .cw-home-guide, #toast-container > .toast) {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .courtyard-ui {
+    --cw-motion-disabled-duration: 0ms;
+    --cw-motion-press-scale: 1;
+    --cw-switch-press: 1;
+  }
+  .courtyard-studio :is(.cw-home-intro, .cw-home-recents, .cw-home-guide, #toast-container > .toast) {
+    animation: none !important;
+  }
+}
+
+/* Normalize browser and native-widget focus. A text caret does not switch the input modality. */
+html body.courtyard-studio :focus { outline: none !important; }
+html body.courtyard-studio:not([data-cw-input='pointer']) :focus-visible {
+    outline: 2px solid var(--cw-focus-ring) !important; outline-offset: var(--cw-focus-offset, 2px) !important;
+}
+.courtyard-studio :is(.cw-nav-entry,.cw-recent-rail-entry) { --cw-focus-offset: -2px; }
+html body.courtyard-studio :is(.cw-button,.cw-nav-entry,.cw-recent-rail-entry,.menu_button,.inline-drawer-toggle,#send_but,#options_button,#extensionsMenuButton,summary):is(:active,[data-cw-key-press]):not(:disabled,[aria-disabled='true'],.disabled) {
+    box-shadow: var(--cw-pressed-edge);
+}
+html body.courtyard-studio #form_sheld #send_form:has(#send_textarea:focus) { outline: none !important; border-color: var(--cw-field-focus); box-shadow: var(--cw-field-glint); }
+html body.courtyard-studio:not([data-cw-input='pointer']) #form_sheld #send_form:has(#send_textarea:focus-visible) { border-color: var(--cw-focus-ring); box-shadow: inset 0 0 0 1px var(--cw-focus-ring); }
+html body.courtyard-studio #send_textarea:focus { outline: none !important; }
+html body.courtyard-studio :where(select, textarea:not(#send_textarea), input:not([type='checkbox'],[type='radio'],[type='range'],[type='button'],[type='submit'],.select2-search__field)):focus {
+    border-color: var(--cw-field-focus); background-color: rgb(255 254 255 / 98%); box-shadow: var(--cw-field-glint);
+}
+html body.courtyard-studio .select2-container--default:is(.select2-container--focus,.select2-container--open) :is(.select2-selection--multiple,.select2-selection--single) {
+    border-color: var(--cw-field-focus); box-shadow: var(--cw-field-glint);
+}
+html body.courtyard-studio .select2-search--inline .select2-search__field { outline: none !important; border: 0 !important; box-shadow: none; }
+html body.courtyard-studio:not([data-cw-input='pointer']) .select2-selection--multiple:has(.select2-search__field:focus-visible) {
+    outline: 2px solid var(--cw-focus-ring); outline-offset: 2px;
+}
+html body.courtyard-studio[data-cw-input='pointer'] #gallery .nGY2GThumbnail:focus-within { outline: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.reduced-motion) :is(.cw-check-model,.cw-drawing-refresh button)[aria-busy=true] .cw-icon { animation: cw-check-spin .85s linear infinite; }
+}
+@keyframes cw-check-spin { to { rotate: 1turn; } }
+
+/* Smooth disclosure reveals across ALL details blocks (Drawing, settings, library, search, memory, inspector). */
+html body.courtyard-studio details:not(.cw-nav-config, #cw-qq-account, .cw-story-menu, .cw-qq-jobs) > summary {
+  border-radius: 8px;
+  transition: background-color var(--cw-motion-hover) ease-out, color var(--cw-motion-hover) ease-out;
+}
+html body.courtyard-studio details:not(.cw-nav-config, #cw-qq-account, .cw-story-menu, .cw-qq-jobs) > summary:hover {
+  color: var(--cw-accent);
+}
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+    .courtyard-studio :is(.cw-inspector-content, #cw-qq-binding, .cw-workbench-body, .cw-settings-pane, .cw-drawing-body, #rm_api_block, #cw-web-search) details:not(.cw-qq-jobs)::details-content {
+        interpolate-size: allow-keywords; block-size: 0; opacity: 0; overflow: clip;
+        transition: block-size var(--cw-lift) var(--cw-settle), opacity var(--cw-motion-swap) ease-out, content-visibility var(--cw-motion-panel) allow-discrete;
+    }
+    .courtyard-studio :is(.cw-inspector-content, #cw-qq-binding, .cw-workbench-body, .cw-settings-pane, .cw-drawing-body, #rm_api_block, #cw-web-search) details[open]:not(.cw-qq-jobs)::details-content { block-size: auto; opacity: 1; transition-delay: 0ms, var(--cw-motion-press), 0ms; }
+}
+.courtyard-studio .cw-settings-stage { position: relative; }
+@supports (interpolate-size: allow-keywords) {
+    .courtyard-studio #cw-search-body {
+        interpolate-size: allow-keywords; block-size: auto; opacity: 1;
+        transition: block-size var(--cw-motion-popup) var(--cw-motion-out), padding-block var(--cw-motion-popup) var(--cw-motion-out),
+            opacity var(--cw-motion-swap) ease-out, display var(--cw-motion-exit) allow-discrete;
+    }
+    .courtyard-studio #cw-search-body[hidden] {
+        block-size: 0; opacity: 0; padding-block: 0; pointer-events: none; transition-duration: var(--cw-motion-exit);
+    }
+    @starting-style {
+        .courtyard-studio #cw-search-body:not([hidden]) { block-size: 0; opacity: 0; padding-block: 0; }
+    }
+}
+.courtyard-studio .cw-settings-pane {
+    opacity: 1; translate: none;
+    transition: opacity var(--cw-motion-swap) var(--cw-motion-handoff), translate var(--cw-motion-swap) var(--cw-motion-out),
+        display var(--cw-motion-swap) allow-discrete;
+}
+.courtyard-studio .cw-settings-pane[hidden] {
+    position: absolute; inset: 0 0 auto; max-block-size: 100%; overflow: clip;
+    opacity: 0; translate: -6px 0; pointer-events: none; transition-duration: var(--cw-motion-exit);
+}
+@starting-style {
+    .courtyard-studio .cw-settings-pane:not([hidden]) { opacity: .2; translate: 8px 0; }
+}
+@media (forced-colors: active) {
+    html body.courtyard-studio { --cw-focus-ring: Highlight; --cw-field-focus: Highlight; }
+}
+
+/* The sidebar reveals its links while the fixed desktop pages keep their geometry. */
+.courtyard-studio .cw-nav-config > summary::after {
+    transition: rotate var(--cw-motion-nav) var(--cw-motion-spring), translate var(--cw-motion-nav) var(--cw-motion-spring);
+}
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+    .courtyard-studio .cw-nav-config::details-content {
+        interpolate-size: allow-keywords; block-size: 0; overflow: clip;
+        transition: block-size var(--cw-motion-page-exit) var(--cw-motion-handoff), content-visibility var(--cw-motion-page-exit) allow-discrete;
+    }
+    .courtyard-studio .cw-nav-config[open]::details-content {
+        block-size: auto; transition-duration: var(--cw-motion-nav);
+    }
+    .courtyard-studio .cw-nav-config > .drawer > .drawer-toggle {
+        opacity: 0; translate: 0 -6px;
+        transition: opacity var(--cw-motion-exit) ease-out, translate var(--cw-motion-nav) var(--cw-motion-out);
+    }
+    .courtyard-studio .cw-nav-config[open] > .drawer > .drawer-toggle { opacity: 1; translate: none; }
+    .courtyard-studio .cw-nav-config[open] > .drawer:nth-child(n+3) > .drawer-toggle { transition-delay: 24ms; }
+    .courtyard-studio .cw-nav-config[open] > .drawer:nth-child(n+5) > .drawer-toggle { transition-delay: 46ms; }
+}
+
+/* 320Hz GPU-composited directional crossfade over static glass backdrop (#cw-main-stage::before).
+   Closed native drawers use content-visibility:hidden (preserves layout cache while skipping all RecalcStyle/Layout). */
+.courtyard-studio .drawer-content[data-drawer-transition='overlap']:not(.openDrawer):not(.cw-page-leaving) {
+    content-visibility: hidden !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    opacity: 0;
+}
+.courtyard-studio :is(.cw-workbench-page, #cw-qq-page)[hidden]:not(.cw-page-leaving) {
+    display: none !important;
+}
+.courtyard-studio .drawer-content[data-drawer-transition='overlap'].cw-page-leaving {
+    content-visibility: visible !important;
+}
+.courtyard-studio :is(.cw-workbench-page, #cw-qq-page).cw-page-leaving {
+    display: flex !important;
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-leaving {
+    opacity: 0; translate: 0 -8px; scale: .994; pointer-events: none; visibility: visible;
+    will-change: translate, scale, opacity;
+    transition: opacity var(--cw-motion-page-exit) var(--cw-motion-out),
+        translate var(--cw-motion-page-exit) var(--cw-motion-out),
+        scale var(--cw-motion-page-exit) var(--cw-motion-out);
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-leaving[data-cw-dir='up'] {
+    translate: 0 8px;
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) {
+    opacity: 1; translate: none; scale: 1; pointer-events: auto; visibility: visible;
+    transition: opacity var(--cw-motion-page) var(--cw-motion-out),
+        translate var(--cw-motion-page) var(--cw-motion-out),
+        scale var(--cw-motion-page) var(--cw-motion-out);
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-entering {
+    will-change: translate, scale, opacity;
+}
+.courtyard-studio .drawer-content[data-drawer-transition='overlap'].openDrawer { animation: none; }
+@starting-style {
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) {
+        opacity: 0; translate: 0 14px; scale: .992;
+    }
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden]))[data-cw-dir='up'] {
+        opacity: 0; translate: 0 -14px; scale: .992;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-leaving,
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) {
+        translate: none !important; scale: 1 !important;
+    }
+}
+
+/* Smooth slide + subtle scale on right inspector & QQ settings sheet. */
+.courtyard-studio .cw-inspector-shell {
+    scale: .988; transform-origin: right center;
+    transition: opacity var(--cw-motion-panel-exit) var(--cw-motion-in), translate var(--cw-motion-panel-exit) var(--cw-motion-in), scale var(--cw-motion-panel-exit) var(--cw-motion-in), visibility 0s var(--cw-motion-panel-exit);
+}
+.courtyard-studio :is(#sheld[data-cw-inspector-open] > #cw-inspector, .cw-qq-settings-open #cw-qq-settings) {
+    scale: 1;
+    transition: opacity var(--cw-motion-panel) var(--cw-motion-out), translate var(--cw-motion-panel) var(--cw-motion-out), scale var(--cw-motion-panel) var(--cw-motion-out), visibility 0s;
+}
+
+@supports selector(details::details-content) {
+    .courtyard-studio :is(#cw-qq-account,.cw-story-menu)::details-content {
+        opacity: 0; transition: opacity var(--cw-motion-exit) ease-in, content-visibility var(--cw-motion-exit) allow-discrete;
+    }
+    .courtyard-studio :is(#cw-qq-account,.cw-story-menu)[open]::details-content {
+        opacity: 1; transition-duration: var(--cw-motion-popup); transition-timing-function: var(--cw-motion-out);
+    }
+    .courtyard-studio :is(#cw-qq-account,.cw-story-menu) > .cw-flyout {
+        translate: 0 -10px; scale: .78 .5; transform-origin: top right;
+        transition: translate var(--cw-motion-exit) var(--cw-motion-in), scale var(--cw-motion-exit) var(--cw-motion-in);
+    }
+    .courtyard-studio .cw-story-menu:not([open]) > .cw-flyout { translate: 0 10px; transform-origin: bottom right; }
+    .courtyard-studio .cw-story-menu[open] > .cw-flyout { transform-origin: bottom right; }
+    .courtyard-studio :is(#cw-qq-account,.cw-story-menu)[open] > .cw-flyout { translate: none; scale: 1; transition-duration: var(--cw-lift); transition-timing-function: var(--cw-settle); }
+    .courtyard-studio :is(#cw-qq-account,.cw-story-menu):not([open]) > .cw-flyout { pointer-events: none; }
+}

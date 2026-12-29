@@ -1,0 +1,13 @@
+{
+  "name": "frost-courtyard-desktop",
+  "version": "6.0.0-beta.4",
+  "private": true,
+  "description": "Frost Courtyard (霜庭酒馆) Native Windows Desktop Shell (Tauri 2 + WebView2)",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}
