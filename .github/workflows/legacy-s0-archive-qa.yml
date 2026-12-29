@@ -1,0 +1,78 @@
+name: Historical S0 official archive data reconstruction and compatibility QA only
+on:
+  push:
+    branches: ['qa/build-s0-archive-*']
+permissions:
+  contents: read
+jobs:
+  old-source-and-format:
+    if: github.repository == 'kill19880604/Frost-Courtyard' && startsWith(github.ref, 'refs/heads/qa/build-s0-archive-')
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Preserve exact frozen Git source bytes
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - name: Checkout QA controls only, not a replacement of the older recovery tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: qa-control
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Separate clean checkout of the already reviewed old source pack at exact public commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: kill19880604/Frost-Courtyard
+          ref: 8ff826b813748458307ee2e8b32ed18ef37de940
+          path: reviewed-old
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Separate clean checkout of exact final reviewed F10 Native commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: kill19880604/Frost-Courtyard
+          ref: 4ba289c2ed7f3e3a09004d1e33d443cf04ee1b3b
+          path: reviewed-native
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Independently fetch the two public source tags
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:GIT_TERMINAL_PROMPT='0'
+          # Hosted Git is used only for the user's two public source checkouts.
+          # The historical pinned Git installer and ST restoration route remain untouched;
+          # the alternative official ST retrieval is a verified inert HTTPS tar archive.
+          git -C reviewed-old -c credential.helper= fetch --no-tags https://github.com/kill19880604/Frost-Courtyard.git refs/tags/qa-legacy-s0-recovery-20261229-8726e42b
+          if($LASTEXITCODE){throw 'Actual old public tag fetch failed'}
+          if((git -C reviewed-old rev-parse 'FETCH_HEAD^{commit}').Trim() -cne '8ff826b813748458307ee2e8b32ed18ef37de940'){throw 'Wrong old public recovery tag'}
+          git -C reviewed-native -c credential.helper= fetch --no-tags https://github.com/kill19880604/Frost-Courtyard.git refs/tags/qa-native-20261229-daa6b37c
+          if($LASTEXITCODE){throw 'Actual final F10 public tag fetch failed'}
+          if((git -C reviewed-native rev-parse 'FETCH_HEAD^{commit}').Trim() -cne '4ba289c2ed7f3e3a09004d1e33d443cf04ee1b3b'){throw 'Wrong final F10 public tag'}
+      - name: Pin exact official Node and npm runtime before dependency build
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.20.0'
+      - name: Official codeload data only, fresh locked dependencies, actual router compatibility and private-path-free old PE build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work=Join-Path $env:RUNNER_TEMP 'frost-s0-archive-qa'
+          & ./qa-control/tools/legacy-archive-qa/hosted_qa.ps1 -OldCheckout ./reviewed-old -NewCheckout ./reviewed-native -Work $work
+      - name: Keep only public relative byte receipts, synthetic compatibility and PE privacy evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: legacy-s0-archive-source-format-qa
+          path: |
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/status.json
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/tool-and-public-source.json
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/source.json
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/npm.json
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/assets.json
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/compatibility.json
+            ${{ runner.temp }}/frost-s0-archive-qa/evidence/host-privacy.json
+          if-no-files-found: warn
+          retention-days: 14
+
