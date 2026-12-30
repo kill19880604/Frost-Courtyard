@@ -7,22 +7,26 @@ import { readMcpResponse } from './mcp-client.js';
 import { publishSearchResult } from './search.js';
 import { configureAgentRequest } from './agent-protocol.js';
 
-import { BRIDGE_URL } from './endpoints.js';
+import { BRIDGE_URL, bridgeHeaders } from './endpoints.js';
 const API = BRIDGE_URL;
 const toolLabels = { tavern_search: '联网搜索', tavern_image: '本机配图', tavern_speech: '本机语音' };
 export async function setupAgentTools({ worker = false, deliver, feedback = () => {} }) {
     const ctx = () => getContext();
     async function api(route, body, signal) {
-        const response = await fetch(API + route, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal });
+        const response = await fetch(API + route, { method: body ? 'POST' : 'GET', headers: bridgeHeaders(body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined, signal });
         const result = await response.json(); if (!response.ok) throw Error(result.error || '本机工具服务未响应。'); return result;
     }
-    const catalogue = await api('/api/agent/catalog', null, AbortSignal.timeout(10000));
+    const catalogPromise = api('/api/agent/catalog', null, AbortSignal.timeout(10000));
     let run, sequence = 0;
     async function rpc(method, params, signal, id = crypto.randomUUID()) {
-        const response = await fetch(API + '/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), signal });
+        const response = await fetch(API + '/mcp', { method: 'POST', headers: bridgeHeaders({ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' }), body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), signal });
         return readMcpResponse(response, id);
     }
-    await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'tavern-workspace', version: '1.0.0' } }, AbortSignal.timeout(10000));
+    // Run catalog fetch concurrently with MCP initialize handshake while preserving initialize -> tools/list order (fixes P05).
+    const [catalogue] = await Promise.all([
+        catalogPromise,
+        rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'tavern-workspace', version: '1.0.0' } }, AbortSignal.timeout(10000)),
+    ]);
     const discovery = await rpc('tools/list', {}, AbortSignal.timeout(10000));
     const guidance = catalogue.policy;
     const settings = ctx().chatCompletionSettings;

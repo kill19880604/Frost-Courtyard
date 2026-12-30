@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {applyOwnedWebRoleInstructions} from '../../adapters/native-prompt-boundary.mjs';
+const policy={preferSystem:true,preferPost:true,forbidSystem:false,forbidPost:false,postEnabled:true,chatMain:'',mainOriginal:'BASE MAIN',postOriginal:'BASE PHI',supplement:'EXISTING HOST TOOL POLICY'};
+const actor={system_prompt:'CARD MAIN {{original}}',post_history_instructions:'CARD PHI {{original}}'};
+test('original Web card main/post preference overrides each original once and keeps host policy',()=>{const r=applyOwnedWebRoleInstructions(policy,actor);assert.deepEqual(r,{main:'CARD MAIN BASE MAIN',post:'CARD PHI BASE PHI',mainOverridden:true,supplement:'EXISTING HOST TOOL POLICY'});});
+test('disabled original Web role preference never injects the card counterpart',()=>{const r=applyOwnedWebRoleInstructions({...policy,preferSystem:false,preferPost:false},actor);assert.deepEqual(r,{main:'BASE MAIN',post:'BASE PHI',mainOverridden:false,supplement:'EXISTING HOST TOOL POLICY'});});
+test('old per-chat override and original prohibit-overrides/post-disable choices are respected',()=>{assert.equal(applyOwnedWebRoleInstructions({...policy,chatMain:'CHAT {{original}}'},actor).main,'CHAT BASE MAIN');const r=applyOwnedWebRoleInstructions({...policy,forbidSystem:true,forbidPost:true},actor);assert.equal(r.main,'BASE MAIN');assert.equal(r.post,'BASE PHI');assert.equal(applyOwnedWebRoleInstructions({...policy,postEnabled:false},actor).post,'');});

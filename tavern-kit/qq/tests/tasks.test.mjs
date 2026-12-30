@@ -21,13 +21,26 @@ test('cancelling a queued task never steals ownership from an active generator',
   hub.cancel(first.id); assert.equal(hub.owner.id, first.id); assert.equal(hub.tasks.get(first.id).status, 'cancelling');
   hub.release(first.id); assert.equal(hub.owner, null);
 });
-test('request abort removes a waiting task and stale leases expire with an explicit failure', async () => {
+test('request abort removes a waiting task and stale leases enter reconciling before draining next GPU task', async () => {
   let now = 0; const hub = new TaskHub({ now: () => now, leaseMs: 1000 });
   const a = hub.create({}), b = hub.create({}), c = hub.create({});
-  await hub.acquire(a.id); const controller = new AbortController();
+  const leaseA = await hub.acquire(a.id); const controller = new AbortController();
   const aborted = assert.rejects(hub.acquire(b.id, { signal: controller.signal }), /取消/); controller.abort(); await aborted;
-  const next = hub.acquire(c.id); now = 1001; hub.expire(); await next;
-  assert.equal(hub.tasks.get(a.id).status, 'failed'); assert.equal(hub.owner.id, c.id);
+  let cAcquired = false;
+  const next = hub.acquire(c.id).then(res => { cAcquired = true; return res; });
+  now = 1001; hub.expire();
+  await Promise.resolve();
+  assert.equal(hub.tasks.get(a.id).status, 'failed');
+  assert.ok(hub.reconciling, 'expired GPU lease must enter reconciling instead of immediately draining');
+  assert.equal(cAcquired, false, 'queued GPU task must NOT execute while expired owner is unverified');
+  // Stale late release from expired generation cannot steal or bypass reconciliation.
+  assert.equal(hub.release(a.id, leaseA.leaseGeneration), false);
+  assert.equal(cAcquired, false);
+  // Once actual engine idle is confirmed, reconciliation drains the queued task cleanly.
+  assert.equal(hub.confirmReconciled(leaseA.leaseGeneration), true);
+  await next;
+  assert.equal(cAcquired, true);
+  assert.equal(hub.owner.id, c.id);
 });
 test('task timings measure actual phase boundaries and finished tasks cannot restart', () => {
   let now = 0; const hub = new TaskHub({ now: () => now }), task = hub.create({ phase: '排队' });
@@ -76,4 +89,135 @@ test('no-op heartbeat updates extend liveness without broadcasting redundant tas
   now = 1900; hub.expire();
   assert.equal(task.status, 'failed');
   assert.equal(broadcasts, 2);
+});
+
+test('R6: GPU engine switch distinguishes /free request from sufficient device VRAM, handles delayed availability, insufficiency, cancellation, shared external, and same-engine reuse', async () => {
+  const { createResourceManager } = await import('../../core/resource-manager.mjs');
+  const GiB = 1024 ** 3;
+  const makeHub = () => new TaskHub();
+
+  // 1. Delayed VRAM availability after async /free -> displays phase, waits cleanly, then runs inference once
+  {
+    const hub = makeHub();
+    let freeCalls = 0, statsCalls = 0, voiceRuns = 0;
+    const phasesSeen = [];
+    const rm = createResourceManager({
+      taskHub: hub,
+      handoffPollMs: 10,
+      handoffTimeoutMs: 500,
+      unloadComfy: async () => { freeCalls++; return { status: 'unloaded' }; },
+      probeComfyVram: async () => {
+        statsCalls++;
+        // First 2 probes: VRAM still occupied (only 0.6 GiB free); 3rd probe: freed to 4.5 GiB!
+        return { device: 'cuda:0', totalBytes: 8 * GiB, freeBytes: statsCalls < 3 ? 0.6 * GiB : 4.5 * GiB };
+      },
+    });
+    // First run a comfyui task so activeEngine = 'comfyui'
+    await rm.withGpuLease({ engine: 'comfyui', label: 'draw-1' }, async () => 'img-1');
+    // Switch to voice
+    await rm.withGpuLease({ engine: 'voice', label: 'voice-1', requiredFreeBytes: 2.0 * GiB }, async ({ task }) => {
+      phasesSeen.push(...task.phases.map(p => p.name), task.phase);
+      voiceRuns++;
+      return 'wav-1';
+    });
+    assert.equal(freeCalls, 1);
+    assert.equal(statsCalls, 3, 'must poll /system_stats until VRAM is sufficient');
+    assert.equal(voiceRuns, 1);
+    assert.ok(phasesSeen.includes('正在释放绘图显存'), `expected releasing VRAM phase, got ${JSON.stringify(phasesSeen)}`);
+    assert.equal(rm.snapshot().lastHandoff?.handoff, 'vram_ready');
+    rm.close();
+  }
+
+  // 2. Persistent insufficient VRAM after /free -> fails with 409 RESOURCE_BUSY and 0 downstream inference calls!
+  {
+    const hub = makeHub();
+    let voiceRuns = 0;
+    const rm = createResourceManager({
+      taskHub: hub,
+      handoffPollMs: 10,
+      handoffTimeoutMs: 60,
+      unloadComfy: async () => ({ status: 'unloaded' }),
+      probeComfyVram: async () => ({ device: 'cuda:0', totalBytes: 8 * GiB, freeBytes: 0.4 * GiB }),
+    });
+    await rm.withGpuLease({ engine: 'comfyui', label: 'draw-2' }, async () => 'img-2');
+    await assert.rejects(
+      rm.withGpuLease({ engine: 'voice', label: 'voice-2', requiredFreeBytes: 2.0 * GiB }, async () => { voiceRuns++; }),
+      err => err.statusCode === 409 && /显存/.test(err.message),
+    );
+    assert.equal(voiceRuns, 0, 'must NOT start voice inference when VRAM stays insufficient');
+    assert.equal(rm.snapshot().lastHandoff?.handoff, 'vram_insufficient');
+    rm.close();
+  }
+
+  // 3. Cancellation during VRAM handoff wait -> aborts cleanly with 0 downstream inference calls
+  {
+    const hub = makeHub();
+    let voiceRuns = 0;
+    const controller = new AbortController();
+    const rm = createResourceManager({
+      taskHub: hub,
+      handoffPollMs: 15,
+      handoffTimeoutMs: 2000,
+      unloadComfy: async () => ({ status: 'unloaded' }),
+      probeComfyVram: async () => {
+        setTimeout(() => controller.abort(), 20);
+        return { device: 'cuda:0', totalBytes: 8 * GiB, freeBytes: 0.3 * GiB };
+      },
+    });
+    await rm.withGpuLease({ engine: 'comfyui', label: 'draw-3' }, async () => 'img-3');
+    await assert.rejects(
+      rm.withGpuLease({ engine: 'voice', label: 'voice-3', requiredFreeBytes: 2.0 * GiB, signal: controller.signal }, async () => { voiceRuns++; }),
+      err => err.name === 'AbortError' || /取消/.test(err.message),
+    );
+    assert.equal(voiceRuns, 0, 'cancelled handoff must not start inference');
+    rm.close();
+  }
+
+  // 4. External shared ComfyUI -> skipped_external, never calls /free
+  {
+    const hub = makeHub();
+    let freeCalls = 0;
+    const rm = createResourceManager({
+      taskHub: hub,
+      sharedComfy: () => true,
+      unloadComfy: async () => { freeCalls++; return { status: 'unloaded' }; },
+    });
+    await rm.withGpuLease({ engine: 'comfyui', label: 'draw-ext' }, async () => 'ok');
+    const handoff = await rm.prepareForEngineSwitch('voice');
+    assert.equal(handoff.status, 'skipped_external');
+    assert.equal(freeCalls, 0);
+    rm.close();
+  }
+
+  // 5. Same-engine consecutive tasks -> does NOT unload or poll VRAM
+  {
+    const hub = makeHub();
+    let freeCalls = 0, voiceUnloadCalls = 0;
+    const rm = createResourceManager({
+      taskHub: hub,
+      unloadComfy: async () => { freeCalls++; return { status: 'unloaded' }; },
+      unloadVoice: async () => { voiceUnloadCalls++; return { status: 'unloaded' }; },
+    });
+    await rm.withGpuLease({ engine: 'comfyui', label: 'draw-a' }, async () => 'a');
+    await rm.withGpuLease({ engine: 'comfyui', label: 'draw-b' }, async () => 'b');
+    assert.equal(freeCalls, 0);
+    assert.equal(voiceUnloadCalls, 0);
+    rm.close();
+  }
+
+  // 6. R3 internal caller check: failed shared ensureEngine inside withGpuLease runs 0 inference calls
+  {
+    const hub = makeHub();
+    let inferenceCalls = 0;
+    const rm = createResourceManager({
+      taskHub: hub,
+      ensureEngine: async () => { throw Object.assign(Error('语音服务离线'), { statusCode: 503 }); },
+    });
+    await assert.rejects(
+      rm.withGpuLease({ engine: 'voice', label: 'voice-fail', ensureReady: true }, async () => { inferenceCalls++; }),
+      /语音服务离线/,
+    );
+    assert.equal(inferenceCalls, 0);
+    rm.close();
+  }
 });

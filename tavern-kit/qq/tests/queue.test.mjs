@@ -1,9 +1,50 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { claimNext, queueHead, segmentDelay, sendSegments, trimJobs, completeReply } from '../queue.mjs';
+import { acceptMessage } from '../core.mjs';
 
 const job = (id, extra = {}) => ({ id, binding: { id: 'contact' }, account: '10001', status: 'queued', output: [{ type: 'text', text: '你好' }, { type: 'text', text: '下一段'.repeat(40) }], sent: [], ...extra });
 const policy = { enabled: true, online: true, account: '10001', bindings: [{ id: 'contact', enabled: true }] };
+
+test('same OneBot id in different conversations stays independent, replay in one is stable', () => {
+  const settings = { enabled: true, bindings: ['private','group'].map(kind => ({kind, target:'20001', enabled:true})) };
+  const event = {post_type:'message', message_type:'private', user_id:20001, group_id:20001, self_id:10001, message_id:27,
+    message:[{type:'at',data:{qq:10001}},{type:'text',data:{text:'fixture'}}]};
+  const key = acceptMessage(event, settings).eventId;
+  assert.equal(acceptMessage({...event, message_id:'27'}, settings).eventId, key);
+  assert.notEqual(acceptMessage({...event, message_type:'group'}, settings).eventId, key);
+  const missing = { ...event, message_id: undefined, time: 123 };
+  const fallback = acceptMessage(missing, settings).eventId;
+  assert.equal(acceptMessage({ ...missing, message_id: 0 }, settings).eventId, fallback);
+  assert.notEqual(acceptMessage({ ...missing, time: 124 }, settings).eventId, fallback);
+  assert.equal(acceptMessage({ ...missing, time: undefined }, settings), null);
+});
+
+test('missing or invalid receipts stop at the exact segment without counting or sending the tail', async () => {
+  for (const value of [undefined, null, '', '  ', 0, '0', false, {}, 'undefined']) {
+    const current = job('missing-ack');
+    let calls = 0;
+    await assert.rejects(sendSegments(current, {
+      ready: () => true, persist() {}, wait() {},
+      transmit: async () => { calls++; return { message_id: value }; },
+    }), /回执/);
+    assert.equal(current.inFlight, 0);
+    assert.equal(current.sent.length, 0);
+    assert.equal(calls, 1);
+  }
+});
+
+test('pause while writing a send reservation never transmits or leaves an uncertain first attempt', async () => {
+  const current = job('pause-during-flush');
+  let online = true, sent = 0;
+  await sendSegments(current, {
+    ready: () => online, persist() { if (current.inFlight === 0) online = false; },
+    transmit: async () => ({message_id: ++sent}), wait() {},
+  });
+  assert.equal(sent, 0);
+  assert.equal(current.status, 'held');
+  assert.equal(current.inFlight, undefined);
+});
 test('segment intervals use Unicode message length, from one to three seconds', () => {
   assert.equal(segmentDelay(''), 1000);
   assert.equal(segmentDelay('字'.repeat(100)), 2000);
@@ -103,4 +144,58 @@ test('an incomplete diagnostic is visibly failed even when it has partial genera
     prepareOutput: value => value, persist() {}, append() { assert.fail('must not append'); }, send() { assert.fail('must not send'); },
   });
   assert.equal(current.status, 'failed'); assert.equal(current.error, '语音未完成'); assert.equal(run.current, null);
+});
+
+test('R1: sendSegments awaits async persist for inFlight before transmit and for sent before the next segment', async () => {
+  const current = job('async-persist');
+  const trace = [];
+  const delayTick = () => new Promise(resolve => setTimeout(resolve, 15));
+  await sendSegments(current, {
+    ready: () => true,
+    async persist() {
+      const snap = `${current.status}:inFlight=${current.inFlight ?? 'none'}:sent=${current.sent.length}`;
+      trace.push(`persist-start:${snap}`);
+      await delayTick();
+      trace.push(`persist-end:${snap}`);
+    },
+    async transmit(item) {
+      trace.push(`transmit:${item.text}:inFlight=${current.inFlight}:sent=${current.sent.length}`);
+      return { message_id: `m-${current.sent.length + 1}` };
+    },
+    wait: async () => { trace.push('wait'); },
+  });
+  const firstInFlightEnd = trace.indexOf('persist-end:sending:inFlight=0:sent=0');
+  const firstTransmit = trace.indexOf('transmit:你好:inFlight=0:sent=0');
+  const firstSentEnd = trace.indexOf('persist-end:sending:inFlight=none:sent=1');
+  const secondInFlightStart = trace.indexOf('persist-start:sending:inFlight=1:sent=1');
+  const secondInFlightEnd = trace.indexOf('persist-end:sending:inFlight=1:sent=1');
+  const secondTransmit = trace.findIndex(entry => entry.startsWith('transmit:下一段'));
+  assert.ok(firstInFlightEnd >= 0 && firstTransmit > firstInFlightEnd, 'inFlight must finish persisting before transmit starts');
+  assert.ok(firstSentEnd > firstTransmit && secondInFlightStart > firstSentEnd, 'sent receipt must persist before next segment starts');
+  assert.ok(secondInFlightEnd > secondInFlightStart && secondTransmit > secondInFlightEnd, 'second segment inFlight must persist before second transmit');
+});
+
+test('R4: claimNext applies latest effective binding config to queued jobs while clamping webSearch to receive-time permission', () => {
+  const queued = job('q-late', {
+    binding: { id: 'contact', source: 'custom', model: 'gpt-old', effort: 'low', voiceSpeed: 1, webSearch: false, character: 'role.png' },
+    receivedWebSearch: false,
+  });
+  const queuedAllowed = job('q-revoke', {
+    binding: { id: 'contact', source: 'custom', model: 'gpt-old', effort: 'low', voiceSpeed: 1, webSearch: true, character: 'role.png' },
+    receivedWebSearch: true,
+  });
+  const latestBinding = { id: 'contact', enabled: true, source: 'deepseek', model: 'deepseek-v4-pro', effort: 'high', voiceSpeed: 1.4, webSearch: true, character: 'role.png' };
+  const run = { current: null, manual: false };
+  const claimed1 = claimNext([queued], run, { ...policy, bindings: [latestBinding] });
+  assert.ok(claimed1);
+  assert.equal(claimed1.binding.source, 'deepseek');
+  assert.equal(claimed1.binding.model, 'deepseek-v4-pro');
+  assert.equal(claimed1.binding.effort, 'high');
+  assert.equal(claimed1.binding.voiceSpeed, 1.4);
+  assert.equal(claimed1.binding.webSearch, false, 'later enabling webSearch must not retroactively grant permission to queued message');
+
+  const run2 = { current: null, manual: false };
+  const claimed2 = claimNext([queuedAllowed], run2, { ...policy, bindings: [{ ...latestBinding, webSearch: false }] });
+  assert.ok(claimed2);
+  assert.equal(claimed2.binding.webSearch, false, 'disabling webSearch before claim must revoke permission');
 });

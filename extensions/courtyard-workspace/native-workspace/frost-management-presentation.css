@@ -1,0 +1,229 @@
+/* Render adapters of the original Frost management pages. The existing
+   bundle.css owns the glass palette, controls, workspace and QQ styles.
+   These rules only bridge native account data views onto those original layouts. */
+.cw-frost-management{box-sizing:border-box;width:100%;min-width:0;max-width:none;color:var(--cw-ink,inherit);padding:20px clamp(12px,2vw,28px);}
+.cw-frost-management :is(input,select,textarea,button){box-sizing:border-box;min-width:0}
+.cw-management-note{color:var(--cw-muted,inherit);font-size:var(--cw-type-note,.9rem);line-height:1.55;overflow-wrap:anywhere}
+.cw-management-toolbar,.cw-role-toolbar,.cw-role-directory-intro{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.cw-management-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.cw-management-icon{width:44px;height:44px;min-height:44px;padding:10px!important;justify-content:center!important}
+.cw-management-icon .cw-icon{width:20px;height:20px}
+.cw-role-directory{display:grid;align-content:start;gap:16px}
+.cw-role-directory-intro{justify-content:flex-start;margin-bottom:8px;font-weight:600}.cw-role-directory-intro>.cw-management-actions{margin-left:auto}
+.cw-role-tools,.cw-role-sort,.cw-role-pagination{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cw-role-sort{margin-left:auto;flex:0 1 22rem}.cw-role-sort select{flex:0 1 12rem;min-height:44px}.cw-role-sort input{flex:1 1 9rem;min-height:44px}
+.cw-role-pagination{margin-top:4px}.cw-role-pagination select{min-height:44px}.cw-role-range{font-size:var(--cw-type-note,.9rem);color:var(--cw-muted)}
+.cw-role-rows{display:grid;gap:8px;min-width:0}
+.cw-role-directory-row.cw-button{display:flex;align-items:center;justify-content:flex-start;text-align:start;gap:14px;width:100%;min-height:76px;padding:12px;color:inherit;background:transparent;border-color:transparent;box-shadow:none;white-space:normal}
+.cw-role-directory-row:hover,.cw-role-directory-row:focus-visible{background:var(--cw-wash);border-color:var(--cw-line)}
+.cw-role-avatar{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border-radius:50%;overflow:hidden;color:var(--cw-accent);background:var(--cw-wash)}
+.cw-role-avatar img{width:100%;height:100%;object-fit:cover}.cw-role-avatar .cw-icon{width:30px;height:30px}
+.cw-role-copy{display:grid;align-content:center;gap:4px;flex:1 1 auto;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.cw-role-name{font-size:var(--cw-type-body,1rem);font-weight:600}.cw-role-description,.cw-role-version{font-size:var(--cw-type-note,.9rem);color:var(--cw-muted);font-weight:400}
+.cw-role-version{flex:0 0 auto;white-space:nowrap}
+.cw-role-grid{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:12px}
+.cw-role-grid .cw-role-directory-row{display:grid;grid-template-columns:1fr;justify-items:start;align-content:start;background:var(--cw-wash);border-radius:14px}
+.cw-role-grid .cw-role-avatar{width:100%;height:auto;aspect-ratio:4/3;border-radius:12px}.cw-role-grid .cw-role-version{justify-self:end}
+.cw-management-settings-layout{display:grid;grid-template-columns:176px minmax(0,1fr);align-items:start;gap:24px;min-width:0}
+.cw-management-settings-layout>.cw-settings-nav{position:sticky;top:12px;display:flex;flex-direction:column;align-items:stretch;padding:8px;gap:4px;background:var(--cw-wash);border-radius:14px}
+.cw-management-settings-layout>.cw-settings-nav button{justify-content:flex-start;min-height:44px;text-align:left;white-space:normal;border:0;background:transparent;color:var(--cw-muted);box-shadow:none}
+.cw-management-settings-layout>.cw-settings-nav button[aria-selected=true]{background:var(--cw-surface);color:var(--cw-ink);box-shadow:0 3px 12px #0000000c}
+.cw-management-settings-layout>.cw-settings-pane{display:flex;flex-direction:column;min-width:0;gap:16px;max-width:none}
+.cw-management-settings-layout>.cw-settings-pane[hidden]{display:none!important}
+.cw-management-block{min-width:0;display:grid;align-content:start;gap:12px;padding:10px 0;border-bottom:1px solid var(--cw-line,transparent)}
+.cw-management-block:last-child{border-bottom:0}
+.cw-management-block>h3,.cw-management-block>h2{margin:0;line-height:1.35}
+.cw-management-form{display:grid;gap:14px;min-width:0;align-content:start}
+.cw-management-form>.cw-native-search:not(:has(textarea)):not(:has(input[type=checkbox])){display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,1.1fr);gap:12px;align-items:center;width:100%}
+.cw-management-form .cw-native-search :is(input,select,textarea){width:100%;min-height:44px}
+.cw-management-form .cw-native-search textarea{min-height:88px;resize:vertical}
+.cw-management-toolbar input[type=search]{flex:1 1 220px;min-height:44px}
+.cw-native-settings.cw-frost-management{max-width:none}.cw-native-settings.cw-frost-management .cw-native-settings-page,.cw-native-settings.cw-frost-management #cw-native-settings-page{border:0;box-shadow:none;background:transparent;padding:0}
+.cw-frost-preferences .cw-native-appearance{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+.cw-frost-preferences .cw-native-appearance :is(legend,p,article){grid-column:1/-1}
+.cw-frost-preferences .cw-native-appearance>.cw-native-search{display:grid;gap:7px;text-align:center}
+.cw-frost-preferences .cw-native-appearance .cw-native-appearance-toggle{grid-column:1/-1;display:flex;align-items:center;gap:10px;text-align:start}
+.cw-frost-preferences .cw-native-appearance .cw-native-appearance-example{width:min(100%,60rem);border:1px solid var(--cw-line);border-radius:12px;padding:14px}
+.cw-frost-preset-page .cw-preset-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:clamp(16px,3vw,40px);align-items:start}
+.cw-frost-preset-page .cw-preset-list{display:grid;gap:8px;min-width:0}
+.cw-frost-preset-page .cw-preset-row{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid var(--cw-line);min-width:0}
+.cw-frost-preset-page .cw-preset-row h4,.cw-frost-preset-page .cw-preset-row p{margin:0;overflow-wrap:anywhere}
+.cw-frost-preset-page .cw-preset-form{display:grid;gap:14px;padding:clamp(16px,2vw,24px);border:1px solid var(--cw-line);background:var(--cw-wash);border-radius:14px;min-width:0}
+.cw-frost-preset-page .cw-preset-form h3{margin:0 0 8px}
+.cw-frost-preset-page .cw-preset-edit{min-width:0;margin-top:12px}
+.cw-frost-world-page{display:grid;grid-template-columns:minmax(190px,.75fr) minmax(0,1.6fr);gap:20px;align-items:start}
+.cw-frost-world-page .cw-world-sidebar{min-width:0;display:grid;gap:12px;padding:14px;background:var(--cw-wash);border-radius:12px}
+.cw-frost-world-page .cw-world-detail{min-width:0;display:grid;align-content:start;gap:14px}
+.cw-frost-world-page .cw-world-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cw-frost-persona-page{display:grid;grid-template-columns:minmax(190px,.75fr) minmax(0,1.5fr);gap:24px;align-items:start}
+.cw-frost-persona-page .cw-persona-sidebar{display:grid;gap:10px;min-width:0;padding:14px;background:var(--cw-wash);border-radius:12px}
+.cw-frost-persona-page .cw-persona-detail{min-width:0;display:grid;gap:14px}
+.cw-persona-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-width:0}
+.cw-persona-avatar{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none}
+.cw-persona-identity{display:grid;min-width:0;gap:4px;flex:1;overflow-wrap:anywhere}
+.cw-persona-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cw-frost-role-vault .vault-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.cw-frost-role-vault .vault-columns>section{border:1px solid var(--cw-line);background:var(--cw-wash);border-radius:14px;padding:16px;display:grid;gap:10px;min-width:0}
+.cw-frost-role-vault .vault-status,.cw-frost-role-vault .vault-summary{overflow-wrap:anywhere}
+.cw-frost-maintenance{max-width:none;padding-inline:clamp(12px,2vw,28px)}
+@media(max-width:820px){
+ .cw-management-settings-layout,.cw-frost-preset-page .cw-preset-layout,.cw-frost-world-page,.cw-frost-persona-page,.cw-frost-role-vault .vault-columns{grid-template-columns:minmax(0,1fr)}
+ .cw-management-settings-layout>.cw-settings-nav{position:static;display:flex;flex-direction:row;overflow-x:auto;align-items:center;gap:4px}.cw-management-settings-layout>.cw-settings-nav button{flex:none}
+ .cw-management-form>.cw-native-search:not(:has(textarea)):not(:has(input[type=checkbox])){grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:480px){.cw-frost-management{padding:12px}.cw-frost-preferences .cw-native-appearance{grid-template-columns:1fr}.cw-role-toolbar{align-items:stretch}.cw-role-sort{flex:1 1 100%;margin-left:0}}
+@media(forced-colors:active){.cw-management-settings-layout>.cw-settings-nav button[aria-selected=true],.cw-role-directory-row:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
+
+.cw-role-detail-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--cw-line)}
+.cw-role-identity{display:flex;gap:14px;align-items:center;min-width:0;flex:1 1 18rem}.cw-role-detail-portrait{width:82px;height:82px;flex:none;border-radius:18px;overflow:hidden;background:var(--cw-wash);display:grid;place-items:center;color:var(--cw-accent)}.cw-role-detail-portrait img{width:100%;height:100%;object-fit:cover}.cw-role-identity :is(h2,p){margin:0;overflow-wrap:anywhere}
+.cw-role-detail-layout{display:grid;grid-template-columns:minmax(210px,.8fr) minmax(0,2fr);gap:24px;align-items:start;margin-top:18px}.cw-role-detail-side{display:grid;gap:10px;padding:16px;min-width:0;background:var(--cw-wash);border-radius:14px}.cw-role-detail-fields{min-width:0}.cw-role-detail-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}.cw-role-detail-side>.cw-button{justify-content:flex-start;white-space:normal}
+@media(max-width:760px){.cw-role-detail-layout{grid-template-columns:minmax(0,1fr)}}
+
+.cw-frost-preset-page .cw-preset-config-group{min-width:0;display:grid;gap:10px}.cw-preset-config-group h4{border-bottom:1px solid var(--cw-line);padding-bottom:8px;margin:6px 0}.cw-preset-config-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.cw-preset-config-field{border:0;padding:0;margin:0;min-width:0;display:grid;gap:4px}.cw-preset-config-field .cw-preset-check{font-size:var(--cw-type-note,13px);display:flex;align-items:center;gap:6px;min-height:30px}.cw-preset-config-field .cw-native-search{display:grid;gap:6px}.cw-preset-form>.cw-native-search{display:grid;gap:8px}.cw-preference-locale{display:flex;gap:8px;align-items:center;flex:0 1 220px}.cw-preference-locale select{min-height:44px;flex:1}
+@media(max-width:960px){.cw-preset-config-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.cw-preset-config-fields{grid-template-columns:1fr}}
+
+/* Native adapter for the original QQ workspace structure, preserving the old
+   account/header, contact directory, conversation and settings inspector. */
+#cw-qq-page.cw-frost-qq{position:relative;min-height:min(680px,calc(100dvh - 105px));flex:1;box-sizing:border-box}
+#cw-qq-page.cw-frost-qq :is(input,textarea,select){min-width:0;box-sizing:border-box}
+#cw-qq-page.cw-frost-qq .cw-qq-heading .cw-qq-header-actions{gap:8px}
+#cw-qq-page.cw-frost-qq .cw-qq-header-actions>.cw-management-actions{flex-wrap:wrap;margin:0}
+#cw-qq-page.cw-frost-qq .cw-qq-header-actions button[aria-current=page]{background:var(--cw-wash);color:var(--cw-accent)}
+#cw-qq-page.cw-frost-qq .cw-qq-account-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+#cw-qq-page.cw-frost-qq .cw-qq-section-title{align-items:flex-start;flex-wrap:wrap}
+#cw-qq-page.cw-frost-qq .cw-qq-section-title .cw-management-actions{margin:0;gap:4px}
+#cw-qq-page.cw-frost-qq .cw-qq-section-title button{padding:6px;white-space:normal}
+#cw-qq-page.cw-frost-qq .cw-qq-directory-row{display:grid;gap:2px;border-bottom:1px solid var(--cw-line);padding-bottom:5px;min-width:0}
+#cw-qq-page.cw-frost-qq .cw-qq-directory-row .cw-qq-session{padding:10px 6px;min-height:76px}
+#cw-qq-page.cw-frost-qq .cw-qq-directory-row .cw-qq-session>span{overflow-wrap:anywhere}
+#cw-qq-page.cw-frost-qq .cw-qq-binding-settings{align-self:start;justify-self:end;min-height:36px;padding:4px 10px;gap:5px;font-size:var(--cw-type-note)}
+#cw-qq-page.cw-frost-qq .cw-qq-sessions .cw-native-search{display:grid;gap:5px;margin:6px 0}
+#cw-qq-page.cw-frost-qq .cw-qq-sessions :is(input,select){width:100%;min-height:44px}
+#cw-qq-page.cw-frost-qq .cw-qq-empty-state{justify-content:center;align-items:center;text-align:center;min-height:240px;color:var(--cw-muted)}
+#cw-qq-page.cw-frost-qq .cw-qq-empty-state .cw-icon{width:48px;height:48px;color:var(--cw-accent)}
+#cw-qq-page.cw-frost-qq .cw-qq-diagnostic,#cw-qq-page.cw-frost-qq .cw-qq-conversation>.cw-management-block:not(#cw-qq-compose){margin:0 24px 12px;padding:12px}
+#cw-qq-page.cw-frost-qq .cw-qq-settings{overflow:auto;max-height:calc(100dvh - 180px)}
+#cw-qq-page.cw-frost-qq .cw-qq-settings .cw-inspector-heading{position:sticky;top:0;z-index:2;background:var(--cw-wash)}
+#cw-qq-page.cw-frost-qq .cw-qq-binding-editor{border:0;display:grid;gap:14px}
+#cw-qq-page.cw-frost-qq .cw-qq-binding-editor .cw-native-search{display:grid;gap:5px}
+#cw-qq-page.cw-frost-qq .cw-qq-binding-editor :is(input:not([type=checkbox]),textarea,select){width:100%}
+#cw-qq-page.cw-frost-qq .cw-qq-confirm{position:absolute;z-index:5;inset:auto 12px 12px;max-width:640px;margin:auto;padding:20px;border-radius:14px;background:var(--cw-surface);box-shadow:0 8px 30px #0004;border:1px solid var(--cw-line)}
+#cw-qq-page.cw-frost-qq #cw-qq-history .cw-qq-message{display:grid;gap:6px;border-bottom:1px solid var(--cw-line)}
+#cw-qq-page.cw-frost-qq #cw-qq-compose{margin:0;min-width:0}
+#cw-qq-page.cw-frost-qq .cw-qq-header-actions .cw-switch{display:flex;align-items:center}
+.cw-frost-persona-page .cw-persona-list{display:grid;gap:5px}
+.cw-frost-persona-page .cw-persona-list button[aria-current=true]{background:var(--cw-surface);color:var(--cw-accent)}
+.cw-frost-persona-page .cw-persona-avatar-preview img{width:96px;height:96px;border-radius:50%;object-fit:cover}
+.cw-frost-maintenance{display:grid;align-content:start;gap:12px;max-width:none}.cw-frost-maintenance>.cw-task-tabs{justify-self:start}
+@media(max-width:860px){#cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-layout{grid-template-columns:200px minmax(0,1fr)}
+#cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-settings{position:absolute;inset:0 0 0 auto;width:min(100%,390px);z-index:3;max-height:none;box-shadow:-12px 0 24px #0002}
+#cw-qq-page.cw-frost-qq .cw-qq-account-body{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){#cw-qq-page.cw-frost-qq .cw-qq-layout,#cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-layout{grid-template-columns:minmax(0,1fr)}
+#cw-qq-page.cw-frost-qq .cw-qq-sessions{max-height:45vh;border-right:0;border-bottom:1px solid var(--cw-line)}
+#cw-qq-page.cw-frost-qq .cw-qq-conversation>header{padding:12px}#cw-qq-page.cw-frost-qq #cw-qq-history{padding:12px}
+#cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-settings{position:relative;inset:auto;width:100%;max-height:none;grid-row:1}
+#cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-sessions,#cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-conversation{display:none}}
+
+.cw-role-directory-filters,.cw-role-hot-switch,.cw-role-tag-filters{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}.cw-role-hot-switch:empty,.cw-role-tag-filters:empty{display:none}.cw-role-hot-switch{border-block:1px solid var(--cw-line);padding:9px 0}.cw-role-hot-switch .cw-button,.cw-role-tag-filters .cw-button{font-size:var(--cw-type-note);min-height:32px;padding:5px 9px}.cw-role-directory-filters button[aria-pressed=true],.cw-role-tag-filters button[aria-pressed=true]{background:var(--cw-wash);color:var(--cw-accent);border-color:var(--cw-accent)}.cw-role-directory-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0}.cw-role-directory-actions{display:flex;align-items:center;gap:3px}.cw-role-favorite{color:var(--cw-accent);min-width:38px;font-size:22px;line-height:1}.cw-role-row-tags{display:flex;gap:4px;flex-wrap:wrap}.cw-role-row-tags small{border-radius:8px;background:var(--cw-wash);padding:2px 5px;color:var(--cw-muted)}.cw-role-tag-editor{border-radius:12px;background:var(--cw-wash);padding:14px}.cw-role-grid .cw-role-directory-item{grid-template-columns:1fr;align-items:start}.cw-role-grid .cw-role-directory-actions{justify-content:flex-end}
+
+/* The installed old Frost 4.x management page uses its root-wide horizontal
+   tab rail and stage, not the earlier generic vertical card layout.
+   Original workspace.js tabs/organizeAppearance and bundle.css utilities. */
+html body.cw-frost-shell .cw-frost-preferences,
+html body.cw-frost-shell .cw-frost-extensions{padding:0;display:grid;min-width:0;gap:24px;grid-template-columns:minmax(0,1fr)}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-utilities{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(190px,230px);align-items:center;gap:12px;margin:0}
+html body.cw-frost-shell .cw-frost-preferences .cw-pref-search-results{grid-column:1/-1;display:flex;align-items:center;gap:6px}
+html body.cw-frost-shell .cw-frost-preferences .cw-pref-search-results[hidden]{display:none}
+html body.cw-frost-shell :is(.cw-frost-preferences,.cw-frost-extensions) .cw-management-settings-layout{display:flex;flex-direction:column;gap:22px;min-width:0;width:100%}
+html body.cw-frost-shell :is(.cw-frost-preferences,.cw-frost-extensions) .cw-settings-nav,
+html body.cw-frost-shell .cw-frost-config .cw-native-config-tabs{display:flex;position:static;flex-direction:row;align-items:center;gap:4px;width:100%;min-width:0;max-width:100%;padding:3px;overflow-x:auto;overflow-y:hidden;border-radius:24px;background:var(--cw-wash);margin:0;scrollbar-width:none;touch-action:pan-y pinch-zoom}
+html body.cw-frost-shell :is(.cw-frost-preferences,.cw-frost-extensions) .cw-settings-nav>[role=tab],
+html body.cw-frost-shell .cw-frost-config .cw-native-config-tabs>[role=tab]{display:flex;flex:none;justify-content:center;width:auto;min-width:0;min-height:38px;white-space:nowrap;text-align:center;padding:5px 18px;margin:0;border-radius:22px;border:1px solid transparent;box-shadow:none;background:transparent;color:var(--cw-muted);touch-action:pan-y pinch-zoom}
+html body.cw-frost-shell :is(.cw-frost-preferences,.cw-frost-extensions) .cw-settings-nav>[aria-selected=true],
+html body.cw-frost-shell .cw-frost-config .cw-native-config-tabs>[aria-selected=true]{background:var(--cw-surface);color:var(--cw-ink);border-color:var(--cw-line);box-shadow:var(--cw-glass-edge,0 1px 4px #0001)}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-pane{width:100%;max-width:none;min-width:0;gap:12px}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-pane>h3{margin:0;font-size:var(--cw-type-subtitle)}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-pane>p{margin:0 0 14px}
+html body.cw-frost-shell .cw-frost-preferences .cw-preference-form{display:grid;gap:18px;width:100%;max-width:980px}
+html body.cw-frost-shell .cw-frost-preferences .cw-native-appearance{display:flex;flex-direction:column;gap:20px;min-width:0;border:0;padding:0;margin:0;width:100%}
+.cw-native-appearance .cw-native-appearance-choices{display:grid;gap:14px;width:100%;min-width:0}
+.cw-native-appearance .cw-native-appearance-choice{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;text-align:start}
+.cw-native-appearance .cw-native-appearance-choice select{width:100%;min-height:40px}
+.cw-frost-preferences .cw-native-appearance[data-appearance-group=reading] .cw-native-appearance-choices{width:min(100%,720px);margin-bottom:12px}
+.cw-frost-preferences .cw-native-appearance[data-appearance-group=reading] .cw-native-appearance-choice{grid-template-columns:minmax(130px,1.2fr) minmax(0,1fr);gap:12px}
+.cw-native-appearance .cw-native-appearance-ranges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.cw-frost-preferences .cw-native-appearance[data-appearance-group=reading] .cw-native-appearance-ranges{width:min(100%,780px)}
+.cw-native-appearance .cw-native-range-block{display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--cw-line);border-radius:14px;background:var(--cw-wash);text-align:left}
+.cw-native-appearance .cw-native-range-block>.range-block-title{font-weight:600;text-align:inherit;line-height:1.4}
+.cw-frost-preferences .cw-native-appearance[data-appearance-group=chat] .cw-native-range-block{border:0;background:transparent;padding:0;text-align:center}
+.cw-frost-preferences .cw-native-appearance[data-appearance-group=chat] .cw-appearance-range-pair{grid-template-columns:1fr;gap:6px}
+.cw-native-appearance .cw-native-appearance-toggles{display:grid;gap:0;min-width:0}
+html body.cw-frost-shell .cw-frost-preferences .cw-native-appearance-toggle{display:flex;min-height:54px;align-items:center;gap:11px;border-bottom:1px solid var(--cw-line);padding:8px 3px;justify-content:flex-start;text-align:start;margin:0}
+html body.cw-frost-shell .cw-frost-preferences .cw-native-appearance-toggle input[type=checkbox]{width:20px;height:20px;flex:0 0 20px;margin:0}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-fold{display:block;width:100%;min-width:0;padding:0;margin:0;border:0}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-fold>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 16px;background:var(--cw-wash);border:1px solid var(--cw-line);box-shadow:var(--cw-glass-edge,0 1px 3px #0001);border-radius:14px;font-weight:600;color:var(--cw-accent);cursor:pointer}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-fold>summary::before{content:'›';font-size:20px;line-height:1;transform:rotate(0)}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-fold[open]>summary::before{transform:rotate(90deg)}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-fold[open]>summary{margin-bottom:8px}
+html body.cw-frost-shell .cw-frost-preferences .cw-settings-fold>:not(summary){margin-inline:8px}
+@media(max-width:700px){
+ html body.cw-frost-shell .cw-frost-preferences .cw-settings-utilities{grid-template-columns:auto minmax(0,1fr)}
+ html body.cw-frost-shell .cw-frost-preferences .cw-preference-locale{grid-column:1/-1;width:100%}
+ .cw-native-appearance .cw-native-appearance-ranges{grid-template-columns:1fr}
+ html body.cw-frost-shell :is(.cw-frost-preferences,.cw-frost-extensions) .cw-settings-nav>[role=tab]{padding-inline:12px;min-height:44px}
+}
+
+/* Actual old role directory toolbar, quick switch and tight list rows.
+   Header navigation is managed by the live workspace heading slot. */
+html body.cw-frost-shell .cw-role-directory{padding:0;gap:12px}
+.cw-role-directory-intro:empty,.cw-role-directory .cw-management-note:empty,.cw-role-tag-editor[hidden]{display:none!important}
+.cw-role-shell-actions{margin:0;flex-wrap:nowrap;gap:8px}
+.cw-role-shell-actions>.cw-button{white-space:nowrap}
+html body.cw-frost-shell .cw-role-hot-switch{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;border:0;padding:0;margin:0 0 10px}
+.cw-role-hot-switch .cw-role-hot-items{display:flex;justify-content:center;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+html body.cw-frost-shell .cw-role-toolbar{align-items:center;gap:10px;min-width:0}
+html body.cw-frost-shell .cw-role-tools,.cw-role-directory-filters,.cw-role-pagination{gap:5px}
+html body.cw-frost-shell .cw-role-sort{flex:0 1 clamp(190px,30%,360px);flex-wrap:nowrap;gap:8px;min-width:0}
+html body.cw-frost-shell .cw-role-sort>select{flex:1 1 auto}
+html body.cw-frost-shell .cw-role-sort>input[hidden]{display:none!important}
+html body.cw-frost-shell .cw-role-directory-filters>.cw-management-icon{background:var(--cw-wash);border-color:transparent}
+html body.cw-frost-shell .cw-role-directory-filters>.cw-management-icon[aria-pressed=true]{background:var(--cw-surface);border-color:var(--cw-accent)}
+.cw-role-filter-star{font-size:22px;line-height:1}
+html body.cw-frost-shell .cw-role-pagination{margin:0}
+html body.cw-frost-shell .cw-role-directory-row.cw-button{min-height:52px;padding:4px 8px;gap:6px}
+html body.cw-frost-shell .cw-role-grid .cw-role-directory-row.cw-button{padding:8px;min-height:110px}
+.cw-role-directory-row[aria-current=true]{background:var(--cw-wash)!important}
+.cw-role-directory .cw-role-avatar{width:50px;height:50px;flex-basis:50px}
+.cw-role-directory .cw-role-copy{gap:2px;line-height:1.35}
+.cw-role-directory-item:not(:hover):not(:focus-within) .cw-role-directory-actions button:not([aria-pressed=true]){opacity:.65}
+.cw-role-avatar-url{font-size:var(--cw-type-caption,12px);color:var(--cw-muted)}
+@media(max-width:700px){html body.cw-frost-shell .cw-role-sort{flex:1 1 auto;max-width:100%;}.cw-role-shell-actions{overflow:auto;max-width:100%}}
+
+/* Original qq.js heading/account disclosure and contact/conversation split.
+   An unopened account is never a page-covering default view. */
+html body.cw-frost-shell .cw-qq-native-header-actions{position:relative;display:flex;flex-wrap:nowrap;align-items:center;gap:9px;min-width:0}
+html body.cw-frost-shell .cw-qq-native-header-actions .cw-qq-connection{position:relative;overflow:visible;max-height:none;margin:0;background:transparent;flex:none;border-radius:0}
+html body.cw-frost-shell .cw-qq-native-header-actions .cw-qq-connection>summary{display:flex;align-items:center;justify-content:center;gap:8px;list-style:none;white-space:nowrap;padding:8px 12px}
+html body.cw-frost-shell .cw-qq-native-header-actions .cw-qq-connection:not([open])>.cw-qq-account-body{display:none!important}
+html body.cw-frost-shell .cw-qq-native-header-actions .cw-qq-connection[open]>.cw-qq-account-body{display:grid;position:absolute;right:0;top:calc(100% + 6px);z-index:100;width:min(620px,82vw);max-height:min(600px,70dvh);overflow:auto;padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border-radius:16px;background:var(--cw-surface);border:1px solid var(--cw-line);box-shadow:var(--cw-floating-shadow,0 12px 32px #0003)}
+html body.cw-frost-shell :is(#cw-header-actions-slot,.cw-page-heading):has(.cw-qq-connection[open]){overflow:visible;z-index:120}
+.cw-qq-account-body .cw-management-block{gap:7px;padding:0}.cw-qq-account-body .cw-management-block p{margin:0;overflow-wrap:anywhere}
+.cw-qq-account-body .cw-management-block h2{font-size:var(--cw-type-subtitle);margin:0 0 8px}
+#cw-qq-page.cw-frost-qq .cw-qq-heading:empty{display:none!important}
+html body.cw-frost-shell #cw-qq-page.cw-frost-qq{display:flex;flex-direction:column;min-height:min(660px,calc(100dvh - 147px));width:100%;padding:0;margin:0}
+html body.cw-frost-shell #cw-qq-page.cw-frost-qq .cw-qq-layout{min-height:0;flex:1;grid-template-columns:244px minmax(0,1fr)}
+html body.cw-frost-shell #cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-layout{grid-template-columns:244px minmax(0,1fr) minmax(0,360px)}
+#cw-qq-page.cw-frost-qq .cw-qq-section-title{display:flex;flex-wrap:nowrap;align-items:center}
+.cw-qq-native-icon{min-width:36px;min-height:36px;padding:7px!important;display:inline-flex;align-items:center;justify-content:center}
+.cw-qq-native-icon .cw-icon{width:18px;height:18px}
+#cw-qq-page.cw-frost-qq #cw-qq-search{margin:8px 0 10px;min-height:42px;width:100%}
+#cw-qq-page.cw-frost-qq .cw-qq-history-empty{display:grid;align-items:center;min-height:280px;flex:1}
+#cw-qq-page.cw-frost-qq .cw-qq-history-empty .cw-qq-start{min-height:100%;height:100%}
+#cw-qq-page.cw-frost-qq .cw-qq-history-empty .cw-qq-start p{margin:0;color:var(--cw-muted)}
+#cw-qq-page.cw-frost-qq .cw-qq-diagnostic-fold:not([open]){max-height:50px}
+#cw-qq-page.cw-frost-qq .cw-qq-synthetic-note{display:block;color:var(--cw-muted);margin:12px 4px}
+@media(max-width:860px){html body.cw-frost-shell #cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-layout{grid-template-columns:200px minmax(0,1fr)}
+html body.cw-frost-shell .cw-qq-native-header-actions .cw-qq-connection[open]>.cw-qq-account-body{grid-template-columns:1fr;width:min(480px,86vw)}
+html body.cw-frost-shell .cw-qq-native-header-actions #cw-qq-reply-status{display:none}}
+@media(max-width:540px){html body.cw-frost-shell #cw-qq-page.cw-frost-qq .cw-qq-layout,html body.cw-frost-shell #cw-qq-page.cw-frost-qq.cw-qq-settings-open .cw-qq-layout{grid-template-columns:1fr}.cw-qq-native-header-actions .cw-switch>span:last-child{font-size:var(--cw-type-caption)}}

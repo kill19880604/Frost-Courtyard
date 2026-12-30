@@ -3,18 +3,31 @@
 // Single Source of Truth: NEVER directly edits workspace.json on disk; all reads/writes go through
 // the running Tavern bridge HTTP API (http://127.0.0.1:9190) to eliminate concurrent file corruption.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { tools } from '../agent/catalog.mjs';
 import { z } from 'zod';
 import { OWNER_MEMORY_SCOPE } from '../workspace/bm25.mjs';
 import { ENDPOINTS } from '../config/endpoints.mjs';
+import { resolveTavernPaths } from '../config/paths.mjs';
 
 const BRIDGE_URL = process.env.TAVERN_BRIDGE_URL || ENDPOINTS.bridgeUrl;
 const BRIDGE_ORIGIN = process.env.TAVERN_BRIDGE_ORIGIN || ENDPOINTS.webUrl;
 const SESSION = process.env.TAVERN_TOOL_SESSION;
 const DEFAULT_SCOPE = process.env.TAVERN_MCP_SCOPE || OWNER_MEMORY_SCOPE;
 const ALLOW_OWNER = process.env.TAVERN_MCP_ALLOW_OWNER !== '0';
+const NATIVE_TOOLS=process.env.TAVERN_MCP_NATIVE_TOOLS==='1';
+
+function readBridgeToken() {
+  if (process.env.TAVERN_BRIDGE_TOKEN) return process.env.TAVERN_BRIDGE_TOKEN.trim();
+  try {
+    const tokenFile = path.join(resolveTavernPaths().dataDir, '.bridge-session.token');
+    if (fs.existsSync(tokenFile)) return fs.readFileSync(tokenFile, 'utf8').trim();
+  } catch {}
+  return '';
+}
 
 async function bridgeJson(route, body, { timeoutMs = 30_000 } = {}) {
   if (SESSION && route.startsWith('/api/memory')) {
@@ -22,15 +35,18 @@ async function bridgeJson(route, body, { timeoutMs = 30_000 } = {}) {
     body = { session: SESSION, action: body ? 'save' : url.pathname.endsWith('/recall') ? 'recall' : 'list', ...Object.fromEntries(url.searchParams), ...body };
     route = '/api/agy/memory';
   }
+  let baseHeaders;
+  if(NATIVE_TOOLS){const target=new URL(BRIDGE_URL);if(!SESSION||route!=='/api/agy/tool'||body?.session!==SESSION||target.protocol!=='http:'||target.hostname!=='127.0.0.1'||!target.port||target.pathname!=='/'||target.username||target.password||target.search||target.hash)throw Error('原生 ACP 工具仅能访问当前回合的固定本机入口。');route='/_native-acp-tool/v1';baseHeaders={'X-Frost-Acp-Tool-Session':SESSION};}
+  else{const tok=readBridgeToken();baseHeaders={Origin:BRIDGE_ORIGIN,...(tok?{'X-Tavern-Token':tok}:{})};}
   const init = body === undefined
-    ? { method: 'GET', headers: { Origin: BRIDGE_ORIGIN }, signal: AbortSignal.timeout(timeoutMs) }
+    ? { method: 'GET', headers: baseHeaders, signal: AbortSignal.timeout(timeoutMs) }
     : {
         method: 'POST',
-        headers: { Origin: BRIDGE_ORIGIN, 'Content-Type': 'application/json' },
+        headers: { ...baseHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       };
-  const res = await fetch(BRIDGE_URL + route, init);
+  const res = await fetch(BRIDGE_URL + route, {...init,redirect:'error'});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Error(data.error || `霜庭服务返回 HTTP ${res.status}`);
   return data;
@@ -52,7 +68,8 @@ function okText(payload) {
 
 export function createTavernMcpServer() {
   const server = new McpServer({ name: 'courtyard-tavern-mcp', version: '1.0.0' });
-
+  if(NATIVE_TOOLS&&!SESSION)throw Error('原生 ACP 工具只向本轮已授权会话开放。');
+  if(!NATIVE_TOOLS){
   server.registerTool(
     'tavern_memory_recall',
     {
@@ -122,6 +139,7 @@ export function createTavernMcpServer() {
     },
   );
 
+  }
   if (SESSION) {
     for (const { name, title, schema, description } of tools) {
       if (name === 'tavern_search' && process.env.TAVERN_MCP_SEARCH !== '1') continue;
@@ -159,7 +177,7 @@ export function createTavernMcpServer() {
       description: '调用本机霜庭绘图工作台生成二次元/插画图片，等待完成后保存并返回本地素材路径。',
       inputSchema: {
         prompt: z.string().min(1).describe('英文或中英混合画面提示词'),
-        engine: z.enum(['anima-aesthetic', 'anima-3.8b', 'mossyume', 'anima-preview']).optional().describe('绘图引擎，默认 anima-aesthetic'),
+        engine: z.enum(['mossyume', 'anima-3.8b', 'anima-aesthetic', 'anima-turbo', 'krea2-turbo', 'krea2-raw']).optional().describe('绘图引擎，默认 anima-aesthetic'),
         width: z.number().int().optional(),
         height: z.number().int().optional(),
       },

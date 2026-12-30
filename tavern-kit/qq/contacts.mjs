@@ -1,7 +1,7 @@
 import { bindingId } from './core.mjs';
 
 // Account-scoped, in-memory directory. Reading contacts never enables a reply or creates history.
-export function createContactDirectory(bot, { now = Date.now, ttl = 600000 } = {}) {
+export function createContactDirectory(bot, { now = Date.now, ttl = 600000, resolveId = bindingId } = {}) {
   let cached, pending;
   return async function contacts(force = false) {
     if (!bot.online || !bot.account) throw Error('请先登录 QQ，再读取好友和群聊。');
@@ -24,7 +24,7 @@ export function createContactDirectory(bot, { now = Date.now, ttl = 600000 } = {
           const target = String(kind === 'private' ? item.user_id : item.group_id);
           if (!/^[1-9]\d{4,12}$/.test(target) || target === account && kind === 'private') continue;
           const label = String(kind === 'private' ? item.remark || item.nickname || target : item.group_name || target);
-          const id = bindingId(kind, target);
+          const id = resolveId(kind, target, account);
           entries.set(id, { id, kind, target, label });
         }
       }

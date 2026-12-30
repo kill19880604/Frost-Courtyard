@@ -4,23 +4,24 @@
   --cw-motion-press: var(--cw-motion-disabled-duration, 115ms);
   --cw-motion-control: var(--cw-motion-disabled-duration, 210ms);
   --cw-motion-check: var(--cw-motion-disabled-duration, 155ms);
-  --cw-motion-page: var(--cw-motion-disabled-duration, 250ms);
-  --cw-motion-page-exit: var(--cw-motion-disabled-duration, 130ms);
-  --cw-motion-page-fade: var(--cw-motion-disabled-duration, 85ms);
-  --cw-motion-page-delay: var(--cw-motion-disabled-duration, 50ms);
-  --cw-motion-nav: var(--cw-motion-disabled-duration, 340ms);
-  --cw-motion-panel: var(--cw-motion-disabled-duration, 260ms);
-  --cw-motion-panel-exit: var(--cw-motion-disabled-duration, 150ms);
-  --cw-motion-swap: var(--cw-motion-disabled-duration, 225ms);
-  --cw-motion-popup: var(--cw-motion-disabled-duration, 235ms);
-  --cw-motion-notice: var(--cw-motion-disabled-duration, 165ms);
-  --cw-motion-message: var(--cw-motion-disabled-duration, 210ms);
-  --cw-motion-ripple: var(--cw-motion-disabled-duration, 320ms);
-  --cw-motion-exit: var(--cw-motion-disabled-duration, 115ms);
-  --cw-motion-out: cubic-bezier(.16, 1, .3, 1);
+  --cw-motion-page: var(--cw-motion-disabled-duration, 220ms);
+  --cw-motion-page-exit: var(--cw-motion-disabled-duration, 115ms);
+  --cw-motion-page-fade: var(--cw-motion-disabled-duration, 115ms);
+  --cw-motion-page-delay: var(--cw-motion-disabled-duration, 0ms);
+  --cw-motion-nav: var(--cw-motion-disabled-duration, 240ms);
+  --cw-nav-spring: linear(0, .08 4%, .36 12%, .68 22%, .89 34%, .99 48%, 1.02 64%, 1.005 82%, 1);
+  --cw-motion-panel: var(--cw-motion-disabled-duration, 210ms);
+  --cw-motion-panel-exit: var(--cw-motion-disabled-duration, 130ms);
+  --cw-motion-swap: var(--cw-motion-disabled-duration, 155ms);
+  --cw-motion-popup: var(--cw-motion-disabled-duration, 190ms);
+  --cw-motion-notice: var(--cw-motion-disabled-duration, 150ms);
+  --cw-motion-message: var(--cw-motion-disabled-duration, 180ms);
+  --cw-motion-ripple: var(--cw-motion-disabled-duration, 300ms);
+  --cw-motion-exit: var(--cw-motion-disabled-duration, 110ms);
+  --cw-motion-out: cubic-bezier(.23, 1, .32, 1);
   --cw-motion-in: cubic-bezier(.4, 0, .85, .55);
-  --cw-motion-handoff: cubic-bezier(.22, .88, .26, 1);
-  --cw-motion-spring: cubic-bezier(.22, 1.22, .36, 1);
+  --cw-motion-handoff: cubic-bezier(.23, 1, .32, 1);
+  --cw-motion-spring: cubic-bezier(.22, 1.15, .36, 1);
   --cw-motion-panel-offset: 16px;
   --cw-motion-small-offset: 7px;
   --cw-motion-magnet: 2px;
@@ -28,18 +29,16 @@
   --cw-switch-press: 1.16 .92;
 }
 
-/* Unified tactile transitions across every interactive button, tab, and toolbar entry. */
+/* Unified GPU-compositor hover/press transitions (no 320Hz main-thread color/border RecalcStyle storms). */
 html body.courtyard-ui :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry, .menu_button, .mes_button, .inline-drawer-toggle, #send_but, #options_button, #extensionsMenuButton, .tag.actionable, .paginationjs-pages a) {
-  transition: background-color var(--cw-motion-hover) ease-out,
-    border-color var(--cw-motion-hover) ease-out,
-    color var(--cw-motion-hover) ease-out,
-    box-shadow var(--cw-motion-hover) var(--cw-motion-out),
-    transform var(--cw-motion-hover) var(--cw-motion-out),
+  transition: transform var(--cw-motion-hover) var(--cw-motion-out),
     opacity var(--cw-motion-hover) ease-out;
 }
 
-html body.courtyard-studio :is(.cw-primary, .cw-secondary, #send_but, #cw-model-toggle, .cw-home-actions .cw-button, .cw-recent-open, .menu_button:not(.redWarningBG)):hover:not(:disabled, [aria-disabled="true"]) {
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  html body.courtyard-studio :is(.cw-primary, .cw-secondary, #send_but, #cw-model-toggle, .cw-home-actions .cw-button, .cw-recent-open, .menu_button:not(.redWarningBG)):hover:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(-1px);
+  }
 }
 html body.courtyard-studio :is(.cw-primary, #send_but, .cw-home-actions .cw-button:first-child):hover:not(:disabled) {
   box-shadow: inset 0 1px 1px rgb(255 247 232 / 68%), inset 0 -1.5px 2px rgb(54 46 84 / 40%), 0 8px 20px rgb(111 98 158 / 28%);
@@ -60,8 +59,13 @@ html body.courtyard-studio :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry,
   transition-timing-function: ease-out;
 }
 
-.courtyard-ui :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry, #send_but) > :is(svg, .cw-icon, span:not(.cw-ripple)) {
-  transition: transform var(--cw-motion-hover) var(--cw-motion-spring), scale var(--cw-motion-press) var(--cw-motion-out);
+.courtyard-ui :is(.cw-button, .cw-nav-entry, #send_but, #options_button, #extensionsMenuButton) > :is(svg, .cw-icon) {
+  transition: transform var(--cw-motion-hover) var(--cw-motion-out);
+}
+/* Halt invisible SillyTavern spinners (.hidden uses visibility:hidden) so they never burn 320Hz ticks. */
+.courtyard-studio :is(.hidden, [hidden], .drawer-content:not(.openDrawer)) :is(.fa-spin, .fa-pulse),
+.courtyard-studio :is(.fa-spin, .fa-pulse):is(.hidden, [hidden]) {
+  animation: none !important;
 }
 .courtyard-ui :is(.cw-button, .cw-nav-entry, #send_but, #options_button, #extensionsMenuButton):hover:not(:disabled, [aria-disabled="true"]) > :is(svg, .cw-icon) {
   transform: scale(1.06);
@@ -188,8 +192,7 @@ html body.courtyard-studio :is(.cw-button, .cw-nav-entry, .cw-recent-rail-entry,
 .courtyard-ui input:is(:checked, :indeterminate) + .cw-check-mark::before { scale: 1; opacity: 1; }
 .courtyard-ui input:indeterminate + .cw-check-mark::before { rotate: 0deg; height: 0; border-left: 0; }
 .courtyard-studio:not([data-cw-input='pointer']) input:focus-visible + :is(.cw-switch-track, .cw-check-mark) { outline: 2px solid var(--cw-focus-ring); outline-offset: 2px; }
-.courtyard-ui :is(.cw-switch, .cw-check):has(input:disabled) { cursor: not-allowed; }
-.courtyard-ui input:is(:disabled, [aria-disabled="true"]) + :is(.cw-switch-track, .cw-check-mark) { opacity: .64; }
+.courtyard-ui input:is(:disabled, [aria-disabled="true"]) + :is(.cw-switch-track, .cw-check-mark) { opacity: .64; cursor: not-allowed; }
 
 html body.courtyard-studio input[type='checkbox']:not(.cw-switch input, .cw-check input) {
   transition: transform var(--cw-motion-press) var(--cw-motion-spring), filter var(--cw-motion-hover) ease-out;
@@ -197,30 +200,29 @@ html body.courtyard-studio input[type='checkbox']:not(.cw-switch input, .cw-chec
 html body.courtyard-studio input[type='checkbox']:hover:not(:disabled) { transform: scale(1.08); }
 html body.courtyard-studio input[type='checkbox']:active:not(:disabled) { transform: scale(.92); }
 
-/* Smooth glass transitions on every input, textarea, select, and select2 control. */
-html body.courtyard-studio :where(select, textarea:not(#send_textarea), input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], .select2-search__field), .select2-selection) {
-  transition: border-color var(--cw-motion-hover) ease-out, background-color var(--cw-motion-hover) ease-out, box-shadow var(--cw-motion-hover) var(--cw-motion-out);
-}
+/* Inputs, textareas, selects: instant crisp focus/hover tint without 320Hz main-thread RecalcStyle transitions. */
 html body.courtyard-studio :where(select, textarea:not(#send_textarea), input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], .select2-search__field)):hover:not(:disabled, :focus) {
   border-color: rgb(143 130 188 / 60%);
   background-color: rgb(255 254 252 / 94%);
 }
 
-/* Interactive cards, rows, thumbnails, keycaps & status feedback. */
+/* Interactive cards, rows, thumbnails, keycaps & status feedback (GPU-composited transform only). */
 html body.courtyard-studio :is(.welcomePanel .recentChat, .cw-library-item, .cw-task-row, .cw-preset-row, .cw-qq-session, .cw-drawing-ref-candidates article, .character_select, .select_chat_block, .cw-cleanup-row) {
-  transition: background-color var(--cw-motion-hover) ease-out, border-color var(--cw-motion-hover) ease-out, box-shadow var(--cw-motion-hover) var(--cw-motion-out), transform var(--cw-motion-hover) var(--cw-motion-out);
+  transition: transform var(--cw-motion-hover) var(--cw-motion-out);
 }
-html body.courtyard-studio :is(.welcomePanel .recentChat, .cw-drawing-ref-candidates article, .select_chat_block):hover {
-  transform: translateY(-2px);
-  background: rgb(255 254 251 / 92%);
-  border-color: rgb(248 208 157 / 74%);
-  box-shadow: inset 0 1px 0 #fff, 0 8px 22px rgb(118 106 154 / 11%);
-}
-html body.courtyard-studio .character_select:hover {
-  background: rgb(254 253 250 / 80%);
-  border-radius: 14px;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgb(118 106 154 / 10%);
+@media (hover: hover) and (pointer: fine) {
+  html body.courtyard-studio :is(.welcomePanel .recentChat, .cw-drawing-ref-candidates article, .select_chat_block):hover {
+    transform: translateY(-2px);
+    background: rgb(255 254 251 / 92%);
+    border-color: rgb(248 208 157 / 74%);
+    box-shadow: inset 0 1px 0 #fff, 0 8px 22px rgb(118 106 154 / 11%);
+  }
+  html body.courtyard-studio .character_select:hover {
+    background: rgb(254 253 250 / 80%);
+    border-radius: 14px;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgb(118 106 154 / 10%);
+  }
 }
 html body.courtyard-studio :is(.cw-library-item > img, .cw-drawing-ref-thumb img, #cw-recent-image a img, .cw-recent-rail-icon img, .character_select .avatar img) {
   transition: transform var(--cw-motion-panel) var(--cw-motion-out);
@@ -402,21 +404,56 @@ html body.courtyard-studio details:not(.cw-nav-config, #cw-qq-account, .cw-story
     .courtyard-studio .cw-nav-config[open] > .drawer:nth-child(n+5) > .drawer-toggle { transition-delay: 46ms; }
 }
 
-/* Zero-ghosting glass sheet handoff for native drawers, QQ and workbench pages. */
-.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page) {
-    opacity: 0; translate: 0 8px; scale: .993; pointer-events: none; visibility: hidden; transform-origin: center top;
-    transition: opacity var(--cw-motion-page-fade) var(--cw-motion-in), translate var(--cw-motion-page-exit) var(--cw-motion-in), scale var(--cw-motion-page-exit) var(--cw-motion-in),
-        visibility 0s var(--cw-motion-page-exit), display var(--cw-motion-page-exit) allow-discrete;
+/* 320Hz GPU-composited directional crossfade over static glass backdrop (#cw-main-stage::before).
+   Closed native drawers use content-visibility:hidden (preserves layout cache while skipping all RecalcStyle/Layout). */
+.courtyard-studio .drawer-content[data-drawer-transition='overlap']:not(.openDrawer):not(.cw-page-leaving) {
+    content-visibility: hidden !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    opacity: 0;
+}
+.courtyard-studio :is(.cw-workbench-page, #cw-qq-page)[hidden]:not(.cw-page-leaving) {
+    display: none !important;
+}
+.courtyard-studio .drawer-content[data-drawer-transition='overlap'].cw-page-leaving {
+    content-visibility: visible !important;
+}
+.courtyard-studio :is(.cw-workbench-page, #cw-qq-page).cw-page-leaving {
+    display: flex !important;
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-leaving {
+    opacity: 0; translate: 0 -8px; scale: .994; pointer-events: none; visibility: visible;
+    will-change: translate, scale, opacity;
+    transition: opacity var(--cw-motion-page-exit) var(--cw-motion-out),
+        translate var(--cw-motion-page-exit) var(--cw-motion-out),
+        scale var(--cw-motion-page-exit) var(--cw-motion-out);
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-leaving[data-cw-dir='up'] {
+    translate: 0 8px;
 }
 .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) {
     opacity: 1; translate: none; scale: 1; pointer-events: auto; visibility: visible;
-    transition-duration: calc(var(--cw-motion-page) - var(--cw-motion-page-delay)), var(--cw-motion-page), var(--cw-motion-page), 0s, 0s;
-    transition-timing-function: var(--cw-motion-out), var(--cw-motion-out), var(--cw-motion-out), linear, linear;
-    transition-delay: var(--cw-motion-page-delay), var(--cw-motion-page-delay), var(--cw-motion-page-delay), 0s, 0s;
+    transition: opacity var(--cw-motion-page) var(--cw-motion-out),
+        translate var(--cw-motion-page) var(--cw-motion-out),
+        scale var(--cw-motion-page) var(--cw-motion-out);
+}
+.courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-entering {
+    will-change: translate, scale, opacity;
 }
 .courtyard-studio .drawer-content[data-drawer-transition='overlap'].openDrawer { animation: none; }
 @starting-style {
-    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) { opacity: 0; translate: 0 10px; scale: .992; }
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) {
+        opacity: 0; translate: 0 14px; scale: .992;
+    }
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden]))[data-cw-dir='up'] {
+        opacity: 0; translate: 0 -14px; scale: .992;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'], .cw-workbench-page, #cw-qq-page).cw-page-leaving,
+    .courtyard-studio :is(.drawer-content[data-drawer-transition='overlap'].openDrawer, .cw-workbench-page:not([hidden]), #cw-qq-page:not([hidden])) {
+        translate: none !important; scale: 1 !important;
+    }
 }
 
 /* Smooth slide + subtle scale on right inspector & QQ settings sheet. */

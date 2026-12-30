@@ -4,6 +4,19 @@ import { isGenerating } from '/script.js';
 import { isChatImageInputSupported } from '/scripts/openai.js';
 import { CHAT_IMAGE_BYTES, CHAT_IMAGE_COUNT, CHAT_IMAGE_FORMATS, CHAT_IMAGE_PICKER_ID, CHAT_IMAGE_TOTAL, chatImageMime } from '/scripts/vision-input.js';
 
+export async function validateChatImages(files) {
+    if (files.length > CHAT_IMAGE_COUNT || files.some(file => file.size > CHAT_IMAGE_BYTES) || files.reduce((size, file) => size + file.size, 0) > CHAT_IMAGE_TOTAL) {
+        throw Error('每条可发 4 张图片，单张最多 6 MiB，合计最多 12 MiB。');
+    }
+    const transfer = new DataTransfer();
+    for (const file of files) {
+        const mime = chatImageMime(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+        if (!mime) throw Error('请选择有效的 PNG、JPEG、WebP 或 GIF 图片。');
+        transfer.items.add(new File([file], file.name, { type: mime }));
+    }
+    return transfer.files;
+}
+
 export function setupChatImages(button) {
     const context = getContext(), form = document.querySelector('#file_form');
     const chooser = document.createElement('input');
@@ -45,17 +58,9 @@ export function setupChatImages(button) {
         if (!files.length) return;
         const request = ++selection;
         try {
-            if (files.length > CHAT_IMAGE_COUNT || files.some(file => file.size > CHAT_IMAGE_BYTES) || files.reduce((size, file) => size + file.size, 0) > CHAT_IMAGE_TOTAL) {
-                throw Error('每条可发 4 张图片，单张最多 6 MiB，合计最多 12 MiB。');
-            }
-            const transfer = new DataTransfer();
-            for (const file of files) {
-                const mime = chatImageMime(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
-                if (!mime) throw Error('请选择有效的 PNG、JPEG、WebP 或 GIF 图片。');
-                transfer.items.add(new File([file], file.name, { type: mime }));
-            }
+            const selected = await validateChatImages(files);
             if (request !== selection) return;
-            staged.files = transfer.files;
+            staged.files = selected;
             render();
             document.querySelector('#send_textarea').focus({ preventScroll: true });
         } catch (error) { if (request === selection) window.toastr.warning(error.message); }

@@ -1,0 +1,32 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {randomUUID} from 'node:crypto';
+import {createFixture,startFixture} from './native-workspace-fixture.mjs';
+import {createNativeScopedMemory} from '../../native-workspace/memory-scope.mjs';
+import {readAliases} from '../../native-workspace/history-scope-alias.mjs';
+test('original-role and group rename preserve bytes, draft, memory, exact plaintext; deletion keeps an identical recovery file',async t=>{
+ const f=createFixture({write:true});let s;t.after(async()=>{try{await s?.stop();}finally{f.cleanup();}});
+ async function login(){const h={Origin:s.origin,'Content-Type':'application/json'};const raw=(name,p={})=>fetch(s.origin+'/native-api/'+name,{method:'POST',headers:h,body:JSON.stringify({version:1,account:'default-user',...p})});
+ const sess=await raw('session',{ticket:s.ticket});h.Cookie=sess.headers.get('set-cookie').split(';')[0];h['X-Frost-Native-Session']=(await sess.json()).proof;
+ const get=async(r,p)=>{const result=await raw(r,p),j=await result.json();assert.equal(result.status,200,JSON.stringify(j));return j.data;};await get('bootstrap');return {raw,get};}
+ const originalKey=JSON.stringify(['web','actor-b.png','','原历史']),groupKey=JSON.stringify(['web','','group-fixture','group-fixture']);
+ const memoryPath=path.join(f.storage,'Data','Settings','Bridge','workspace.json');fs.mkdirSync(path.dirname(memoryPath),{recursive:true});const memoryBytes=Buffer.from(JSON.stringify({memories:{[originalKey]:{revision:1,facts:[{text:'B only'}]},[groupKey]:{revision:2,facts:[{text:'group only'}]}}}));fs.writeFileSync(memoryPath,memoryBytes);
+ s=await startFixture(f);let {get,raw}=await login(),solo={roleId:'actor-b.png',historyId:'原历史.jsonl'},window=await get('history-window',solo),src=path.join(f.chats,'actor-b',solo.historyId),original=fs.readFileSync(src);
+ const p=await get('history-text-export',{...solo,revision:window.revision});assert.equal(p.filename,'原历史.txt');assert.match(Buffer.from(p.data,'base64').toString('utf8'),/B 原位消息/);
+ const draft=await get('draft-put',{...solo,text:'B 草稿',revision:'missing',operationId:randomUUID()});assert.equal(draft.text,'B 草稿');
+ assert.equal((await raw('history-rename',{...solo,revision:'0'.repeat(64),newTitle:'不应创建'})).status,409);
+ const after=await get('history-rename',{...solo,revision:window.revision,newTitle:'新会话名'});assert.equal(after.historyId,'新会话名.jsonl');assert.equal(fs.existsSync(src),false);solo.historyId=after.historyId;
+ assert.deepEqual(fs.readFileSync(path.join(path.dirname(src),solo.historyId)),original);assert.equal((await get('draft-get',solo)).text,'B 草稿');
+ const aliasKey=JSON.stringify(['web','actor-b.png','','新会话名']);assert.equal(createNativeScopedMemory({storageRoot:f.storage,profileRoot:f.web,roleId:solo.roleId,chatId:'新会话名'}).memory(aliasKey).facts[0].text,'B only');
+ assert.equal((await raw('history-rename',{...solo,revision:window.revision,newTitle:'原历史'})).status,409);
+ const g=await get('group-read',{groupId:'group-fixture'}),gscope={groupId:g.id,historyId:g.id+'.jsonl',groupRevision:g.revision},win=await get('group-window',gscope),groupOriginal=fs.readFileSync(f.groupFile);
+ await get('group-draft-put',{...gscope,revision:'missing',operationId:randomUUID(),text:'group 草稿'});
+ const gtxt=await get('history-text-export',{...gscope,revision:win.revision});assert.match(Buffer.from(gtxt.data,'base64').toString('utf8'),/群原文件/);
+ const renamed=await get('history-rename',{...gscope,revision:win.revision,newTitle:'合成群会话新名'});gscope.groupRevision=renamed.groupRevision;gscope.historyId=renamed.historyId;
+ assert.equal(fs.existsSync(f.groupFile),false);assert.deepEqual(fs.readFileSync(path.join(path.dirname(f.groupFile),gscope.historyId)),groupOriginal);
+ assert.equal((await get('group-read',{groupId:g.id})).active,'合成群会话新名');assert.equal((await get('group-draft-get',gscope)).text,'group 草稿');assert.equal(createNativeScopedMemory({storageRoot:f.storage,profileRoot:f.web,roleId:'actor-a.png',groupId:g.id,chatId:'合成群会话新名'}).memory(JSON.stringify(['web','',g.id,'合成群会话新名'])).facts[0].text,'group only');
+ await s.stop();s=await startFixture(f);({get,raw}=await login());assert.equal((await get('draft-get',solo)).text,'B 草稿');assert.equal((await get('group-draft-get',gscope)).text,'group 草稿');
+ assert.equal((await raw('history-delete',{...solo,revision:window.revision,confirm:false})).status,400);
+ const del=await get('history-delete',{...solo,revision:window.revision,confirm:true});assert.equal(del.recoverable,true);assert.deepEqual(fs.readFileSync(path.join(f.web,'backups',del.recoveryFile)),original);assert.equal(fs.existsSync(path.join(path.dirname(src),solo.historyId)),false);
+ const groupDel=await get('history-delete',{...gscope,revision:win.revision,confirm:true});assert.equal(groupDel.recoverable,true);assert.equal(fs.existsSync(path.join(path.dirname(f.groupFile),gscope.historyId)),false);
+ const backups=path.join(f.web,'backups','frost-history'),backupNames=fs.readdirSync(backups).map(tx=>path.join(backups,tx,'合成群会话新名.jsonl'));assert.ok(backupNames.some(x=>fs.existsSync(x)&&fs.readFileSync(x).equals(groupOriginal)),JSON.stringify(backupNames));
+ assert.ok(readAliases(f.web).every(x=>x.pending===false));assert.deepEqual(fs.readFileSync(memoryPath),memoryBytes);assert.equal(s.providerRequests.length,0);
+});

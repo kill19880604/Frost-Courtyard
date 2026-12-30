@@ -18,7 +18,7 @@ test('reads and deduplicates real directory shapes without creating bindings or 
   const { bot, calls } = fixture();
   const result = await createContactDirectory(bot)();
   assert.equal(result.contacts.length, 2);
-  assert.deepEqual(result.contacts.find(c => c.kind === 'private'), { id: bindingId('private', '20002'), kind: 'private', target: '20002', label: '备注' });
+  assert.deepEqual(result.contacts.find(c => c.kind === 'private'), { id: bindingId('private', '20002', '10001'), kind: 'private', target: '20002', label: '备注' });
   assert.deepEqual(calls.sort(), ['get_friend_list', 'get_group_list']);
   assert.equal(bot.bindings, undefined);
 });

@@ -4,7 +4,7 @@ import { captureOrigin, sameOrigin } from './media-results.js';
 import { parseSearchRequest, searchPrompt, searchReserve } from './search-core.js';
 import { startTask } from './task-client.js';
 
-import { BRIDGE_URL, WORKER_PORT } from './endpoints.js';
+import { BRIDGE_URL, WORKER_PORT, bridgeHeaders } from './endpoints.js';
 const API = BRIDGE_URL, PROMPT = 'courtyard_web_search';
 const ctx = () => getContext();
 const settings = () => (ctx().extensionSettings.courtyardWorkspace ??= {});
@@ -41,7 +41,7 @@ export function initializeSearch(resolver) {
     ctx().eventSource.on(ctx().eventTypes.GENERATION_STOPPED, () => pending?.abort());
 }
 async function api(route, body, signal) {
-    const response = await fetch(API + route, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal });
+    const response = await fetch(API + route, { method: body ? 'POST' : 'GET', headers: bridgeHeaders(body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined, signal });
     const data = await response.json();
     if (!response.ok) throw Error(data.error || '本机搜索服务未完成请求。');
     return data;
@@ -116,12 +116,22 @@ export function setupSearchUI({ button }) {
         } catch { q('#cw-search-connection').textContent = '本机搜索服务未连接，请运行酒馆启动程序。'; return false; }
     }
     toggle.addEventListener('change', async () => {
-        settings().webSearch = toggle.checked; pending?.abort(); clearPrompt();
+        const checked = toggle.checked;
+        settings().webSearch = checked; pending?.abort(); clearPrompt();
         toggle.disabled = true;
-        status = toggle.checked ? '已开启 · 按需搜索' : '搜索已关闭'; render();
-        try { await saveSettings(); if (toggle.checked) void check(); }
+        status = checked ? '已开启 · 按需搜索' : '搜索已关闭'; render();
+        document.dispatchEvent(new CustomEvent('cw:user-web-search-changed', { detail: { webSearch: checked } }));
+        try { await saveSettings(); if (checked && settings().webSearch === true) void check(); }
         finally { toggle.disabled = false; }
     });
+    const syncToggleFromState = () => {
+        const enabled = searchEnabled();
+        if (toggle.checked !== enabled) toggle.checked = enabled;
+        status = latest ? status : (enabled ? '按需搜索 · Exa 优先' : '搜索已关闭');
+        render();
+    };
+    document.addEventListener('cw:preset-applied', syncToggleFromState);
+    ctx().eventSource.on(ctx().eventTypes.CHAT_CHANGED, syncToggleFromState);
     q('#cw-search-details').onclick = async () => {
         const body = q('#cw-search-body'); body.hidden = !body.hidden;
         body.inert = body.hidden;

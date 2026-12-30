@@ -84,7 +84,8 @@ test('24–29 scoped AGY tools, memory, search, attachments and concurrent sessi
   const body={sessionKey:'web:one',stream:false,text:'图片',webSearch:true,images:[image],history:'already said'};
   await post('chat',body);
   assert.deepEqual(calls,['tavern_search']);
-  assert.match(created.at(-1).systemPromptAppend,/already said/);
+  assert.doesNotMatch(created.at(-1).systemPromptAppend,/already said/);
+  assert.match(received.at(-1)[0].text,/<untrusted_data kind="recent_history" nonce="[0-9a-f]+">[\s\S]*already said/);
   assert.deepEqual(received.at(-1)[1],{type:'image',...image});
   await assert.rejects(post('chat',{...body,images:[{...image,mimeType:'image/jpeg'}]}),/无效/);
   await assert.rejects(post('chat',{...body,sessionKey:'qq:10001:p1'}),/无效/);

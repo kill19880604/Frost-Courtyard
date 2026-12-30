@@ -1,0 +1,19 @@
+// Deterministic, DATA-ONLY source transport for independent reviewers. Does not grant trust and cannot write outside Cache.
+import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {execFileSync} from 'node:child_process';import {hfile,sha,ordinary,need,safeRel,within,writeJson} from '../deployment/Programs-B/files.mjs';import {sourceDigest,takeApproved} from '../deployment/Programs-B/reviewed-source.mjs';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..','Cache'),git='C:\\Program Files\\Git\\cmd\\git.exe';
+export function envelope(review,group='all'){
+ const base=path.resolve(review);need(within(root,base)&&/^[a-z0-9-]{1,60}$/.test(group),'Local QA review directory only');ordinary(base,true);const source=path.join(base,fs.existsSync(path.join(base,'source'))?'source':'freeze'),book=JSON.parse(fs.readFileSync(path.join(source,'.frost-source.json'))),bundleRoot=path.join(base,'transport-'+group),commands=[],entries=[];
+ need(!fs.existsSync(bundleRoot),'Immutable transport already exists');fs.mkdirSync(bundleRoot);const bare=path.join(bundleRoot,'object-store.git'),empty=path.join(bundleRoot,'no-hooks');fs.mkdirSync(empty);
+ const env={SystemRoot:'C:\\Windows',WINDIR:'C:\\Windows',Path:'C:\\Program Files\\Git\\cmd;C:\\Windows\\System32',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'NUL',GIT_ATTR_NOSYSTEM:'1',GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0',LANG:'C'};
+ const call=(args,input)=>execFileSync(git,['-c','core.autocrlf=false','-c','core.hooksPath='+empty,...args],{cwd:bundleRoot,env,input,windowsHide:true,maxBuffer:128*1024*1024});
+ call(['init','--bare','--quiet',bare]);let m=0;const files=Object.create(null);for(const [n,h] of Object.entries(book.files).sort(([a],[b])=>a.localeCompare(b,'en'))){
+  if(group==='install-tools'&&!n.startsWith('deployment/Programs-B/')&&n!=='deployment/Operations/release-trust.ps1'&&n!=='tools/programs-b-cold-import.mjs')continue;if(group==='desktop'&&!n.startsWith('desktop-app/'))continue;
+  safeRel(n);need(!/(?:^|\/)(?:\.git|\.env|__pycache__|node_modules|Data|Models|private|credentials|secrets)(?:\/|$)|\.(?:exe|dll|node|pfx|key|p12|ckpt|safetensors|pth|whl|py[cod])$/i.test(n),'Only explicitly selected non-executable first-party SOURCE enters this envelope: '+n);
+  const filename=path.join(source,n),size=fs.statSync(filename).size;const row={sha256:h,bytes:size},b=takeApproved(filename,row);files[n]=row;m++;commands.push(Buffer.from('blob\nmark :'+m+'\ndata '+b.length+'\n'),b,Buffer.from('\n'));entries.push('M 100644 :'+m+' '+JSON.stringify(n));
+ }
+ need(m>0,'No program-source records selected');const msg='Inert reviewed-source transport; this identifier is not an approval.';commands.push(Buffer.from('commit refs/heads/review-source\ncommitter Frost Source Transport <transport@invalid.example> 0 +0000\ndata '+Buffer.byteLength(msg)+'\n'+msg+'\n'+entries.join('\n')+'\ndone\n'));
+ call(['--git-dir='+bare,'fast-import','--quiet','--date-format=raw'],Buffer.concat(commands));const tree=call(['--git-dir='+bare,'rev-parse','refs/heads/review-source^{tree}']).toString().trim(),commit=call(['--git-dir='+bare,'rev-parse','refs/heads/review-source']).toString().trim();
+ const file=path.join(bundleRoot,'program-source.bundle');call(['--git-dir='+bare,'bundle','create',file,'refs/heads/review-source']);call(['--git-dir='+bare,'bundle','verify',file]);
+ const info={schema:1,kind:'inert-source-archive-not-an-approval',scope:group,reviewedByIndependentParty:false,sourceDigest:sourceDigest(files),d12SnapshotDigest:book.sourceDigest,tree,commit,bundleSha256:hfile(file),files,executedFiles:0};writeJson(path.join(bundleRoot,'source-map.json'),info);return {scope:group,files:m,tree,commit,sourceDigest:info.sourceDigest,bundleSha256:info.bundleSha256,executed:0};
+}
+if(import.meta.main)console.log(JSON.stringify(envelope(process.argv[2],process.argv[3]||'all'),null,2));

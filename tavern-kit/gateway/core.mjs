@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify, constants } from 'node:crypto';
-import { CHAT_IMAGE_BYTES, CHAT_IMAGE_COUNT, CHAT_IMAGE_TOTAL, chatImageMime } from '../../SillyTavern/public/scripts/vision-input.js';
+import { CHAT_IMAGE_BYTES, CHAT_IMAGE_COUNT, CHAT_IMAGE_TOTAL, chatImageMime } from '../adapters/frozen-vision-1_19/vision-input.mjs';
 
 export const OFFICIAL = Object.freeze({
   issuer: 'https://auth.openai.com',

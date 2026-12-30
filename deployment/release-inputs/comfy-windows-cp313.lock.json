@@ -1,0 +1,1215 @@
+{
+  "schema": 1,
+  "target": "CPython 3.13 Windows x64 no engine imports",
+  "components": [
+    {
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "aiohappyeyeballs-2.7.1-py3-none-any.whl",
+      "bytes": 15038,
+      "sha256": "9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472",
+      "url": "https://files.pythonhosted.org/packages/71/43/1947f06babed6b3f1d7f38b0c767f52df66bfb2bc10b468c4a7de9eceff2/aiohappyeyeballs-2.7.1-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/aiohappyeyeballs/2.7.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "aiohttp",
+      "version": "3.14.3",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "aiohttp-3.14.3-cp313-cp313-win_amd64.whl",
+      "bytes": 476518,
+      "sha256": "dff9461ec275f22135650d5ba4b4931a11f3958df7dfbb8db630000d4dee0883",
+      "url": "https://files.pythonhosted.org/packages/9d/69/3d876ac02659f271cf7f6769f14a8e3de5b6e888ed8b5a7e998086a4cec8/aiohttp-3.14.3-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/aiohttp/3.14.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "aiosignal-1.4.0-py3-none-any.whl",
+      "bytes": 7490,
+      "sha256": "053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e",
+      "url": "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/aiosignal/1.4.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "alembic",
+      "version": "1.20.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "alembic-1.20.0-py3-none-any.whl",
+      "bytes": 268719,
+      "sha256": "77eb101048d95f982c0353e9233404889dcd7a6fc244c107836c0e2fc9cf7d9d",
+      "url": "https://files.pythonhosted.org/packages/3f/27/78a89b55b0904d222183164e079b4ca56208e94eff1d35ad1f1ad5be9b06/alembic-1.20.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/alembic/1.20.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "annotated-doc",
+      "version": "0.0.5",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "annotated_doc-0.0.5-py3-none-any.whl",
+      "bytes": 5302,
+      "sha256": "117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101",
+      "url": "https://files.pythonhosted.org/packages/3e/30/e900b21425a860e195f32e37657aa1f7c7f2b1bfb26f03ca209b90933c06/annotated_doc-0.0.5-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/annotated-doc/0.0.5/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "annotated_types-0.8.0-py3-none-any.whl",
+      "bytes": 13427,
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+      "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/annotated-types/0.8.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "anyio",
+      "version": "4.15.1",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "anyio-4.15.1-py3-none-any.whl",
+      "bytes": 132079,
+      "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+      "url": "https://files.pythonhosted.org/packages/12/b8/4bd346e22b28902df4d651910f5242c28d84e4a5c2435ca5c3f797ed7e2e/anyio-4.15.1-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/anyio/4.15.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "attrs-26.1.0-py3-none-any.whl",
+      "bytes": 67548,
+      "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+      "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/attrs/26.1.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "blake3",
+      "version": "1.0.10",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "blake3-1.0.10-cp313-cp313-win_amd64.whl",
+      "bytes": 217823,
+      "sha256": "78992fc8191e34e1116ec6d2a1ac105379866b988c624fafeaf8897a0046aa47",
+      "url": "https://files.pythonhosted.org/packages/51/2f/1c7761f66fc8f60ea6c5771af3c19d6155d7497dfd4ecccfa00b37717b47/blake3-1.0.10-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/blake3/1.0.10/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.7.22",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "certifi-2026.7.22-py3-none-any.whl",
+      "bytes": 136983,
+      "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
+      "url": "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/certifi/2026.7.22/json",
+      "yanked": false,
+      "requiresPython": ">=3.7"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "cffi-2.1.1-cp313-cp313-win_amd64.whl",
+      "bytes": 185688,
+      "sha256": "1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d",
+      "url": "https://files.pythonhosted.org/packages/60/a6/8b149b2c3f2e11aaa1618ef64500b45f50f22c57a977a4dff1aff1f91042/cffi-2.1.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/cffi/2.1.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "charset_normalizer-3.5.1-cp313-cp313-win_amd64.whl",
+      "bytes": 199295,
+      "sha256": "aea996a6aba25260827c9ea511d1addfde2da9eb686ac961838509086188b7e6",
+      "url": "https://files.pythonhosted.org/packages/8a/33/56d97ade41c8db611e727168c52ae46c9224c362ec28d4b65d7e9869e8da/charset_normalizer-3.5.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/charset-normalizer/3.5.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.7"
+    },
+    {
+      "name": "click",
+      "version": "8.5.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "click-8.5.0-py3-none-any.whl",
+      "bytes": 125251,
+      "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+      "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/click/8.5.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "colorama",
+      "version": "0.4.6",
+      "tags": [
+        "py2-none-any",
+        "py3-none-any"
+      ],
+      "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+      "bytes": 25335,
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+      "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/colorama/0.4.6/json",
+      "yanked": false,
+      "requiresPython": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,!=3.6.*,>=2.7"
+    },
+    {
+      "name": "comfy-aimdo",
+      "version": "0.5.6",
+      "tags": [
+        "cp39-abi3-win_amd64"
+      ],
+      "filename": "comfy_aimdo-0.5.6-cp39-abi3-win_amd64.whl",
+      "bytes": 280910,
+      "sha256": "a323be8befb312398565627a7dc59ec9c8ac7ed1f2e106c9317dfa0f6e718a03",
+      "url": "https://files.pythonhosted.org/packages/c8/d3/dcdcbc268559613975409d280234e35f3b49e26e1161e66d095201ec4bc7/comfy_aimdo-0.5.6-cp39-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/comfy-aimdo/0.5.6/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfy-angle",
+      "version": "0.1.1",
+      "tags": [
+        "py3-none-win_amd64"
+      ],
+      "filename": "comfy_angle-0.1.1-py3-none-win_amd64.whl",
+      "bytes": 5571203,
+      "sha256": "beddd2e3b9a67e55f5afaef4da73e3ac704fd88f0cbe6a6f67ce5718d7c7edeb",
+      "url": "https://files.pythonhosted.org/packages/69/f2/6cab25faec61e3713bc6dde1edf00a00ae750d2e75561e4b3bfd38eafd6b/comfy_angle-0.1.1-py3-none-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/comfy-angle/0.1.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "comfy-kitchen",
+      "version": "0.2.39",
+      "tags": [
+        "cp312-abi3-win_amd64"
+      ],
+      "filename": "comfy_kitchen-0.2.39-cp312-abi3-win_amd64.whl",
+      "bytes": 61931646,
+      "sha256": "fa2da09c8ae68748baed7d38e1d4915c55f3fb098039192c004920d773de6dfc",
+      "url": "https://files.pythonhosted.org/packages/80/15/3907945e97063945b0dc58c4fc203dd1a3d050ce24acf6d6c1e8d50ed972/comfy_kitchen-0.2.39-cp312-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/comfy-kitchen/0.2.39/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "comfyui-embedded-docs",
+      "version": "0.5.14",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_embedded_docs-0.5.14-py3-none-any.whl",
+      "bytes": 24340736,
+      "sha256": "eae6c27521b6243250add8fa39f3263df3b5121739a2fe66ff278f2517f499e9",
+      "url": "https://files.pythonhosted.org/packages/21/99/87493c6a2c90801e949a5fc8e2f35acb45a05f79ba779dabd18c5d07dad0/comfyui_embedded_docs-0.5.14-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui-embedded-docs/0.5.14/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui_frontend_package",
+      "version": "1.55.18",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_frontend_package-1.55.18-py3-none-any.whl",
+      "bytes": 25588366,
+      "sha256": "34c388cdf5236b8bae57fd4d8bde54991e65f13f8247213325a6d7852b252053",
+      "url": "https://files.pythonhosted.org/packages/d5/5b/309ba9d70dc2984e7fa821151fd8c9f66a6067fb9e0257423120539818ed/comfyui_frontend_package-1.55.18-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui_frontend_package/1.55.18/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui_workflow_templates",
+      "version": "0.11.89",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_workflow_templates-0.11.89-py3-none-any.whl",
+      "bytes": 10876,
+      "sha256": "d58d2abd658aa2a599736ab0d366f2d9bb932ec8c7766b680689093b4a79b2e2",
+      "url": "https://files.pythonhosted.org/packages/dc/4f/4b9b97d3d8a13c32ee868a12419a24677f8e9c5c547bc569b187678f733f/comfyui_workflow_templates-0.11.89-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui_workflow_templates/0.11.89/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui-workflow-templates-core",
+      "version": "0.3.380",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_workflow_templates_core-0.3.380-py3-none-any.whl",
+      "bytes": 82364,
+      "sha256": "3e9a502980ea5a3b867c815e8b8d9c15dc899adc0cc4bf538322327aad95cecc",
+      "url": "https://files.pythonhosted.org/packages/31/2c/47991449189f055e128c88a0cd1a2a75069caad5fdb4208d2cb2dd2d33b7/comfyui_workflow_templates_core-0.3.380-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui-workflow-templates-core/0.3.380/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui-workflow-templates-json",
+      "version": "0.1.115",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_workflow_templates_json-0.1.115-py3-none-any.whl",
+      "bytes": 3977771,
+      "sha256": "4e6e607a1a060b32d3a28da5185808796470633609e27dbecc64122391ac23c5",
+      "url": "https://files.pythonhosted.org/packages/1b/78/b496053c60c9f3b9bfca29e1a5d2bcfdf9c6e3905ad2f4c0ba042f0b07ac/comfyui_workflow_templates_json-0.1.115-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui-workflow-templates-json/0.1.115/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui-workflow-templates-media-api",
+      "version": "0.3.84",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_workflow_templates_media_api-0.3.84-py3-none-any.whl",
+      "bytes": 100148800,
+      "sha256": "c2d6a5999ac39e4f37f47ae231c92557defe5addb2cc6ab5c11410b4d5a2910a",
+      "url": "https://files.pythonhosted.org/packages/35/47/e4c723615b396f75893049af38a4b53bcb0e8944418819bb0e0d72f342e8/comfyui_workflow_templates_media_api-0.3.84-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui-workflow-templates-media-api/0.3.84/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui-workflow-templates-media-assets-01",
+      "version": "0.1.48",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_workflow_templates_media_assets_01-0.1.48-py3-none-any.whl",
+      "bytes": 94172110,
+      "sha256": "7733ed12867e95e6b8b39be20bcc73579c28e97e5a44086ffb977cc2c1c78c43",
+      "url": "https://files.pythonhosted.org/packages/7c/4c/39858b7dd6036fae44e15baf6eb5e55671291d25b9e0931bc0956ce12055/comfyui_workflow_templates_media_assets_01-0.1.48-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui-workflow-templates-media-assets-01/0.1.48/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "comfyui-workflow-templates-media-assets-02",
+      "version": "0.1.17",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "comfyui_workflow_templates_media_assets_02-0.1.17-py3-none-any.whl",
+      "bytes": 29709255,
+      "sha256": "5051468c92a463016d56a90ecc03e67e52299facb46e7246908c45018cdd5fed",
+      "url": "https://files.pythonhosted.org/packages/ae/c4/d55eb32e7a2503aa0694bcbeb270bc1af907b6edc7b2fc8ecb5cf95de292/comfyui_workflow_templates_media_assets_02-0.1.17-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/comfyui-workflow-templates-media-assets-02/0.1.17/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "einops",
+      "version": "0.8.2",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "einops-0.8.2-py3-none-any.whl",
+      "bytes": 65638,
+      "sha256": "54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193",
+      "url": "https://files.pythonhosted.org/packages/2a/09/f8d8f8f31e4483c10a906437b4ce31bdf3d6d417b73fe33f1a8b59e34228/einops-0.8.2-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/einops/0.8.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "filelock",
+      "version": "4.0.6",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "filelock-4.0.6-py3-none-any.whl",
+      "bytes": 109077,
+      "sha256": "9b139fb93b2ac5807f7feaf63aa4546fbd74074a2d3f554c040f40a4694d7b9f",
+      "url": "https://files.pythonhosted.org/packages/a9/3b/b74ae9db2f78f1354278731372ae89870626be7b86cbb46b8d707acd1a98/filelock-4.0.6-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/filelock/4.0.6/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "frozenlist-1.8.0-cp313-cp313-win_amd64.whl",
+      "bytes": 43882,
+      "sha256": "878be833caa6a3821caf85eb39c5ba92d28e85df26d57afb06b35b2efd937231",
+      "url": "https://files.pythonhosted.org/packages/d8/cf/174c91dbc9cc49bc7b7aab74d8b734e974d1faa8f191c74af9b7e80848e6/frozenlist-1.8.0-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/frozenlist/1.8.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "fsspec",
+      "version": "2026.9.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "fsspec-2026.9.0-py3-none-any.whl",
+      "bytes": 221738,
+      "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+      "url": "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/fsspec/2026.9.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "h11-0.16.0-py3-none-any.whl",
+      "bytes": 37515,
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+      "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/h11/0.16.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "hf-xet",
+      "version": "1.6.0",
+      "tags": [
+        "cp38-abi3-win_amd64"
+      ],
+      "filename": "hf_xet-1.6.0-cp38-abi3-win_amd64.whl",
+      "bytes": 4033128,
+      "sha256": "fb4fadde1b2b70bf4c0c14a6dccbe7194b1c28947fefd5bbe3fed9d940676c3b",
+      "url": "https://files.pythonhosted.org/packages/98/b7/8c59a66d15205024662f1d66968136f13893f96df1ddc5087e2e281fc95f/hf_xet-1.6.0-cp38-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/hf-xet/1.6.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "httpcore",
+      "version": "1.0.9",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "httpcore-1.0.9-py3-none-any.whl",
+      "bytes": 78784,
+      "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+      "url": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/httpcore/1.0.9/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "httpx",
+      "version": "0.28.1",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "httpx-0.28.1-py3-none-any.whl",
+      "bytes": 73517,
+      "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+      "url": "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/httpx/0.28.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "huggingface_hub",
+      "version": "1.33.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "huggingface_hub-1.33.0-py3-none-any.whl",
+      "bytes": 846435,
+      "sha256": "04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899",
+      "url": "https://files.pythonhosted.org/packages/fc/16/963096d224b80909432dc16561a615fd33d2d13beef3ce4c63fa25e40867/huggingface_hub-1.33.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/huggingface_hub/1.33.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10.0"
+    },
+    {
+      "name": "idna",
+      "version": "3.20",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "idna-3.20-py3-none-any.whl",
+      "bytes": 69583,
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+      "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/idna/3.20/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "Jinja2",
+      "version": "3.1.6",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "jinja2-3.1.6-py3-none-any.whl",
+      "bytes": 134899,
+      "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+      "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/Jinja2/3.1.6/json",
+      "yanked": false,
+      "requiresPython": ">=3.7"
+    },
+    {
+      "name": "kornia",
+      "version": "0.8.3",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "kornia-0.8.3-py3-none-any.whl",
+      "bytes": 1189381,
+      "sha256": "0b15f5d359aeafd7ff54ea631ed1943a3eb295c4a6dae3f745ddeada25e33289",
+      "url": "https://files.pythonhosted.org/packages/85/05/0c1cc486e87d2a5ad6649eb96a8ccaa7c6002d8d73d676c13e2102f286c1/kornia-0.8.3-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/kornia/0.8.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.11"
+    },
+    {
+      "name": "kornia_rs",
+      "version": "0.2.0",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "kornia_rs-0.2.0-cp313-cp313-win_amd64.whl",
+      "bytes": 4341624,
+      "sha256": "568dcbe7f4a352d73ed628383a085e772cd7576f6740eed0b75b15a815b19b73",
+      "url": "https://files.pythonhosted.org/packages/ef/30/f97091dc19144e415aac6d3e2c44f803e72f247dc0aa2cf86450c77b04c3/kornia_rs-0.2.0-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/kornia_rs/0.2.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "Mako",
+      "version": "1.4.3",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "mako-1.4.3-py3-none-any.whl",
+      "bytes": 80164,
+      "sha256": "723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f",
+      "url": "https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/Mako/1.4.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "markdown-it-py",
+      "version": "4.2.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "markdown_it_py-4.2.0-py3-none-any.whl",
+      "bytes": 91687,
+      "sha256": "9f7ebbcd14fe59494226453aed97c1070d83f8d24b6fc3a3bcf9a38092641c4a",
+      "url": "https://files.pythonhosted.org/packages/b3/81/4da04ced5a082363ecfa159c010d200ecbd959ae410c10c0264a38cac0f5/markdown_it_py-4.2.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/markdown-it-py/4.2.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "MarkupSafe",
+      "version": "3.0.3",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "markupsafe-3.0.3-cp313-cp313-win_amd64.whl",
+      "bytes": 15113,
+      "sha256": "9a1abfdc021a164803f4d485104931fb8f8c1efd55bc6b748d2f5774e78b62c5",
+      "url": "https://files.pythonhosted.org/packages/05/73/c4abe620b841b6b791f2edc248f556900667a5a1cf023a6646967ae98335/markupsafe-3.0.3-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/MarkupSafe/3.0.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "mdurl",
+      "version": "0.1.2",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "mdurl-0.1.2-py3-none-any.whl",
+      "bytes": 9979,
+      "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+      "url": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/mdurl/0.1.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.7"
+    },
+    {
+      "name": "mpmath",
+      "version": "1.3.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "mpmath-1.3.0-py3-none-any.whl",
+      "bytes": 536198,
+      "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+      "url": "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/mpmath/1.3.0/json",
+      "yanked": false,
+      "requiresPython": null
+    },
+    {
+      "name": "multidict",
+      "version": "6.9.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "multidict-6.9.1-cp313-cp313-win_amd64.whl",
+      "bytes": 59449,
+      "sha256": "ac51cd64bae51c462ea58ad2492c9b8209667a4ef60c45c4a304518b67598d5d",
+      "url": "https://files.pythonhosted.org/packages/be/78/1bac2987edac273a6b27fa50e9204bc3466c94a7b4f6a44828d730f8810f/multidict-6.9.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/multidict/6.9.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "networkx",
+      "version": "3.7",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "networkx-3.7-py3-none-any.whl",
+      "bytes": 2142205,
+      "sha256": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+      "url": "https://files.pythonhosted.org/packages/7e/cd/fe58041e9011f307c490e3e17dd48cc516448f7c698a3f2d9d9d65d7e6a8/networkx-3.7-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/networkx/3.7/json",
+      "yanked": false,
+      "requiresPython": "!=3.14.1,>=3.12"
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.3",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "numpy-2.5.3-cp313-cp313-win_amd64.whl",
+      "bytes": 12560965,
+      "sha256": "71cad2b2a7451ab79d8f5e71b453485b6775963d5cf794179144a7463fe6e8ec",
+      "url": "https://files.pythonhosted.org/packages/f3/ec/100f2b1794ede74a9b3d7ec6b9736927f56713414c1dfe19ab6c383494bf/numpy-2.5.3-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/numpy/2.5.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.12"
+    },
+    {
+      "name": "packaging",
+      "version": "26.3",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "packaging-26.3-py3-none-any.whl",
+      "bytes": 129956,
+      "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+      "url": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/packaging/26.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "pillow",
+      "version": "12.3.0",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "pillow-12.3.0-cp313-cp313-win_amd64.whl",
+      "bytes": 7239691,
+      "sha256": "1cca606cd25738df4ed873d5ad46bbdb3d83b5cbca291f6b4ff13a4df6b0bbe8",
+      "url": "https://files.pythonhosted.org/packages/a6/9b/7a58e61d62be561da3a356fe2384d4059a6345fc130e23ef1c36a5b81d24/pillow-12.3.0-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/pillow/12.3.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "pip",
+      "version": "26.2.1",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "pip-26.2.1-py3-none-any.whl",
+      "bytes": 1816632,
+      "sha256": "71138adf1f4ca900cdb7d289c21b7494329f2332b6d85f0e1c42108c0384ed3e",
+      "url": "https://files.pythonhosted.org/packages/f3/6e/1736e5b4ae2b778ef2f81c47d797de9f891d4d8acb047a24ca37a60294dd/pip-26.2.1-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/pip/26.2.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "propcache",
+      "version": "0.5.4",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "propcache-0.5.4-cp313-cp313-win_amd64.whl",
+      "bytes": 45342,
+      "sha256": "0c889f6fa84957bc7e8b4eab71fd16a0455068d5045e3aa40c733071d2b2fd77",
+      "url": "https://files.pythonhosted.org/packages/01/bc/e0a7b84af04ec02d73a48aa71f091e1e4a2107e3074b7ce12195b66901f4/propcache-0.5.4-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/propcache/0.5.4/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "psutil",
+      "version": "7.2.2",
+      "tags": [
+        "cp37-abi3-win_amd64"
+      ],
+      "filename": "psutil-7.2.2-cp37-abi3-win_amd64.whl",
+      "bytes": 137737,
+      "sha256": "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988",
+      "url": "https://files.pythonhosted.org/packages/b4/90/e2159492b5426be0c1fef7acba807a03511f97c5f86b3caeda6ad92351a7/psutil-7.2.2-cp37-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/psutil/7.2.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.6"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "pycparser-3.0-py3-none-any.whl",
+      "bytes": 48172,
+      "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+      "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/pycparser/3.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.13.5",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "pydantic-2.13.5-py3-none-any.whl",
+      "bytes": 472589,
+      "sha256": "346a034f080da3755d8e9cb5e00e8b07de1d39e4f6e2c87d8ab7cafa0b269a73",
+      "url": "https://files.pythonhosted.org/packages/eb/47/c95ffc2009878c7aac0c5e08528022dcb885933252a88b5f170058014464/pydantic-2.13.5-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/pydantic/2.13.5/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.46.5",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "pydantic_core-2.46.5-cp313-cp313-win_amd64.whl",
+      "bytes": 2041980,
+      "sha256": "15f4a94963c95accac15b7b657bb177d3ad82bb90b0d0526d9a9b85079925db5",
+      "url": "https://files.pythonhosted.org/packages/2c/1e/1d5371213f4cc9a7ed70c0bfcc7911de22311ee99a662a56077d7292d2ac/pydantic_core-2.46.5-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/pydantic_core/2.46.5/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "pydantic-settings",
+      "version": "2.15.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "pydantic_settings-2.15.0-py3-none-any.whl",
+      "bytes": 69413,
+      "sha256": "0ba092c291c94baceb5eff768aa0d56400a457585bc0175925a5a5510303da42",
+      "url": "https://files.pythonhosted.org/packages/30/a4/2bffa9f8e804325a09867f0e9d30795c80ea9f8d62560bd1b6ad6220eb2f/pydantic_settings-2.15.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/pydantic-settings/2.15.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "pygit2",
+      "version": "1.20.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "pygit2-1.20.1-cp313-cp313-win_amd64.whl",
+      "bytes": 1334589,
+      "sha256": "5e4d6e37db59712e3f2148c33464536faf32bc863d283d97ebd280632ed5f138",
+      "url": "https://files.pythonhosted.org/packages/81/a4/f1fefa5b2abbe95783ae265f17ee1da92bc974b95473a88cdb95cf7b7c5f/pygit2-1.20.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/pygit2/1.20.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.11"
+    },
+    {
+      "name": "Pygments",
+      "version": "2.21.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "pygments-2.21.0-py3-none-any.whl",
+      "bytes": 1250147,
+      "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+      "url": "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/Pygments/2.21.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "PyOpenGL",
+      "version": "3.1.10",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "pyopengl-3.1.10-py3-none-any.whl",
+      "bytes": 3194996,
+      "sha256": "794a943daced39300879e4e47bd94525280685f42dbb5a998d336cfff151d74f",
+      "url": "https://files.pythonhosted.org/packages/de/e4/1ba6f44e491c4eece978685230dde56b14d51a0365bc1b774ddaa94d14cd/pyopengl-3.1.10-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/PyOpenGL/3.1.10/json",
+      "yanked": false,
+      "requiresPython": null
+    },
+    {
+      "name": "python-dotenv",
+      "version": "1.2.3",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "python_dotenv-1.2.3-py3-none-any.whl",
+      "bytes": 22780,
+      "sha256": "904552145e8bfed22162c09dab1c2b9b54fefa7b23ba780f4f26ca0316b0f0d9",
+      "url": "https://files.pythonhosted.org/packages/0d/17/c5c6b53ddc18f297992099b3d9ec16c855c0ccc83263a21fe4d1c625ec6c/python_dotenv-1.2.3-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/python-dotenv/1.2.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "PyYAML",
+      "version": "6.0.3",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "pyyaml-6.0.3-cp313-cp313-win_amd64.whl",
+      "bytes": 154090,
+      "sha256": "79005a0d97d5ddabfeeea4cf676af11e647e41d81c9a7722a193022accdb6b7c",
+      "url": "https://files.pythonhosted.org/packages/97/c9/39d5b874e8b28845e4ec2202b5da735d0199dbe5b8fb85f91398814a9a46/pyyaml-6.0.3-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/PyYAML/6.0.3/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "regex",
+      "version": "2026.9.29",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "regex-2026.9.29-cp313-cp313-win_amd64.whl",
+      "bytes": 280307,
+      "sha256": "61956f074ecd123f55adca68ee3eab46e6a07ad3f8e64e6db95dfacb444f55c4",
+      "url": "https://files.pythonhosted.org/packages/80/a7/bf93a3a6afa5f7bc16b7afb94ae581b01cae620b8ad56bd8f9572a985959/regex-2026.9.29-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/regex/2026.9.29/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "requests-2.34.2-py3-none-any.whl",
+      "bytes": 73075,
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/requests/2.34.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "rich",
+      "version": "15.0.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "rich-15.0.0-py3-none-any.whl",
+      "bytes": 310654,
+      "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+      "url": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/rich/15.0.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9.0"
+    },
+    {
+      "name": "safetensors",
+      "version": "0.8.0",
+      "tags": [
+        "cp310-abi3-win_amd64"
+      ],
+      "filename": "safetensors-0.8.0-cp310-abi3-win_amd64.whl",
+      "bytes": 355540,
+      "sha256": "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f",
+      "url": "https://files.pythonhosted.org/packages/1b/6d/3fba214c1e5e0f69991677ec3bc17023f0421776975e1de0c682dca475e2/safetensors-0.8.0-cp310-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/safetensors/0.8.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "scipy",
+      "version": "1.18.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "scipy-1.18.1-cp313-cp313-win_amd64.whl",
+      "bytes": 36622841,
+      "sha256": "559ed65f60c1af5a03f3912605a1b5114f522c7c32fb23c3376ae8f03219fe28",
+      "url": "https://files.pythonhosted.org/packages/93/0e/e0348fbc0dbab65c114cf78957e7dfeb49f8e8b556b4d930cc12ff195e18/scipy-1.18.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/scipy/1.18.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.12"
+    },
+    {
+      "name": "sentencepiece",
+      "version": "0.2.2",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "sentencepiece-0.2.2-cp313-cp313-win_amd64.whl",
+      "bytes": 1247987,
+      "sha256": "74f0ee601047c0c12a783088b51be4e6214a62ecd9e02278c477433cd16e0ed9",
+      "url": "https://files.pythonhosted.org/packages/09/fa/d2d6369257fd2f0de616b1c7110b73fab409ef61b14f1b9e0010ed325914/sentencepiece-0.2.2-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/sentencepiece/0.2.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "setuptools",
+      "version": "84.0.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "setuptools-84.0.0-py3-none-any.whl",
+      "bytes": 818216,
+      "sha256": "51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670",
+      "url": "https://files.pythonhosted.org/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/setuptools/84.0.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "shellingham",
+      "version": "1.5.4",
+      "tags": [
+        "py2-none-any",
+        "py3-none-any"
+      ],
+      "filename": "shellingham-1.5.4-py2.py3-none-any.whl",
+      "bytes": 9755,
+      "sha256": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+      "url": "https://files.pythonhosted.org/packages/e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/shellingham/1.5.4/json",
+      "yanked": false,
+      "requiresPython": ">=3.7"
+    },
+    {
+      "name": "simpleeval",
+      "version": "1.0.8",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "simpleeval-1.0.8-py3-none-any.whl",
+      "bytes": 18925,
+      "sha256": "c9c4ff42879ebf0c05f6562cb81031869948916be343bcc950b81fcc081fe9ce",
+      "url": "https://files.pythonhosted.org/packages/12/33/d1ecd9f4f5f272b36ad7b268e307ba0a59c109d8ad134a231cda780baac9/simpleeval-1.0.8-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/simpleeval/1.0.8/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "spandrel",
+      "version": "0.4.2",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "spandrel-0.4.2-py3-none-any.whl",
+      "bytes": 320811,
+      "sha256": "6c93e3ecbeb0e548fd2df45a605472b34c1614287c56b51bb33cdef7ae5235b5",
+      "url": "https://files.pythonhosted.org/packages/74/31/411ea965835534c43d4b98d451968354876e0e867ea1fd42669e4cca0732/spandrel-0.4.2-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/spandrel/0.4.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "SQLAlchemy",
+      "version": "2.1.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "sqlalchemy-2.1.1-cp313-cp313-win_amd64.whl",
+      "bytes": 2416469,
+      "sha256": "cf88881d593f527860fa7c63a50095496a5fa15632b1fee58e3114353f7fbc22",
+      "url": "https://files.pythonhosted.org/packages/07/ec/29eb6ce8f821d36df50ebe7bd05fb6f04b61aeed78ccb6cf830f413b34d0/sqlalchemy-2.1.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/SQLAlchemy/2.1.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.11"
+    },
+    {
+      "name": "sympy",
+      "version": "1.14.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "sympy-1.14.0-py3-none-any.whl",
+      "bytes": 6299353,
+      "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+      "url": "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/sympy/1.14.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "tokenizers",
+      "version": "0.23.2",
+      "tags": [
+        "cp310-abi3-win_amd64"
+      ],
+      "filename": "tokenizers-0.23.2-cp310-abi3-win_amd64.whl",
+      "bytes": 2863236,
+      "sha256": "2e96f5699d5249c9c64aa8412e044f727aae3a4098cf830f9901ec1afc361cde",
+      "url": "https://files.pythonhosted.org/packages/db/f7/0a69ac6b82dbccf3f71add938a161c497952749294b8dd6dfe03a819dc40/tokenizers-0.23.2-cp310-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/tokenizers/0.23.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "torch",
+      "version": "2.14.0+cu130",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "torch-2.14.0+cu130-cp313-cp313-win_amd64.whl",
+      "bytes": 1990601610,
+      "sha256": "a980c9af25fbe3f5d8cf3880dd66628bcb45ad5aaf82ee380fd04f35d5e2e96b",
+      "url": "https://download-r2.pytorch.org/whl/cu130/torch-2.14.0%2Bcu130-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://download-r2.pytorch.org/whl/cu130/torch/",
+      "yanked": false
+    },
+    {
+      "name": "torchaudio",
+      "version": "2.11.0+cu130",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "torchaudio-2.11.0+cu130-cp313-cp313-win_amd64.whl",
+      "bytes": 1722738,
+      "sha256": "ce09a7b144b7982b46c8fe399cf5f91d43dda571e9d6ddba67e928567551f614",
+      "url": "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://download-r2.pytorch.org/whl/cu130/torchaudio/",
+      "yanked": false
+    },
+    {
+      "name": "torchsde",
+      "version": "0.2.6",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "torchsde-0.2.6-py3-none-any.whl",
+      "bytes": 61232,
+      "sha256": "19bf7ff02eec7e8e46ba1cdb4aa0f9db1c51d492524a16975234b467f7fc463b",
+      "url": "https://files.pythonhosted.org/packages/dd/1f/b67ebd7e19ffe259f05d3cf4547326725c3113d640c277030be3e9998d6f/torchsde-0.2.6-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/torchsde/0.2.6/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "torchvision",
+      "version": "0.29.0+cu130",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "torchvision-0.29.0+cu130-cp313-cp313-win_amd64.whl",
+      "bytes": 6406089,
+      "sha256": "6bb807fed6bf019235429042fcc97bb018361b6dd0de2513073928a92a2574ab",
+      "url": "https://download-r2.pytorch.org/whl/cu130/torchvision-0.29.0%2Bcu130-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://download-r2.pytorch.org/whl/cu130/torchvision/",
+      "yanked": false
+    },
+    {
+      "name": "tqdm",
+      "version": "4.70.1",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "tqdm-4.70.1-py3-none-any.whl",
+      "bytes": 80199,
+      "sha256": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+      "url": "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/tqdm/4.70.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.8"
+    },
+    {
+      "name": "trampoline",
+      "version": "0.1.2",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "trampoline-0.1.2-py3-none-any.whl",
+      "bytes": 5173,
+      "sha256": "36cc9a4ff9811843d177fc0e0740efbd7da39eadfe6e50c9e2937cbc06d899d9",
+      "url": "https://files.pythonhosted.org/packages/73/54/d2805324fb746d8da86d3844bee4f55c0cfd6c136de61b713772d44c5bea/trampoline-0.1.2-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/trampoline/0.1.2/json",
+      "yanked": false,
+      "requiresPython": null
+    },
+    {
+      "name": "transformers",
+      "version": "5.17.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "transformers-5.17.0-py3-none-any.whl",
+      "bytes": 12295140,
+      "sha256": "78ec1ce21579b38dfb83950a0658cd119f87212a2fcfdff478096ce9d6c03801",
+      "url": "https://files.pythonhosted.org/packages/e8/d0/c502b60d684adbd98a8dc7d5bb866842772b816ac4354e4608be240041ae/transformers-5.17.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/transformers/5.17.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10.0"
+    },
+    {
+      "name": "typer",
+      "version": "0.27.2",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "typer-0.27.2-py3-none-any.whl",
+      "bytes": 123130,
+      "sha256": "b3a5fc4342d5fc8fda8fc3010b1cf117e9249aab7fae800c2eff62fd3842d97d",
+      "url": "https://files.pythonhosted.org/packages/dc/bf/205d0004930ede8f542fb58f601526fccf4ae7626075ca1e6c4de5d3d652/typer-0.27.2-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/typer/0.27.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "bytes": 45571,
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/typing_extensions/4.16.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.9"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.4",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "typing_inspection-0.4.4-py3-none-any.whl",
+      "bytes": 14750,
+      "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147",
+      "url": "https://files.pythonhosted.org/packages/67/81/4add07e5172b7ac40d8ed5ff580409a7801a4fe26d529bdd915401dabfbe/typing_inspection-0.4.4-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/typing-inspection/0.4.4/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "urllib3",
+      "version": "2.8.0",
+      "tags": [
+        "py3-none-any"
+      ],
+      "filename": "urllib3-2.8.0-py3-none-any.whl",
+      "bytes": 135717,
+      "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+      "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+      "publishedVia": "https://pypi.org/pypi/urllib3/2.8.0/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "yarl",
+      "version": "1.25.1",
+      "tags": [
+        "cp313-cp313-win_amd64"
+      ],
+      "filename": "yarl-1.25.1-cp313-cp313-win_amd64.whl",
+      "bytes": 101945,
+      "sha256": "1f51020b2eb8a003c84925638ec63c21a750a4bddd3a22ec8eac6a742dadf1b9",
+      "url": "https://files.pythonhosted.org/packages/3a/8f/4db01cef62caff0d7a4593ed694fb8a41a27a11158cab80d290221f13e57/yarl-1.25.1-cp313-cp313-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/yarl/1.25.1/json",
+      "yanked": false,
+      "requiresPython": ">=3.10"
+    },
+    {
+      "name": "av",
+      "version": "19.0.2",
+      "tags": [
+        "cp312-abi3-win_amd64"
+      ],
+      "filename": "av-19.0.2-cp312-abi3-win_amd64.whl",
+      "bytes": 28150949,
+      "sha256": "3ce5a1d7b916d13c16ac58f1756f0fee4af2d53f02bc1403e18550b50d375a22",
+      "url": "https://files.pythonhosted.org/packages/32/5a/743a83666ded197df8b9957e2800bef9a39d52b23be2ca211bbd14b5fb22/av-19.0.2-cp312-abi3-win_amd64.whl",
+      "publishedVia": "https://pypi.org/pypi/av/19.0.2/json",
+      "yanked": false,
+      "requiresPython": ">=3.12",
+      "replacesObservedVersion": "19.0.0",
+      "replacementReason": "Publisher yanked v19.0.0 (double-free decoding some audio channel layouts); vendor specifies 19.0.2 or later."
+    }
+  ],
+  "errors": {},
+  "installedCount": 86,
+  "resolvedCount": 86,
+  "previousErrors": {}
+}

@@ -1,75 +1,45 @@
-import { drawingDrafts } from './drafts.mjs';
+import {qualificationComfyHeaders} from '../config/local-media-qualification.mjs';
+import { drawingDrafts,validNativeDrawingOwner,sameNativeDrawingOwner } from './drafts.mjs';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 import WebSocket from 'ws';
-import {
-  ANIMA_38B_ENCODER, ANIMA_38B_MODEL, ANIMA_ENCODER, ANIMA_MODELS, ANIMA_VAE, DRAWING_ENGINES,
-  KREA2_ENCODER, KREA2_RAW_MODEL, KREA2_TURBO_MODEL, KREA2_VAE,
-  MOSS_ENCODER, MOSS_VAE, MOSSYUME_MODEL,
-  compatibleAnima38BEncoder, compatibleAnima38BModel, compatibleAnimaModel,
-  compatibleKrea2Encoder, compatibleKrea2Model, compatibleKrea2Vae, krea2Variant,
-  compatibleMossEncoder, compatibleMossModel, compatibleMossVae,
-  drawingParameters, drawingWorkflow,
-} from './workflow.mjs';
+import { DRAWING_ENGINES, frostedWorkflowAdapter } from './workflow.mjs';
+import { createComfyDrawingAdapter, requireDrawingEngine } from './engine-adapter.mjs';
+export { nativePreview } from './engine-adapter.mjs';
 import { saveDrawingImage } from './save.mjs';
 import { ENDPOINTS } from '../config/endpoints.mjs';
+import {assertManagedProtocol} from '../config/managed-execution.mjs';
+import { DEFAULT_MODEL_REGISTRY, gpuBudget } from '../core/model-registry.mjs';
 
 const COMFY = ENDPOINTS.comfyUrl, VOICE = ENDPOINTS.voiceUrl;
-const stages = {
-  451: '加载绘图模型',
-  466: '加载 Qwen3.5-4B 编码器',
-  482: '加载 LoRA #1',
-  483: '加载 LoRA #2',
-  484: '加载 LoRA #3',
-  453: '加载文本编码器',
-  454: '加载 VAE',
-  452: '编码正向提示词',
-  459: '编码负面提示词',
-  456: '准备潜空间画布',
-  458: '采样',
-  457: '解码初图',
-  462: '高清放大',
-  463: '编码精修潜空间',
-  464: '高清精修',
-  465: '解码成图',
-  461: '生成预览',
-};
 const finished = new Set(['done', 'failed', 'cancelled']);
 const isConnRefused = error => error?.code === 'ECONNREFUSED' || error?.cause?.code === 'ECONNREFUSED' || error?.cause?.cause?.code === 'ECONNREFUSED';
 
 async function request(base, route, { body, signal, binary = false, fetcher = fetch } = {}) {
+  const voiceTok = base === VOICE && process.env.TAVERN_VOICE_TOKEN ? String(process.env.TAVERN_VOICE_TOKEN).trim() : '';
+  const ownerHeaders=base===COMFY?qualificationComfyHeaders():{};
+  const headers = {
+    ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    ...(voiceTok ? { 'X-Tavern-Token': voiceTok } : {}),
+    ...ownerHeaders,
+  };
   const res = await fetcher(base + route, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: signal || AbortSignal.timeout(10000),
+    ...(Object.keys(ownerHeaders).length?{redirect:'error'}:{}),
   });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
     const nodeIssue = Object.values(detail.node_errors || {}).flatMap(node => node.errors || [])[0];
-    throw Error(String(nodeIssue?.details || detail.error?.message || detail.detail || `服务 ${new URL(base).port} 返回 HTTP ${res.status}。`));
+    throw Object.assign(Error(String(nodeIssue?.details || detail.error?.message || detail.detail || `服务 ${new URL(base).port} 返回 HTTP ${res.status}。`)), { definitiveRejection: [400,401,403,404,422].includes(res.status) });
   }
   return binary ? res : res.json();
 }
 
-export function nativePreview(data, id) {
-  if (data.length < 9) return;
-  const code = data.readUInt32BE(0), tag = data.readUInt32BE(4);
-  if (code === 1 && (tag === 1 || tag === 2)) return { type: tag === 2 ? 'image/png' : 'image/jpeg', bytes: data.subarray(8) };
-  if (code !== 4 || tag >= data.length - 8) return;
-  const meta = JSON.parse(data.toString('utf8', 8, 8 + tag));
-  if ((meta.prompt_id && meta.prompt_id !== id) || !['image/png', 'image/jpeg'].includes(meta.image_type)) return;
-  return { type: meta.image_type, bytes: data.subarray(8 + tag) };
-}
-
-function failure(data, fallback) {
-  const node = stages[data.node_id] || fallback;
-  const issue = String(data.exception_message || data.exception_type || 'ComfyUI 运行失败。').trim();
-  const oom = /out of memory|OutOfMemory|MemoryError|paging file|页面文件/i.test(issue + ' ' + data.exception_type);
-  return Error(`${node}：${oom ? '显存或内存不足，请检查系统页面文件或关闭占用内存的程序。' : ''}${issue.slice(0, 650)}`);
-}
-
-export function createDrawingService({ tasks, publish, root, source, addMedia, signal, draftDir, bridgeUrl = ENDPOINTS.bridgeUrl, fetcher = fetch, createSocket = url => new WebSocket(url, { handshakeTimeout: 6000, maxPayload: 4_000_000 }), idleUnloadMs = 10 * 60 * 1000 }) {
+export function createDrawingService({ tasks, resourceManager = null, registry = DEFAULT_MODEL_REGISTRY, ensureEngine = null, engineAdapter = null, workflowAdapter = frostedWorkflowAdapter, publish, root, source, addMedia, signal, draftDir, bridgeUrl = ENDPOINTS.bridgeUrl, fetcher = fetch, createSocket = url => new WebSocket(url, { handshakeTimeout: 6000, maxPayload: 4_000_000 }), idleUnloadMs = 10 * 60 * 1000 }) {
   const jobs = new Map();
   const store = draftDir && drawingDrafts(draftDir);
   const draftUrl = id => bridgeUrl + '/api/drawing/draft?id=' + id;
@@ -77,13 +47,33 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     job.result.url = draftUrl(job.id);
     jobs.set(job.id, job);
   }
+  for (const job of store?.confirmed() || []) {
+    // A closed/reopened desktop can show a confirmed image from its own archive
+    // without contacting an inference server. Do not resurrect externally removed images.
+    if (typeof source === 'string' && fs.existsSync(path.join(source,job.result.mediaUrl.slice(1)))) {
+      job.result.url=job.result.mediaUrl; jobs.set(job.id,job);
+    }
+  }
   let idleTimer = null;
-  const req = (base, route, opts = {}) => request(base, route, { ...opts, fetcher });
+  const req = (base,route,opts={})=>{assertManagedProtocol(base===VOICE?'voice':'comfyui',base,{root});return request(base,route,{...opts,fetcher});};
+  const engine = requireDrawingEngine(engineAdapter || createComfyDrawingAdapter({
+    origin:COMFY,root,request:(route,opts)=>req(COMFY,route,opts), createSocket,
+  }));
+  if (workflowAdapter?.contractMajor !== 1 || !workflowAdapter.id || typeof workflowAdapter.prepare !== 'function' || typeof workflowAdapter.build !== 'function') throw Error('缺少匹配的绘图工作流适配器。');
+  async function requestCancellation(job) {
+    const externalId = job.engineId || job.id;
+    const receipt = await engine.cancel(externalId).catch(()=>null);
+    if (receipt?.acknowledged===true) job.cancelAck=true;
+  }
   async function unloadIfIdle({ unloadVoice = false } = {}) {
     if ([...jobs.values()].some(j => !finished.has(j.status))) return false;
     if (tasks?.owner || tasks?.queue?.length) return false;
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
-    if (process.env.TAVERN_SHARED_COMFY !== '1') await req(COMFY, '/free', { body: { unload_models: true, free_memory: true }, binary: true }).catch(() => {});
+    if (resourceManager) {
+      if (unloadVoice) return (await resourceManager.unloadAll('manual')).ok;
+      return (await resourceManager.unloadEngine(engine.resourceKey, 'manual')).status !== 'failed';
+    }
+    if (process.env.TAVERN_SHARED_COMFY !== '1') await engine.free().catch(() => {});
     if (unloadVoice && process.env.TAVERN_SHARED_VOICE !== '1') {
       await req(VOICE, '/unload', { body: {}, binary: true }).catch(() => {});
     }
@@ -103,10 +93,9 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     for (const old of removable.slice(0, Math.max(0, removable.length - 20))) jobs.delete(old.id);
   }
   const snapshot = job => {
-    const { id, engine, width, height, phase, status, step, total, previewVersion, result, error, submittedAt, elapsedMs, seed, origin } = job;
-    return { id, engine, width, height, phase, status, step, total, previewVersion, result, error, submittedAt, elapsedMs, seed, origin };
+    const { id, engine, width, height, phase, status, step, total, stepMs, handoffFreeBytes, previewVersion, result, error, submittedAt, elapsedMs, seed, origin } = job;
+    return { id, engine, width, height, phase, status, step, total, stepMs, handoffFreeBytes, previewVersion, result, error, submittedAt, elapsedMs, seed, origin };
   };
-  const viewRoute = file => '/view?' + new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });
   const find = id => {
     if (!jobs.has(id)) throw Error('这个绘图任务已不存在。');
     return jobs.get(id);
@@ -124,101 +113,145 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     const abort = AbortSignal.any([signal, AbortSignal.timeout(45 * 60 * 1000), job.cancel.signal]);
     const client = randomUUID();
-    let socket, timer, ownsGpu = false, active = false, executionError;
+    let socket, timer, ownsGpu = false, executionError;
+    let submissionStarted = false, terminal = false;
+    const engineId = () => job.engineId || job.id;
+    let lastStepAt;
     const phase = name => {
-      update(job, { phase: name });
-      if (task.phase !== name) tasks.update(task.id, { phase: name });
+      if (job.phase === name) return;
+      lastStepAt = undefined;
+      update(job, { phase: name, step: undefined, total: undefined, stepMs: undefined });
+      tasks.update(task.id, { phase: name, progress: null });
     };
-    try {
-      await tasks.acquire(task.id, { signal: abort });
-      ownsGpu = true;
-      timer = setInterval(() => tasks.heartbeat(task.id), 15000);
-      timer.unref();
-      phase('释放语音显存');
-      await req(VOICE, '/unload', { body: {} }).catch(error => {
-        if (!isConnRefused(error)) throw error;
-      });
-      const wsUrl = new URL('/ws?clientId=' + client, COMFY); wsUrl.protocol = 'ws:';
-      socket = createSocket(wsUrl);
-      socket.on('message', (bytes, binary) => {
-        try {
-          if (binary) {
-            const frame = active && nativePreview(bytes, job.id);
-            if (frame) { job.preview = frame; update(job, { previewVersion: job.previewVersion + 1 }); }
-            return;
-          }
-          const { type, data = {} } = JSON.parse(bytes.toString());
-          if (data.prompt_id !== job.id) return;
-          if (type === 'execution_start') { active = true; update(job, { status: 'running' }); phase('加载绘图模型'); }
-          if (type === 'executing' && stages[data.node]) phase(stages[data.node]);
-          if (type === 'progress' && (String(data.node) === '458' || String(data.node) === '464')) {
-            update(job, { step: data.value, total: data.max });
-            phase(String(data.node) === '464' ? '高清精修' : '采样');
-          }
-          if (type === 'execution_error') executionError = failure(data, job.phase);
-          if (type === 'execution_interrupted') executionError = Error('ComfyUI 已停止采样。');
-        } catch (error) {
-          if (!binary) console.warn('[Drawing] ComfyUI 事件读取失败:', error.message);
+    const executeInGpu = async ({ setMeta, handoffVram } = {}) => {
+      if (handoffVram) job.handoffFreeBytes = handoffVram.freeBytes;
+      if (!resourceManager) {
+        phase('释放语音显存');
+        await req(VOICE, '/unload', { body: {} }).catch(error => {
+          if (!isConnRefused(error)) throw error;
+        });
+      }
+      socket = engine.openEvents({clientId:client, currentId:engineId, signal:abort, emit(event) {
+        if (event.type==='start') { update(job,{status:'running'}); phase('加载绘图模型'); }
+        else if (event.type==='phase') phase(event.phase);
+        else if (event.type==='preview') { job.preview=event.frame; update(job,{previewVersion:job.previewVersion+1}); }
+        else if (event.type==='terminal') { terminal=true; if(event.error)executionError=event.error; }
+        else if (event.type==='progress') {
+          const {phase:stageName,step,total}=event;
+          if(job.phase===stageName && job.step===step)return;
+          const now=performance.now(),stepMs=job.phase===stageName && lastStepAt!==undefined && step===job.step+1 ? Math.round(now-lastStepAt) : undefined;
+          lastStepAt=now;
+          update(job,{step,total,stepMs,phase:stageName});
+          tasks.update(task.id,{phase:stageName,progress:{step,total},stepMs});
         }
-      });
-      socket.on('error', () => {});
-      await once(socket, 'open', { signal: AbortSignal.any([abort, AbortSignal.timeout(7500)]) });
-      phase('ComfyUI 排队');
-      job.submitting = true;
+      }});
+      await socket.ready;
+      phase(engine.label + ' 排队');
+      const workflow = workflowAdapter.build(parameters);
+      job.submitting = true; submissionStarted = true;
+      setMeta?.({ promptId: job.id, submission: 'awaiting_receipt' });
       let submitted;
       try {
-        submitted = await req(COMFY, '/prompt', { body: { prompt: drawingWorkflow(parameters), client_id: client, prompt_id: job.id }, signal: abort });
-      } finally { job.submitting = false; }
-      if (!submitted.prompt_id) throw Error('ComfyUI 未接受绘图任务。');
-      job.submittedAt = Date.now();
+        submitted = await engine.submit({workflow,clientId:client,requestedId:job.id,signal:abort});
+      } catch (error) { if (error.definitiveRejection) submissionStarted = false; throw error; }
+      finally { job.submitting = false; }
+      if (!submitted?.externalId) throw Error('引擎未确认绘图任务编号。');
+      job.submittedAt = Date.now(); job.engineId = String(submitted.externalId);
+      setMeta?.({ promptId: engineId(), submission: 'accepted' });
       if (job.cancelRequested || task.status === 'cancelling') {
-        await req(COMFY, '/queue', { body: { delete: [job.id] }, binary: true }).catch(() => {});
-        await req(COMFY, '/interrupt', { body: { prompt_id: job.id }, binary: true }).catch(() => {});
+        await requestCancellation(job);
         throw Error('已停止生成。');
       }
       for (;;) {
         abort.throwIfAborted();
         if (executionError) throw executionError;
-        const history = await req(COMFY, '/history/' + encodeURIComponent(job.id), { signal: abort });
-        const item = history[job.id];
-        if (item) {
-          if (item.status?.status_str === 'error') {
-            const error = item.status.messages?.find(entry => entry[0] === 'execution_error')?.[1] || {};
-            throw failure(error, job.phase);
-          }
-          if (item.status?.status_str === 'interrupted' || job.cancelRequested || task.status === 'cancelling') throw Error('ComfyUI 已停止采样。');
-          const preview = Object.values(item.outputs || {}).flatMap(output => output.images || []).find(image => image.filename);
+        const item = await engine.query(engineId(),abort);
+        if (item && item.state !== 'running') {
+          terminal = item.terminal === true;
+          if (!terminal) throw Error('引擎无法确认作业终态。');
+          if (item.state === 'failed') throw item.error || Error('绘图作业失败。');
+          if (item.state === 'cancelled' || job.cancelRequested || task.status === 'cancelling') throw Error('绘图引擎已停止采样。');
+          const preview = item.output;
           if (!preview) throw Error('绘图已结束，但 ComfyUI 没有返回预览图。');
           job.previewOutput = preview;
           const outWidth = Number(preview.metadata?.width) || (parameters.hiresFix ? Math.round(parameters.width * parameters.hiresScale) : parameters.width);
           const outHeight = Number(preview.metadata?.height) || (parameters.hiresFix ? Math.round(parameters.height * parameters.hiresScale) : parameters.height);
           const done = {
             status: 'done', phase: '预览完成，待确认保存', elapsedMs: Date.now() - job.startedAt,
-            result: { width: outWidth, height: outHeight, saved: false, url: COMFY + viewRoute(preview) },
+            result: { width: outWidth, height: outHeight, saved: false, url: engine.imageURL(preview) },
           };
           if (store) {
-            const png = Buffer.from(await (await req(COMFY, viewRoute(preview), { binary: true, signal: abort })).arrayBuffer());
+            const png = await engine.readImage(preview, abort);
             if (job.cancelRequested) throw Error('已停止生成。');
             done.result.width = png.readUInt32BE(16);
             done.result.height = png.readUInt32BE(20);
-            await store.write({ ...snapshot(job), ...done, previewOutput: preview, recipe: job.recipe, startedAt: job.startedAt }, png);
+            await store.write({ ...snapshot(job), ...done, previewOutput: preview, recipe: job.recipe, startedAt: job.startedAt,...(job.nativeOwner?{nativeOwner:job.nativeOwner}:{}) }, png);
             done.result.url = draftUrl(job.id);
           }
           update(job, done);
-          tasks.update(task.id, { status: 'done', phase: '待确认保存' });
+          tasks.update(task.id, {
+            status: 'done',
+            phase: '待确认保存',
+            artifacts: [{ type: 'image', url: done.result.url, label: DRAWING_ENGINES[parameters.engine]?.label || '绘图预览' }],
+          });
           return;
         }
         if (job.cancelRequested || task.status === 'cancelling') {
-          const queue = await req(COMFY, '/queue', { signal: abort }).catch(() => null);
-          const stillQueued = queue && [...(queue.queue_running || []), ...(queue.queue_pending || [])].some(row => row[1] === job.id);
-          if (queue && !stillQueued) throw Error('已停止生成。');
+          const stillQueued = await engine.queued(engineId(),abort).catch(()=>undefined);
+          if (stillQueued === false && job.cancelAck) { terminal = true; throw Error('已停止生成。'); }
         }
         await new Promise(resolve => setTimeout(resolve, 650));
       }
+    };
+    try {
+      // Wake dormant ComfyUI process outside the GPU lock so slow Python cold boot never stalls active VRAM leases.
+      if (ensureEngine) {
+        phase('唤醒本机绘图服务');
+        await ensureEngine(engine.resourceKey, { signal: abort });
+      }
+      if (resourceManager) {
+        await resourceManager.withGpuLease({
+          engine: engine.resourceKey,
+          existingTask: task,
+          signal: abort,
+          meta: { promptId: job.id, profileId: parameters.engine },
+          ...gpuBudget(engine.resourceKey, parameters.engine, registry),
+          autoHeartbeat: true,
+        }, async lease => {
+          try {
+            await executeInGpu(lease);
+          } catch (err) {
+            if (submissionStarted && !terminal) err.resourceUnconfirmed = true;
+            if (job.submittedAt && !terminal && (job.cancel.signal.aborted || abort.aborted || job.cancelRequested || task.status === 'cancelling')) {
+              await requestCancellation(job);
+              let confirmed = false;
+              for (let attempt = 0; attempt < 20; attempt++) {
+                const stillQueued=await engine.queued(engineId(),AbortSignal.timeout(3000)).catch(()=>undefined);
+                if (job.cancelAck && stillQueued === false) {
+                  confirmed = true;
+                  break;
+                }
+                await new Promise(resolve => setTimeout(resolve, 400));
+              }
+              err.resourceUnconfirmed = !confirmed;
+            }
+            throw err;
+          }
+        });
+      } else {
+        await tasks.acquire(task.id, { signal: abort, engine: engine.resourceKey, meta: { promptId: job.id } });
+        ownsGpu = true;
+        timer = setInterval(() => tasks.heartbeat(task.id), 15000);
+        timer.unref();
+        await executeInGpu({});
+      }
     } catch (error) {
-      if (job.submittedAt && (job.cancel.signal.aborted || abort.aborted || job.cancelRequested || task.status === 'cancelling')) {
-        await req(COMFY, '/queue', { body: { delete: [job.id] }, binary: true }).catch(() => {});
-        await req(COMFY, '/interrupt', { body: { prompt_id: job.id }, binary: true }).catch(() => {});
+      if (!resourceManager && submissionStarted && !terminal) {
+        tasks.enterReconciling?.({ id:task.id, leaseGeneration:tasks.owner?.leaseGeneration, engine:engine.resourceKey,
+          meta:{ promptId:engineId(), submission: job.submittedAt ? 'accepted' : 'awaiting_receipt' }, reason:'resource_unconfirmed', error:'外部作业终态未确认。' });
+      }
+      if (!resourceManager && job.submittedAt && (job.cancel.signal.aborted || abort.aborted || job.cancelRequested || task.status === 'cancelling')) {
+        await requestCancellation(job);
       }
       const cancelled = job.cancel.signal.aborted || job.cancelRequested || task.status === 'cancelling' || /停止/.test(error.message);
       const message = cancelled ? '已停止生成。' : error.message;
@@ -229,21 +262,22 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
       tasks.onCancel?.(task.id, null);
       socket?.close();
       if (ownsGpu) tasks.release(task.id);
-      scheduleIdleUnload();
+      if (!resourceManager) scheduleIdleUnload();
     }
   }
-  function start(body) {
+  function start(body,nativeOwner=null) {
+    if(nativeOwner&&(!store||!validNativeDrawingOwner(nativeOwner)||jobs.has(nativeOwner.requestId)||store.nativeExists(nativeOwner.requestId)))throw Error('本账号绘图任务编号已占用或无法证明原位持久化。');
     if ([...jobs.values()].some(job => !finished.has(job.status))) throw Error('已有绘图任务正在运行。');
-    const parameters = drawingParameters(body);
+    const parameters = workflowAdapter.prepare(body, registry);
     const origin = body.origin?.chatId ? {
       chatId: String(body.origin.chatId), avatar: body.origin.avatar || null, groupId: body.origin.groupId || null,
       name: String(body.origin.name || '当前聊天').slice(0, 100),
     } : null;
-    const engineLabel = DRAWING_ENGINES[parameters.engine]?.label || '绘图工作台';
+    const engineLabel = DRAWING_ENGINES[parameters.engine]?.label || registry.getProfile(parameters.engine)?.name || '绘图工作台';
     const task = tasks.create({ kind: 'image', channel: 'web', label: engineLabel, phase: '排队', cancellable: true, origin });
-    const recipe = { ...parameters, workflow: parameters.engine, pipelineRev: 7 };
+    const recipe = { ...parameters, workflow: parameters.engine, pipelineRev: workflowAdapter.revision, workflowAdapter: workflowAdapter.id, engineAdapter: engine.id };
     const job = {
-      id: randomUUID(), taskId: task.id, engine: parameters.engine, width: parameters.width, height: parameters.height, seed: parameters.seed,
+      id: nativeOwner?.requestId||randomUUID(),...(nativeOwner?{nativeOwner:structuredClone(nativeOwner)}:{}),taskId: task.id, engine: parameters.engine, width: parameters.width, height: parameters.height, seed: parameters.seed,
       origin, recipe, startedAt: Date.now(), status: 'queued', phase: '排队', previewVersion: 0, cancel: new AbortController(),
     };
     jobs.set(job.id, job);
@@ -256,10 +290,13 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     if (job.result?.saved) return snapshot(job);
     if (!job.previewOutput || job.status !== 'done') throw Error('成图预览尚未完成。');
     if (!job.saving) job.saving = (async () => {
-      const png = store ? await store.read(id) : Buffer.from(await (await req(COMFY, viewRoute(job.previewOutput), { binary: true })).arrayBuffer());
+      const png = store ? await store.read(id) : await engine.readImage(job.previewOutput);
       const stored = await saveDrawingImage({ root, source, id, png, origin: job.origin, recipe: job.recipe, addMedia });
+      const result={...stored,url:stored.mediaUrl};
+      if (store) await store.confirm({ ...snapshot(job), status:'done',phase:'已保存',result,startedAt:job.startedAt,...(job.nativeOwner?{nativeOwner:job.nativeOwner,recipe:job.recipe}:{}) });
+      // Durable workspace link + receipt before dropping the PNG draft; retry uses the same artifact ID.
       store?.remove(id);
-      update(job, { phase: '已保存', result: { ...stored, url: COMFY + viewRoute(stored.comfyOutput) } });
+      update(job, { phase:'已保存',result });
       return snapshot(job);
     })().finally(() => { job.saving = undefined; });
     return job.saving;
@@ -270,89 +307,28 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
     job.cancelRequested = true;
     if (job.submitting) return snapshot(job);
     if (job.submittedAt) {
-      await req(COMFY, '/queue', { body: { delete: [id] }, binary: true }).catch(() => {});
-      await req(COMFY, '/interrupt', { body: { prompt_id: id }, binary: true }).catch(() => {});
+      await requestCancellation(job);
     } else job.cancel.abort(Error('已停止生成。'));
     return snapshot(job);
   }
-  async function encoders() {
-    const nodes = await req(COMFY, '/object_info');
-    const available = (type, field) => nodes[type]?.input?.required?.[field]?.[0] || [];
-    const allUnets = available('UNETLoader', 'unet_name');
-    const allClips = available('CLIPLoader', 'clip_name');
-    const allClipTypes = available('CLIPLoader', 'type');
-    const allVaes = available('VAELoader', 'vae_name');
-    const allLoras = available('LoraLoaderModelOnly', 'lora_name');
-    const mossModels = allUnets.filter(compatibleMossModel);
-    const mossEncoders = allClips.filter(compatibleMossEncoder);
-    const mossVaes = allVaes.filter(compatibleMossVae);
-    const anima38bNodeReady = Boolean(nodes.Anima38BV2Loader && nodes.AnimaQwen35Loader && nodes.Anima38BV2Prompt);
-    const anima38bModels = allUnets.filter(compatibleAnima38BModel);
-    const anima38bEncoders = allClips.filter(compatibleAnima38BEncoder);
-    const animaModels = allUnets.filter(compatibleAnimaModel);
-    const krea2NativeReady = Boolean(allClipTypes.includes('krea2') && nodes.ConditioningZeroOut);
-    const krea2Models = allUnets.filter(compatibleKrea2Model);
-    const krea2TurboModels = krea2Models.filter(name => krea2Variant(name) === 'krea2-turbo');
-    const krea2RawModels = krea2Models.filter(name => krea2Variant(name) === 'krea2-raw');
-    const krea2CustomModels = krea2Models.filter(name => !krea2Variant(name));
-    const krea2Encoders = allClips.filter(compatibleKrea2Encoder);
-    const krea2Vaes = allVaes.filter(compatibleKrea2Vae);
-
-    const missingMoss = [
-      ...(!mossModels.length ? [MOSSYUME_MODEL] : []),
-      ...(!mossEncoders.length ? [MOSS_ENCODER] : []),
-      ...(!mossVaes.length ? [MOSS_VAE] : []),
-    ];
-    const missingAnima38b = [
-      ...(!anima38bNodeReady ? ['comfyui-anima-3-8B 节点'] : []),
-      ...(!anima38bModels.length ? [ANIMA_38B_MODEL] : []),
-      ...(!anima38bEncoders.length ? [ANIMA_38B_ENCODER] : []),
-      ...(!allClips.includes(ANIMA_ENCODER) ? [ANIMA_ENCODER] : []),
-      ...(!allVaes.includes(ANIMA_VAE) ? [ANIMA_VAE] : []),
-    ];
-    const missingAnima = [
-      ...(!allUnets.includes(ANIMA_MODELS.aesthetic) ? [ANIMA_MODELS.aesthetic] : []),
-      ...(!allUnets.includes(ANIMA_MODELS.turbo) ? [ANIMA_MODELS.turbo] : []),
-      ...(!allClips.includes(ANIMA_ENCODER) ? [ANIMA_ENCODER] : []),
-      ...(!allVaes.includes(ANIMA_VAE) ? [ANIMA_VAE] : []),
-    ];
-    const missingKrea2Turbo = [
-      ...(!krea2NativeReady ? ['ComfyUI 原生 Krea2 节点'] : []),
-      ...(!krea2TurboModels.length ? [KREA2_TURBO_MODEL] : []),
-      ...(!krea2Encoders.length ? [KREA2_ENCODER] : []),
-      ...(!krea2Vaes.length ? [KREA2_VAE] : []),
-    ];
-    const missingKrea2Raw = [
-      ...(!krea2NativeReady ? ['ComfyUI 原生 Krea2 节点'] : []),
-      ...(!krea2RawModels.length ? [KREA2_RAW_MODEL] : []),
-      ...(!krea2Encoders.length ? [KREA2_ENCODER] : []),
-      ...(!krea2Vaes.length ? [KREA2_VAE] : []),
-    ];
-    return {
-      connected: Boolean(nodes.UNETLoader && nodes.EmptyFlux2LatentImage && nodes.EmptySD3LatentImage),
-      anima38bNodeReady,
-      krea2NativeReady,
-      mossModels,
-      mossEncoders,
-      mossVaes,
-      anima38bModels,
-      anima38bEncoders,
-      animaModels,
-      krea2Models,
-      krea2TurboModels,
-      krea2RawModels,
-      krea2CustomModels,
-      krea2Encoders,
-      krea2Vaes,
-      loras: allLoras,
-      missingMoss,
-      missingAnima38b,
-      missingAnima,
-      missingKrea2Turbo,
-      missingKrea2Raw,
-    };
+  async function encoders({ wake = true, signal: reqSignal } = {}) {
+    try {
+      return await engine.catalog(reqSignal);
+    } catch (error) {
+      if (wake && ensureEngine && (isConnRefused(error) || /fetch failed/i.test(String(error?.message)))) {
+        await ensureEngine(engine.resourceKey, { signal: reqSignal });
+        return engine.catalog(reqSignal);
+      } else {
+        throw error;
+      }
+    }
   }
-  const latestJob = () => [...jobs.values()].at(-1);
+  // Drafts and confirmations are loaded from separate stores: insertion order after restart is not chronological.
+  const latestJob = () => {
+    let last;
+    for (const job of jobs.values()) if (!last || (Number(job.startedAt) || 0) >= (Number(last.startedAt) || 0)) last = job;
+    return last;
+  };
   function protectedFiles() {
     const protectedJobs = [...jobs.values()].filter(job => !finished.has(job.status) || job.saving || job.status === 'done' && !job.result?.saved);
     return {
@@ -366,17 +342,21 @@ export function createDrawingService({ tasks, publish, root, source, addMedia, s
       await Promise.all([...jobs.values()].flatMap(j => [j.running, j.saving]).filter(Boolean));
       clearTimeout(idleTimer);
     },
+    draftWarnings: () => store?.warnings() || [],
     drafts: () => [...jobs.values()].filter(j => j.result && !j.result.saved).map(snapshot),
     draft: id => store.read(find(id).id),
     discard(id) {
       const job = find(id);
       if (!job.result || job.result.saved || job.saving) throw Error('只能丢弃未保存的草稿。');
+      if(job.nativeOwner)store.nativeDiscardIntent(job.nativeOwner);
       store?.remove(id);
-      jobs.delete(id);
+      jobs.delete(id);if(job.nativeOwner)store.nativeDiscardFinish(job.nativeOwner);
       publish('drawing', { id, status: 'discarded' });
       return { ok: true };
     },
-    start, save, cancel, status: id => snapshot(find(id)), latest: () => latestJob() ? snapshot(latestJob()) : null,
+    start:body=>start(body),startNative:(body,binding)=>{if(!validNativeDrawingOwner(binding))throw Error('本账号绘图所属回执无效。');return start(body,binding);},
+    recoverNative(binding){if(!store||!validNativeDrawingOwner(binding))throw Error('不能核验原位的绘图所属回执。');const rec=store.nativeRecovery(binding);if(rec.state==='discarded')return {status:'discarded',id:binding.requestId};const job=jobs.get(binding.requestId);if(!job||!sameNativeDrawingOwner(job.nativeOwner,binding)||job.status!=='done'||!!job.result?.saved!==!!rec.job.result?.saved||JSON.stringify(job.recipe)!==JSON.stringify(rec.job.recipe)||job.result?.saved&&job.result.mediaUrl!==rec.job.result.mediaUrl)throw Error('绘图当前状态与持久原件不一致。');return {status:'done',id:job.id,recipe:job.recipe,saved:job.result.saved===true};},
+    save, cancel, waitFor: id => jobs.get(id)?.running || Promise.resolve(), status: id => snapshot(find(id)), latest: () => latestJob() ? snapshot(latestJob()) : null,
     protectedFiles, encoders, preview: id => find(id).preview, unloadIfIdle,
   };
 }

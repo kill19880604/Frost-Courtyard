@@ -7,25 +7,146 @@ import {
 export const DRAWING_ASPECTS = [
     {
         id: 'portrait',
-        label: '832 × 1216 竖图',
+        orientation: 'portrait',
+        tier: 'base',
+        shortLabel: '竖 832×1216',
+        label: '832 × 1216 竖图（1 MP 甜点）',
         width: 832,
         height: 1216,
         guidance: '竖构图（832×1216）：优先饱满的纵向人物主体、全身或大腿以上构图（头顶与脚下保留呼吸空间），或高角度/亲密纵向透视，用垂直层次拉开纵深。',
     },
     {
+        id: 'square',
+        orientation: 'square',
+        tier: 'base',
+        shortLabel: '方 1024×1024',
+        label: '1024 × 1024 方图（1:1 甜点）',
+        width: 1024,
+        height: 1024,
+        guidance: '方构图（1024×1024）：优先均衡的中心或微偏心焦点，适合半身特写、角色头像、对称几何母题与紧凑室内叙事，保证人物与周围环境留白协调。',
+    },
+    {
         id: 'landscape',
-        label: '1344 × 768 横图',
+        orientation: 'landscape',
+        tier: 'base',
+        shortLabel: '横 1344×768',
+        label: '1344 × 768 横图（1 MP 甜点）',
         width: 1344,
         height: 768,
         guidance: '横构图（1344×768）：优先电影宽银幕横向叙事，主体适度偏离中心并展开前景、中景、远景的环境空间，或横向卧姿与双人互动布局。',
     },
 ];
 
+const KREA2_ASPECTS = [
+    {
+        id: 'portrait',
+        orientation: 'portrait',
+        tier: 'base',
+        shortLabel: '竖 832×1248',
+        label: '832 × 1248 竖图（Krea 2 原生 2:3 桶）',
+        width: 832,
+        height: 1248,
+        guidance: '竖构图（832×1248 · Krea 2 原生 2:3 桶）：优先饱满的纵向人物主体、编辑杂志级构图比例与清晰垂直纵深。',
+    },
+    {
+        id: 'square',
+        orientation: 'square',
+        tier: 'base',
+        shortLabel: '方 1024×1024',
+        label: '1024 × 1024 方图（Krea 2 原生 1:1 桶）',
+        width: 1024,
+        height: 1024,
+        guidance: '方构图（1024×1024 · Krea 2 原生 1:1 桶）：优先均衡焦点、几何构图与海报级主次层次。',
+    },
+    {
+        id: 'landscape',
+        orientation: 'landscape',
+        tier: 'base',
+        shortLabel: '横 1376×768',
+        label: '1376 × 768 横图（Krea 2 原生 16:9 桶）',
+        width: 1376,
+        height: 768,
+        guidance: '横构图（1376×768 · Krea 2 原生 16:9 桶）：优先电影宽银幕横向叙事，主体适度偏离中心并展开前景、中景、远景的环境空间。',
+    },
+];
+
+const MOSS_HD_ASPECTS = [
+    {
+        id: 'portrait-hd',
+        orientation: 'portrait',
+        tier: 'hd',
+        shortLabel: '竖精绘 1056×1408',
+        label: '1056 × 1408 竖精绘（MossYume 1.5 MP 原生直出）',
+        width: 1056,
+        height: 1408,
+        guidance: '高分辨率竖构图（1056×1408 · 3:4 精绘直出）：充分利用 1.5 MP 原生细节刻画发丝、服饰织物肌理与完整纵向环境纵深。',
+    },
+    {
+        id: 'landscape-hd',
+        orientation: 'landscape',
+        tier: 'hd',
+        shortLabel: '横精绘 1408×1056',
+        label: '1408 × 1056 横精绘（MossYume 1.5 MP 原生直出）',
+        width: 1408,
+        height: 1056,
+        guidance: '高分辨率横构图（1408×1056 · 4:3 精绘直出）：充分利用 1.5 MP 原生细节展开丰富的室内外叙事、双人互动与三层可读绘景。',
+    },
+];
+
+const ALL_PRESET_SIZES = [...DRAWING_ASPECTS, ...KREA2_ASPECTS, ...MOSS_HD_ASPECTS];
+
+export function aspectFamilyKey(engineOrFamily = 'mossyume') {
+    const key = String(engineOrFamily || '').toLowerCase();
+    if (key.startsWith('krea2')) return 'krea2';
+    if (key === 'moss' || key.startsWith('moss')) return 'moss';
+    if (key === 'anima-3.8b') return 'anima-3.8b';
+    return 'anima';
+}
+
+export function getDrawingAspects(engineOrFamily = 'mossyume') {
+    const fam = aspectFamilyKey(engineOrFamily);
+    if (fam === 'krea2') return KREA2_ASPECTS;
+    if (fam === 'moss') return [...DRAWING_ASPECTS, ...MOSS_HD_ASPECTS];
+    return DRAWING_ASPECTS;
+}
+
+export function recommendedAspectFor(engineOrFamily = 'mossyume', orientation = 'portrait', { hd = false } = {}) {
+    const list = getDrawingAspects(engineOrFamily);
+    const norm = orientation === 'landscape' ? 'landscape' : orientation === 'square' ? 'square' : 'portrait';
+    if (hd) {
+        const hitHd = list.find(item => item.orientation === norm && item.tier === 'hd');
+        if (hitHd) return hitHd;
+    }
+    return list.find(item => item.orientation === norm && item.tier === 'base') || list[0];
+}
+
+export function remapAspectForEngine(width, height, targetEngine) {
+    const w = Number(width), h = Number(height);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+    const fam = aspectFamilyKey(targetEngine);
+    const targetList = getDrawingAspects(fam);
+    // Already an exact preset of the target family -> keep untouched.
+    if (targetList.some(item => item.width === w && item.height === h)) return null;
+    // If current dimensions match a preset from another family, map smoothly to the same orientation.
+    const matchedOther = ALL_PRESET_SIZES.find(item => item.width === w && item.height === h);
+    if (matchedOther) {
+        const mapped = recommendedAspectFor(fam, matchedOther.orientation, { hd: false });
+        return { width: mapped.width, height: mapped.height, orientation: mapped.orientation };
+    }
+    // Custom user dimensions: respect them unless switching to Anima 2B where > 1.57 MP is rejected by workflow.
+    if (fam === 'anima' && w * h > 1572864) {
+        const ori = w === h ? 'square' : w > h ? 'landscape' : 'portrait';
+        const safe = recommendedAspectFor(fam, ori, { hd: false });
+        return { width: safe.width, height: safe.height, orientation: safe.orientation };
+    }
+    return null;
+}
+
 export const DRAWING_MOTIFS = [
     {
         id: 'auto',
         label: '自动母题（跟随需求）',
-        hint: '由主模型根据画面需求与角色背景，自主确立一套统一的光色、空间与材质母题。',
+        hint: '随画面需求与角色自动匹配光色与构图母题。',
         palette: '',
         environment: '',
         lighting: '',
@@ -110,8 +231,8 @@ export function formatAspectRule(aspect = '') {
     const match = /(\d{3,4})\s*[×xX*]\s*(\d{3,4})/.exec(String(aspect || ''));
     if (!match) return '';
     const width = Number(match[1]), height = Number(match[2]);
-    if (width === 832 && height === 1216) return DRAWING_ASPECTS[0].guidance;
-    if (width === 1344 && height === 768) return DRAWING_ASPECTS[1].guidance;
+    const exact = ALL_PRESET_SIZES.find(item => item.width === width && item.height === height);
+    if (exact) return exact.guidance;
     return width > height
         ? `当前为横画幅（${width}×${height}）：优先横向叙事构图、主体偏心留白与三层环境展开。`
         : width < height

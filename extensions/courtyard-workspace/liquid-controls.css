@@ -24,13 +24,11 @@
 html body.courtyard-studio :is([data-liquid], #cw-model-toggle, .cw-home-actions button, .cw-check-model, .cw-primary) {
     border-radius: 999px;
 }
-html body.courtyard-studio :is(button,#send_but)[data-liquid] {
+html body.courtyard-studio :is(button, a.cw-button, summary, #send_but)[data-liquid] {
     position: relative;
     overflow: visible;
     isolation: isolate;
     transform: none !important;
-}
-html body.courtyard-studio :is(button,#send_but)[data-liquid]:is(:not(:disabled),[aria-busy=true]) {
     background: transparent !important;
     border-color: transparent !important;
     box-shadow: none !important;
@@ -48,7 +46,8 @@ html body.courtyard-studio button[data-liquid=action][aria-busy=true] {
     z-index: -1;
     display: block;
 }
-.courtyard-studio button:disabled:not([aria-busy=true]) > .cw-liquid-button { visibility: hidden; }
+.courtyard-studio button:disabled:not([aria-busy=true]) > .cw-liquid-button { opacity: .72; }
+html body.courtyard-studio button.cw-primary[data-liquid]:disabled { color: rgb(255 255 255 / 92%) !important; -webkit-text-fill-color: currentColor !important; }
 .courtyard-studio [data-liquid] > :is(.cw-icon,span) { transform: none !important; }
 html body.courtyard-studio .cw-check-model {
     min-width: calc(4em + 74px);
@@ -70,7 +69,7 @@ html body.courtyard-studio .cw-check-model[data-liquid] {
 .cw-check-model[data-liquid]:is([data-check=ok],[aria-busy=true]) > span { translate: 9px 0; }
 
 /* One quiet track per exclusive choice. Only the moving lens samples text. */
-html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes) {
+html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes, .cw-drawing-sizes-hd, .cw-task-tabs, .cw-settings-nav) {
     position: relative;
     isolation: isolate;
     background: var(--cw-rail);
@@ -81,8 +80,8 @@ html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-swi
     border: 0;
     user-select: none;
 }
-html body.courtyard-studio .cw-drawing-sizes { width: fit-content; max-width: 100%; }
-html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes) > button.cw-button {
+html body.courtyard-studio :is(.cw-drawing-sizes, .cw-drawing-sizes-hd) { width: 100%; max-width: 100%; }
+html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes, .cw-drawing-sizes-hd, .cw-task-tabs, .cw-settings-nav) > button.cw-button {
     border-radius: inherit;
     background: transparent;
     border-color: transparent;
@@ -91,7 +90,7 @@ html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-swi
     transform: none;
     transition: color var(--cw-motion-hover) ease-out;
 }
-html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes) > button:is([aria-expanded=true],[aria-pressed=true]) {
+html body.courtyard-studio :is(.cw-inspector-actions, #cw-inspector .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes, .cw-drawing-sizes-hd, .cw-task-tabs, .cw-settings-nav) > button:is([aria-expanded=true],[aria-pressed=true],[aria-selected=true]) {
     position: relative;
     isolation: isolate;
     color: var(--cw-ink);
@@ -108,7 +107,7 @@ html body.courtyard-studio [data-travel] > button.cw-button {
 }
 .courtyard-studio [data-travel] .cw-segment-lens { visibility: hidden; }
 .courtyard-studio [data-travel]:not(.cw-inspector-actions) > .cw-liquid-track { z-index: 2; }
-html body.courtyard-studio :is(.cw-inspector-actions, .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes) > button:hover:enabled { color: var(--cw-ink); }
+html body.courtyard-studio :is(.cw-inspector-actions, .cw-mode-switch, .cw-qq-filters, .cw-drawing-engines, .cw-drawing-variants, .cw-drawing-sizes, .cw-drawing-sizes-hd, .cw-task-tabs, .cw-settings-nav) > button:hover:enabled { color: var(--cw-ink); }
 html body.courtyard-studio #cw-qq-page .cw-qq-filters > .cw-qq-filter { min-height: 36px; padding: 5px; }
 html body.courtyard-studio .cw-drawing-variants button[aria-pressed=true]::before { content: none; }
 

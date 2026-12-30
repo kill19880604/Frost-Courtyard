@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -86,7 +87,7 @@ test('Work only exposes tool calls after a completed upstream response', async (
 });
 test('the real MCP endpoint discovers tools, validates parameters and carries session metadata', async t => {
   const { service, context } = fixture(), server = http.createServer((req, res) => service.handle(req, res));
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await bindFixtureLoopback(server);
   t.after(async () => { await service.close(); await new Promise(resolve => server.close(resolve)); });
   const rpc = async (id, method, params) => readMcpResponse(await fetch('http://127.0.0.1:' + server.address().port, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) }));
   const init = await rpc(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'unit', version: '1' } }); assert(init.serverInfo);
@@ -107,7 +108,7 @@ test('a declared workflow enforces dependencies and keeps QQ-independent GPU own
   await assert.rejects(service.invoke(context, 'tavern_speech', {}, 'wrong-order'), /先完成/);
   await service.invoke(context, 'tavern_search', {}, 'search');
   const first = service.invoke(context, 'tavern_image', {}, 'image');
-  await Promise.all([first, service.invoke(context, 'tavern_image', {}, 'image')]);
+  await Promise.all([first, service.invoke(context, 'tavern_image', {}, 'image'), service.invoke(context, 'tavern_image', {}, 'same-intent-new-tool-id')]);
   await service.invoke(context, 'tavern_speech', {}, 'voice');
   assert.deepEqual(calls, ['search', 'image', 'speech']); assert.equal(stored.length, 2); assert.equal(hub.owner, null);
   assert.deepEqual(service.report(context).missing, []);

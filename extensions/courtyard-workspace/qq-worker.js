@@ -12,14 +12,14 @@ import { compactCurrent, initializeCompaction, interceptCompaction, compactionFa
 import { isCompactionCommand, formatCompactionResult } from './compaction-core.js';
 import { setupAgentTools } from './agent-tools.js';
 import { executeQQJob } from './qq-agent-execute.js';
-import { BRIDGE_URL } from './endpoints.js';
+import { BRIDGE_URL, bridgeHeaders } from './endpoints.js';
 
 const API = BRIDGE_URL;
 const ctx = () => getContext();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let agentClient;
 async function api(route, body = {}) {
-  const response = await fetch(API + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetch(API + route, { method: 'POST', headers: bridgeHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
   const result = await response.json(); if (!response.ok) throw Error(result.error || 'QQ 接入服务未完成请求。'); return result;
 }
 async function connect(binding, baseline) {

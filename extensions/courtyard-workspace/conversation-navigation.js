@@ -10,7 +10,7 @@ export async function openConversation({ origin, channel = 'web', messageIndex =
     }
     const same = ctx.getCurrentChatId() === origin.chatId && (origin.groupId ? String(ctx.groupId) === String(origin.groupId) : ctx.characters[ctx.characterId]?.avatar === origin.avatar);
     if (!same) {
-        if (isGenerating()) throw Error('请先等待当前网页回复完成，再切换会话。');
+        if (isGenerating()) throw Error('请先等待当前回复完成，再切换会话。');
         if (origin.groupId) await ctx.openGroupChat(ctx.groups.find(g => String(g.id) === String(origin.groupId))?.id || origin.groupId, origin.chatId);
         else {
             const id = ctx.characters.findIndex(c => c.avatar === origin.avatar);

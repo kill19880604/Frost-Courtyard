@@ -10,6 +10,7 @@
     "start": "node gateway/server.mjs",
     "test": "node --test --test-reporter=dot qq/tests/*.test.mjs",
     "build:ui": "node build-ui.mjs",
+    "build:st": "node build-st-assets.mjs",
     "check:onebot": "node check-onebot.mjs",
     "check:agent": "node check-agent.mjs",
     "check:compat": "node maintenance.mjs check",
@@ -21,6 +22,10 @@
   "dependencies": {
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
+    "cheerio": "1.0.0-rc.12",
+    "image-size": "2.0.2",
+    "pngjs": "7.0.0",
+    "tiktoken": "1.0.22",
     "ws": "8.21.3",
     "zod": "4.6.7"
   }

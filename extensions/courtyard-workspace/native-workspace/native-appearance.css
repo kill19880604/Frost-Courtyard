@@ -1,0 +1,89 @@
+/* Original reading/power-user values reapply to actual native DOM. The
+   previous unconfigured/default Native visual (50,1,10,2) remains identical. */
+.cw-native-appearance {border:1px solid var(--cw-hairline);border-radius:14px;padding:12px;display:grid;gap:10px;min-width:0;max-width:100%;margin:0;}
+.cw-native-appearance legend {font-weight:700;padding-inline:7px;}
+.cw-native-appearance-toggle {display:flex;min-height:44px;align-items:center;gap:10px;overflow-wrap:anywhere;}
+.cw-native-appearance-note {color:var(--cw-muted);font-size:13px;}
+.cw-native-appearance-example {border:1px solid var(--cw-hairline);justify-self:center;width:100%;}
+.cw-native-reading-custom {--cw-reading-width:clamp(300px,calc(900px + var(--sheldWidth,50vw) - 50vw),1400px);}
+.cw-native-reading-custom .cw-native-layout:has(.cw-native-message:not(.cw-native-appearance-example)) {max-width:max(1250px,calc(1250px + var(--sheldWidth,50vw) - 50vw));}
+.cw-native-reading-custom .cw-native-message {width:min(100%,var(--cw-reading-width));margin-inline:auto;}
+.cw-native-font-custom .cw-native-message {font-size:calc(15px * var(--fontScale,1));}
+.cw-native-font-custom [data-cw-composer] textarea {font-size:calc(15px * var(--fontScale,1));}
+/* Native base blur 20/22px at legacy neutral 10. Scale monotonically to
+   zero/30px with the original range; do not substitute old shader selectors. */
+.cw-native-material.cw-native-blur-custom {
+ --cw-glass-blur:blur(calc(min(var(--blurStrength,10),10) * 2px + max(var(--blurStrength,10) - 10,0) * .5px)) saturate(114%);
+ --cw-glass-raised-blur:blur(calc(min(var(--blurStrength,10),10) * 2.2px + max(var(--blurStrength,10) - 10,0) * .4px)) saturate(1.3);
+}
+.cw-native-material.cw-native-shadow-custom {
+ --cw-native-custom-shadow:0 3px 8px color-mix(in srgb,var(--cw-ink) calc(8.5% * var(--shadowWidth,2)),transparent),0 12px 38px color-mix(in srgb,var(--cw-ink) calc(5.5% * var(--shadowWidth,2)),transparent);
+ --cw-floating-shadow:0 22px 54px color-mix(in srgb,var(--cw-ink) calc(8% * var(--shadowWidth,2)),transparent),0 6px 16px color-mix(in srgb,var(--cw-accent) calc(6% * var(--shadowWidth,2)),transparent);
+}
+.cw-native-material.cw-native-shadow-custom :is(#courtyard-header,.cw-native-nav,.cw-native-main,.cw-native-card,[data-cw-composer],dialog.cw-confirm-overlay,.cw-native-appearance-example){
+ box-shadow:var(--cw-glass-edge),var(--cw-native-custom-shadow);
+}
+.cw-native-material.no-blur {--cw-glass-blur:none;--cw-glass-raised-blur:none;}
+.cw-native-material.no-blur :is(#courtyard-header,.cw-native-nav,[data-cw-composer],#cw-cmd-palette,.cw-cmd-overlay) {backdrop-filter:none;}
+.cw-native-material.no-blur :is(#courtyard-header,.cw-native-nav,[data-cw-composer]){background:var(--cw-native-sheet);}
+.cw-native-material.no-blur .cw-glass-glint {display:none;}
+.cw-native-material.reduced-motion :is(button,.cw-native-nav>.cw-nav-selection,.cw-native-provider-portrait,.cw-native-message,.cw-glass-glint){animation:none!important;transition:none!important;scroll-behavior:auto!important;}
+@media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce) {
+ .cw-native-material :is(#courtyard-header,.cw-native-nav,[data-cw-composer]){backdrop-filter:none;background:var(--cw-native-sheet);}
+}
+@media(forced-colors:active){
+ .cw-native-material.cw-native-shadow-custom :is(#courtyard-header,.cw-native-nav,.cw-native-main,.cw-native-card,[data-cw-composer],dialog.cw-confirm-overlay,.cw-native-appearance-example){box-shadow:none;}
+ .cw-native-material :is(#courtyard-header,.cw-native-nav,[data-cw-composer]){background:Canvas;backdrop-filter:none;border:1px solid CanvasText;}
+}
+
+/* Exact original power-user display classes, scoped to Frost's native chat
+   and management. Old ST toggle-dependent.css behavior is retained for
+   avatar geometry and the flat / bubble / document regimes. */
+body:not(.big-avatars):not(.square-avatars):not(.rounded-avatars) #chat .cw-frost-message .avatar,
+body:not(.big-avatars):not(.square-avatars):not(.rounded-avatars) .cw-role-avatar{border-radius:50%;}
+body.square-avatars #chat .cw-frost-message .avatar,body.square-avatars .cw-role-avatar{border-radius:0;}
+body.rounded-avatars #chat .cw-frost-message .avatar,body.rounded-avatars .cw-role-avatar{border-radius:12px;}
+body.big-avatars #chat .cw-frost-message .avatar{width:clamp(48px,5vw,66px);height:clamp(66px,7vw,92px);border-radius:10px;}
+body.big-avatars .cw-role-avatar{flex-basis:52px;width:52px;height:72px;border-radius:10px;}
+body.bubblechat #chat .cw-frost-message{padding:10px;border-radius:10px;background-color:var(--SmartThemeBotMesBlurTintColor,var(--cw-wash));margin-bottom:5px;border:1px solid var(--SmartThemeBorderColor,var(--cw-line));}
+body.bubblechat #chat .cw-frost-message[is_user="true"],body.bubblechat #chat .cw-frost-message[data-role="user"]{background-color:var(--SmartThemeUserMesBlurTintColor,var(--cw-surface));}
+body.documentstyle #chat .cw-frost-message:not(.last_mes){padding:5px 10px 0;}
+body.documentstyle #chat .cw-frost-message .mes_text{padding:0;margin-left:20px;max-width:calc(100% - 20px);}
+body.documentstyle #chat .cw-frost-message .mes_block{margin-right:16px;}
+body.documentstyle #chat .cw-frost-message :is(.mesAvatarWrapper,.name_text,.timestamp,.timestamp-icon){display:none!important;}
+body.documentstyle #chat .cw-frost-message .ch_name{min-height:unset;}
+/* The original hides inactive-row controls in document mode. Keep native
+   editing reachable by pointer/keyboard without displaying a second rail. */
+body.documentstyle #chat .cw-frost-message:not(.last_mes):not(:hover):not(:focus-within) .mes_buttons{opacity:0;}
+body[data-cw-media-display="gallery"] #chat .cw-frost-message .mes_media_wrapper{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:start;}
+body[data-cw-media-display="gallery"] #chat .cw-frost-message .mes_media_wrapper .cw-native-history-media{margin-top:0;min-width:0;}
+body[data-cw-media-display="gallery"] #chat .cw-frost-message .mes_media_wrapper .cw-native-history-media:has(audio){grid-column:1/-1;}
+body[data-cw-media-display="gallery"] #chat .cw-frost-message .mes_media_wrapper img{width:100%;max-width:none;max-height:44vh;object-fit:contain;}
+.cw-frost-preferences .cw-native-appearance>.cw-native-appearance-choice{grid-column:1/-1;display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.2fr);align-items:center;text-align:start;gap:12px}
+@media(max-width:600px){.cw-frost-preferences .cw-native-appearance>.cw-native-appearance-choice{grid-template-columns:1fr}}
+
+/* Stateful original message-marking controls; all selectors are scoped to
+   actual native message rows with original ST/Frost classes. */
+.cw-appearance-range-pair{display:grid;grid-template-columns:minmax(90px,1fr) 76px;gap:10px;align-items:center;width:100%;min-width:0}
+.cw-native-appearance .cw-appearance-range-pair input[type=range]{min-width:0;width:100%;padding:0;background:transparent;border:0;box-shadow:none;appearance:auto;accent-color:var(--cw-accent)}
+.cw-native-appearance .cw-appearance-range-pair input[type=number]{width:100%;min-width:0;box-sizing:border-box}
+body[data-cw-message-timer=false] #chat .cw-frost-message .cw-reply-stat--dur,
+body[data-cw-message-timestamps=false] #chat .cw-frost-message .timestamp,
+body[data-cw-message-ids=false] #chat .cw-frost-message .cw-reply-stat--turn,
+body[data-cw-message-token-count=false] #chat .cw-frost-message .cw-reply-stat--tokens,
+body[data-cw-timestamp-model-icon=false] #chat .cw-frost-message .cw-frost-timestamp-model,
+body[data-cw-hide-chat-avatars=true] #chat .cw-frost-message .mesAvatarWrapper{display:none!important}
+body[data-cw-expand-message-actions=true] #chat .cw-frost-message .mes_buttons{opacity:1!important}
+body[data-cw-show-all-swipes=false] #chat .cw-frost-message:not(.cw-latest-reply) .cw-frost-single-swipe{display:none!important}
+body[data-cw-show-all-swipes=true] #chat .cw-frost-message .cw-frost-single-swipe{display:flex}
+.cw-management-settings-layout>.cw-settings-nav[data-native-scroll]{touch-action:pan-x pan-y}
+@media(max-width:820px){.cw-management-settings-layout>.cw-settings-nav:not([data-native-scroll]){touch-action:pan-y}}
+
+/* Retain the original no-text-shadow and mobile compact composer behavior. */
+body.noShadows #chat .cw-frost-message,body.noShadows #chat .cw-frost-message :is(.mes_text,.timestamp,.name_text){text-shadow:none!important}
+@media(max-width:700px){body.cw-native-compact-input [data-cw-composer] textarea{min-height:44px!important;max-height:calc(5em + 24px);resize:vertical}}
+.cw-native-appearance .cw-appearance-range-pair input[type=range].neo-range-slider{appearance:none;height:8px;border-radius:16px;background:linear-gradient(90deg,var(--cw-accent) 0%,var(--cw-accent) var(--cw-range-progress,0%),var(--cw-line) var(--cw-range-progress,0%),var(--cw-line) 100%);box-shadow:inset 0 1px 3px #0001;outline:0}
+.cw-native-appearance .cw-appearance-range-pair input[type=range].neo-range-slider::-webkit-slider-thumb{appearance:none;width:28px;height:20px;border:1px solid var(--cw-line);border-radius:12px;background:var(--cw-surface);box-shadow:0 2px 6px #0002}
+.cw-native-appearance .cw-appearance-range-pair input[type=range].neo-range-slider:focus-visible{outline:2px solid var(--cw-accent);outline-offset:4px}
+.cw-native-appearance .cw-appearance-range-pair input[type=number].neo-range-input{min-height:35px;text-align:center;border-radius:12px}
+@media(forced-colors:active){.cw-native-appearance .cw-appearance-range-pair input[type=range].neo-range-slider{appearance:auto;background:Canvas;outline:1px solid ButtonText}}

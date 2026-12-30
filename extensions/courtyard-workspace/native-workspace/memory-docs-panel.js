@@ -1,0 +1,86 @@
+// Native DOM port of the original fixed memory / local text document tools.
+// All source text is rendered via textContent; nothing in a document is a UI
+// instruction, network URL or automatic model prompt.
+const el=(tag,text='')=>{const n=document.createElement(tag);n.textContent=text;return n;};const btn=(text,fn)=>{const n=el('button',text);n.type='button';n.onclick=fn;return n;};
+const wrap=(...nodes)=>{const n=el('div');n.className='cw-native-actions';n.append(...nodes);return n;};const box=(title,...nodes)=>{const n=el('section');n.className='cw-native-card';n.append(el('h2',title),...nodes);return n;};
+function label(title,control){const n=el('label',title);n.className='cw-native-search';control.setAttribute('aria-label',title);n.append(control);return n;}
+const fingerprint=s=>JSON.stringify(s||null),snap=v=>structuredClone(v);
+function confirmAt(container,text,action){const n=box('确认操作',el('p',text));const ok=btn('确认',()=>{n.remove();void action();}),cancel=btn('取消',()=>n.remove());n.append(wrap(ok,cancel));container.append(n);ok.focus();return n;}
+
+export async function showNativeMemoryCenter(ctx,{scope=null,sources=[],locate}={}){
+ const {host,api,alive,say}=ctx;const selector=el('select'),note=el('p'),rows=el('div'),history=el('div'),summary=el('p'),status=el('p'),recalls=el('div');status.setAttribute('role','status');
+ const addText=el('textarea'),sourcePick=el('select'),query=el('input');addText.rows=3;addText.maxLength=2000;query.type='search';query.maxLength=500;
+ const options=new Map(),drafts=new Map(),addDrafts=new Map();let selected=null,model={revision:0,facts:[]},versions=[],dirty=false,busy=false,ready=false,seq=0;
+ const sourceList=()=>{const list=typeof sources==='function'?sources():sources;return (Array.isArray(list)?list:[]).map(x=>({index:Number(x.index??(x.number-1)),text:String(x.text??x.mes??'')})).filter(x=>Number.isSafeInteger(x.index)&&x.index>=0).slice(-100);};
+ const scopeKey=s=>fingerprint(s),scopeNote=s=>s.kind==='qq'?'QQ 专属记忆：仅限此当前已核验绑定，不进入主人全局或 Web 会话。':s.kind==='owner'?'主人全局记忆：Web Antigravity（AGY）单聊按相关性召回；普通模型会话、网页群与 QQ 不自动读取。':s.kind==='role'?'角色固定记忆：仅该 Web 角色的对话。':'当前 Web 聊天固定记忆：只属于这一份原历史。';
+ function option(s,text){const key=scopeKey(s);options.set(key,s);selector.append(new Option(text,key));return key;}
+ const first=option({kind:'owner'},'主人全局记忆（仅酒馆端）');let defaultKey=first;
+ if(scope?.roleId){defaultKey=option({kind:'role',roleId:scope.roleId},'当前 Web 角色 · '+scope.roleId);if(scope.historyId){defaultKey=option({...scope,kind:'session'},'当前 Web '+(scope.groupId?'群':'角色')+'聊天 · '+scope.historyId);}}
+ selector.value=defaultKey;
+ function tell(msg,error=false){status.textContent=msg;status.toggleAttribute('data-error',error);say(msg,error);}
+ function changed(){dirty=true;tell('有未保存的当前范围记忆；切换范围不会自动写入。');}
+ const run=f=>async()=>{if(busy||!alive())return;busy=true;ctx.lock(true);memoryBox.inert=true;selector.disabled=true;try{await f();}catch(e){if(alive())tell(e.message||'记忆操作未完成。',true);}finally{busy=false;memoryBox.inert=false;selector.disabled=false;if(alive())ctx.lock(false);}};
+ function rememberDraft(){if(selected&&dirty)drafts.set(scopeKey(selected),snap(model));}
+ function render(){
+  rows.replaceChildren();for(const fact of model.facts){const f=el('textarea'),n=box('',el('p',(fact.locked?'已锁定 · ':'')+(fact.speaker?.name?'发言者：'+fact.speaker.name:'用户维护')));f.rows=2;f.maxLength=2000;f.value=fact.text;f.setAttribute('aria-label','固定记忆内容');f.oninput=()=>{fact.text=f.value;fact.updatedAt=Date.now();changed();};if(Number.isFinite(fact.updatedAt))n.append(el('p','更新：'+new Date(fact.updatedAt).toLocaleString('zh-CN')));n.append(f);if(fact.source?.quote)n.append(el('blockquote',fact.source.quote));
+   const controls=wrap(btn(fact.locked?'解锁':'锁定',()=>{fact.locked=!fact.locked;fact.updatedAt=Date.now();changed();render();}),btn('移除此条',()=>{model.facts=model.facts.filter(x=>x!==fact);changed();render();}));
+   if(selected.kind==='session'&&fact.source?.index!==null&&fact.source?.index!==undefined&&typeof locate==='function')controls.append(btn('查看出处',run(()=>locate(fact.source.index,fact.source.quote))));n.append(controls);rows.append(n);
+  }if(!model.facts.length)rows.append(el('p','暂无固定记忆。'));
+  const prior=sourcePick.value;sourcePick.replaceChildren(new Option('手动填写',''));if(selected?.kind==='session')for(const r of sourceList())sourcePick.append(new Option((r.index+1)+' · '+r.text.slice(0,65),String(r.index)));if([...sourcePick.options].some(o=>o.value===prior))sourcePick.value=prior;
+  history.replaceChildren();if(!versions.length)history.append(el('p','暂无可恢复的旧版本。'));else for(const v of versions){const r=wrap(el('span','版本 #'+v.revision+' · '+v.facts.length+' 条'),el('span',Number.isFinite(v.updated)?new Date(v.updated).toLocaleString('zh-CN'):'较早版本'),btn('恢复此版本…',()=>confirmAt(history,'恢复版本 #'+v.revision+' 将保存为新的版本；不会改其他范围。',run(()=>restore(v.revision)))));history.append(r);}
+ }
+ async function load(s,{force=false}={}){
+  rememberDraft();if(selected&&ready)addDrafts.set(scopeKey(selected),{text:addText.value,source:sourcePick.value});if(force){drafts.delete(scopeKey(s));addDrafts.delete(scopeKey(s));}const n=++seq;selected=s;selector.value=scopeKey(s);ready=false;model={revision:0,facts:[]};dirty=false;versions=[];note.textContent=scopeNote(s);recalls.replaceChildren();summary.textContent='';rows.textContent='正在读取当前范围…';history.replaceChildren();sourcePick.replaceChildren(new Option('手动填写',''));addText.value='';
+  const r=await api('memory-center-read',{scope:s});if(n!==seq||!alive())return;const draft=drafts.get(scopeKey(s));model=draft??{revision:r.revision,facts:r.facts.map(f=>({...f,id:f.id||crypto.randomUUID()}))};dirty=!!draft;versions=r.versions||[];ready=true;summary.textContent=r.summary?'会话摘要（只读）：'+r.summary:'当前范围暂无可核对的会话摘要。';render();const addition=addDrafts.get(scopeKey(s));if(addition){addText.value=addition.text;if([...sourcePick.options].some(o=>o.value===addition.source))sourcePick.value=addition.source;}tell(dirty?'此范围保留未保存草稿。':'已读取 '+model.facts.length+' 条固定记忆 · 版本 #'+model.revision);
+ }
+ async function restore(target){if(!selected||!ready)throw Error('当前范围尚未可靠读取，请重新载入。');const s=selected,r=await api('memory-center-restore',{scope:s,revision:model.revision,targetRevision:target,confirmed:true});if(!alive()||selected!==s)return;dirty=false;drafts.delete(scopeKey(s));model=r;await load(s,{force:true});tell('已恢复为新版本 #'+r.revision+'；其他范围未改。');}
+ selector.onchange=()=>{const next=options.get(selector.value);if(busy){if(selected)selector.value=scopeKey(selected);return;}if(next)void run(()=>load(next))();};sourcePick.onchange=()=>{const r=sourceList().find(x=>String(x.index)===sourcePick.value);if(r&&selected?.kind==='session'&&ready)addText.value=r.text.slice(0,2000);};
+ const add=btn('加入记忆',()=>{if(!selected||!ready||busy||!addText.value.trim())return;if(model.facts.length>=40)return tell('每个范围最多 40 条。',true);const r=selected.kind==='session'?sourceList().find(x=>String(x.index)===sourcePick.value):null;model.facts.push({id:crypto.randomUUID(),text:addText.value.trim(),locked:false,updatedAt:Date.now(),source:{index:r?.index??null,quote:r?.text.slice(0,500)||''}});addText.value='';sourcePick.value='';changed();render();});
+ const save=btn('保存记忆',run(async()=>{if(!ready)throw Error('当前范围尚未可靠读取，请重新载入。');const s=selected,r=await api('memory-center-save',{scope:s,revision:model.revision,facts:model.facts});if(!alive()||selected!==s)return;dirty=false;drafts.delete(scopeKey(s));model=r;await load(s,{force:true});tell('已保存当前范围记忆 · 版本 #'+r.revision); }));
+ const reload=btn('重新载入',()=>dirty?confirmAt(rows,'舍弃当前范围未保存的编辑？',run(()=>load(selected,{force:true}))):void run(()=>load(selected,{force:true}))());
+ const undo=btn('撤销上次修改…',()=>{if(!versions.length)return tell('没有旧版本可恢复。');confirmAt(history,'恢复上一个版本为新版本？',run(()=>restore(versions[0].revision)));});
+ const qqLoad=btn('加载当前 QQ 账号的专属记忆',run(async()=>{const r=await api('memory-center-qq-options');if(!alive())return;for(const [k,v] of [...options])if(v.kind==='qq'){options.delete(k);[...selector.options].find(o=>o.value===k)?.remove();}if(!r.available){if(selected?.kind==='qq'){selector.value=first;await load(options.get(first));}return tell('没有当前已核验的活动 QQ 账号。无法读取未激活账户的专属记忆。',true);}for(const b of r.bindings||[])option({kind:'qq',bindingId:b.bindingId,selectionProof:b.selectionProof},'QQ '+(b.kind==='group'?'群聊':'私聊')+' · '+b.label);if(selected?.kind==='qq'&&!options.has(scopeKey(selected))){selector.value=first;await load(options.get(first));}tell(r.bindings.length?'已列当前账号 '+r.bindings.length+' 个有效 QQ 绑定，请明确选择。':'当前账号没有有效 QQ 绑定。');}));
+ const find=btn('检索本范围记忆',run(async()=>{if(!ready)throw Error('请先可靠读取当前记忆范围。');const s=selected,r=await api('memory-center-recall',{scope:s,q:query.value,limit:6});if(!alive()||s!==selected)return;recalls.replaceChildren(...r.items.map(x=>el('p',x.text)));if(!r.items.length)recalls.append(el('p','未命中本范围记忆。'));}));
+ const memoryBox=box('统一记忆中心',label('选择记忆范围',selector),qqLoad,note,summary,rows,label('引用当前原消息（可选）',sourcePick),label('新增固定记忆',addText),wrap(add,save,reload,undo),box('修改历史与恢复',history),label('检索本范围记忆',query),find,recalls,status);
+ const docs=createNativeLocalDocsPanel({api,alive,say,scope:()=>scope?.roleId?scope:{kind:'owner'}});host.replaceChildren(memoryBox,docs.root);await run(()=>load(options.get(defaultKey)))();return ()=>docs.clearCitation();
+}
+
+export function createNativeLocalDocsPanel({api,alive,say,scope=()=>({kind:'owner'}),onCitation=null}={}){
+ const root=el('details');root.className='cw-native-card';root.append(el('summary','本地资料（.txt / .md）'));const select=el('select'),name=el('input'),bind=el('input'),file=el('input'),query=el('input');
+ name.type='text';name.maxLength=80;bind.type='checkbox';bind.checked=true;file.type='file';file.accept='.txt,.md,.markdown,text/plain,text/markdown';query.type='search';query.maxLength=500;
+ const status=el('p'),files=el('div'),hits=el('div'),disclosure=el('div'),preview=el('div');status.setAttribute('role','status');disclosure.setAttribute('role','status');let collections=[],chosen='',identity=null,active=null,lastRemoved=null,seq=0,busy=false;
+ const live=()=>alive()&&root.isConnected,currentScope=()=>scope()||{kind:'owner'},roleArgs=()=>currentScope().roleId?{roleId:currentScope().roleId}:{},selected=()=>collections.find(c=>c.id===chosen);
+ const tell=(text,error=false)=>{status.textContent=text;status.toggleAttribute('data-error',error);say(text,error);};
+ function clearCitation(){const prev=active;active=null;disclosure.replaceChildren();onCitation?.(null);if(prev)void api('local-docs-revoke',{scope:prev.scope,token:prev.token}).catch(()=>{});}
+ const fields=(disabled)=>{for(const input of [select,name,file,query])input.disabled=disabled;bind.disabled=disabled||!currentScope().roleId;};fields(true);
+ function resetContext(){const key=fingerprint(currentScope());if(identity!==key){identity=key;chosen='';lastRemoved=null;collections=[];select.replaceChildren(new Option('选择资料集合…',''));files.replaceChildren();hits.replaceChildren();preview.replaceChildren();name.value='';query.value='';clearCitation();seq++;bind.checked=!!currentScope().roleId;}}
+ const run=f=>async()=>{if(busy||!live())return;busy=true;fields(true);root.inert=true;try{resetContext();await f();}catch(e){if(live())tell(e.message||'本地资料操作未完成。',true);}finally{busy=false;root.inert=false;fields(false);}};
+ async function load(){const n=++seq,key=identity,r=await api('local-docs-list',roleArgs());if(!live()||n!==seq||key!==fingerprint(currentScope()))return;collections=r.collections;select.replaceChildren(new Option('选择资料集合…',''),...collections.map(c=>new Option(c.name+'（'+c.documents.length+' 份）',c.id)));if(!collections.some(c=>c.id===chosen))chosen=collections[0]?.id||'';select.value=chosen;renderFiles();}
+ function renderFiles(){files.replaceChildren();const c=selected();if(!c)return;files.append(el('p',c.allowQQ?'旧集合有 QQ 开放标记，关闭后才可在这里检索或读取。':c.allowedCharacters.length?'角色授权：'+c.allowedCharacters.join('、'):'Web 共享集合；不向 QQ 开放。'));
+  for(const d of c.documents){
+   const row=box('',el('strong',d.filename+' · '+d.chunkCount+' 段'));
+   const view=btn('查看原文',run(async()=>{
+    const r=await api('local-docs-document',{...roleArgs(),collectionId:c.id,docId:d.id});if(!live()||selected()?.id!==c.id)return;
+    const copy=btn('复制完整原文',run(async()=>{if(!navigator.clipboard)throw Error('当前剪贴板不可用。');await navigator.clipboard.writeText(r.content);tell('已复制明确选择的原文。');}));
+    const close=btn('关闭原文',()=>preview.replaceChildren());
+    const content=box('《'+r.filename+'》',el('pre',r.content.slice(0,12000)),el('p',r.content.length>12000?'当前显示前 12,000 字，可复制完整原文。':''),wrap(copy,close));preview.replaceChildren(content);
+   }));
+   const remove=btn('移除文件…',()=>confirmAt(row,'移除此集合内的文件及索引？可以撤销最近一次移除。',run(async()=>{
+    const r=await api('local-docs-remove',{...roleArgs(),collectionId:c.id,docId:d.id,expectedUpdatedAt:d.updatedAt,confirmed:true});lastRemoved=r.undoToken;clearCitation();hits.replaceChildren();preview.replaceChildren();await load();tell('已移除此文件索引；原本机选择的源文件不变。');
+   })));
+   row.append(wrap(view,remove));files.append(row);
+  }
+  if(!c.documents.length)files.append(el('p','集合尚未添加文件。'));
+ }
+ function collectionOrError(){const c=selected();if(!c)throw Error('请先选择资料集合。');return c;}
+ async function saveCollection(mode,existing=false){const c=existing?collectionOrError():null;const n=name.value.trim()||(c?.name||'');const r=await api('local-docs-collection-save',{...roleArgs(),...(c?{id:c.id,expectedUpdatedAt:c.updatedAt}:{}),name:n,bindMode:mode});chosen=r.id;name.value='';clearCitation();await load();tell('已保存仅 Web 资料集合。');}
+ async function cite(c,selectedHits){if(!onCitation)throw Error('请从当前聊天的资料面板明确引用本轮。');const target=snap(currentScope());if(target.kind!=='session'||!target.historyRevision)throw Error('请先打开当前角色或群的原历史。');clearCitation();const r=await api('local-docs-cite',{scope:target,historyRevision:target.historyRevision,collectionId:c.id,selected:selectedHits.map(h=>({docId:h.docId,chunkIndex:h.chunkIndex,digest:h.digest}))});if(!live()||fingerprint(currentScope())!==fingerprint(target)){void api('local-docs-revoke',{scope:target,token:r.token}).catch(()=>{});return;}
+  active={token:r.token,scope:target,collectionName:r.collectionName,hits:r.hits};onCitation(active);disclosure.replaceChildren(box('发送前资料引用披露（仅本轮，未向 QQ 开放）',el('p','集合 '+r.collectionName+' · '+r.hits.length+' 段。下次发送才会加入只读引文，不能改变工具权限。'),...r.hits.map(h=>box('《'+h.filename+'》第 '+(h.chunkIndex+1)+' 段',el('p',h.snippet))),btn('撤销本轮引用',()=>{clearCitation();tell('已撤销本轮引用。');})));
+ }
+ async function search(){const c=collectionOrError(),key=identity,r=await api('local-docs-query',{...roleArgs(),collectionId:c.id,q:query.value,limit:5});if(!live()||key!==fingerprint(currentScope())||chosen!==c.id)return;hits.replaceChildren();if(!r.hits.length){hits.append(el('p','未检索到相关段落。'));return;}
+  const picked=new Set(),multi=btn('合并引用所选',run(()=>cite(c,[...picked])));multi.disabled=true;if(onCitation)hits.append(multi);
+  for(const h of r.hits){const n=box(h.filename+' · 第 '+(h.chunkIndex+1)+' 段',el('p',h.snippet));if(onCitation){const checkbox=el('input');checkbox.type='checkbox';checkbox.onchange=()=>{if(checkbox.checked)picked.add(h);else picked.delete(h);multi.disabled=!picked.size;};n.append(label('选择这一段',checkbox),btn('引用到本轮',run(()=>cite(c,[h]))));}hits.append(n);}}
+ select.onchange=()=>{chosen=select.value;clearCitation();hits.replaceChildren();preview.replaceChildren();renderFiles();};file.onchange=run(async()=>{const c=collectionOrError(),f=file.files?.[0];file.value='';if(!f)return;if(f.size>2*1024*1024||! /\.(txt|md|markdown)$/i.test(f.name))throw Error('请选择 2 MiB 以内的 .txt/.md 文件。');await api('local-docs-upload',{...roleArgs(),collectionId:c.id,filename:f.name,content:await f.text()});clearCitation();await load();tell('已索引明确选择的本机文本。');});
+ root.append(el('p','只索引手动选中的文本文件，按当前 Web 角色和集合授权；不会扫描本机文件或自动开放 QQ。'),label('选择资料集合',select),label('新集合名称或改名',name),label('新建时仅当前角色可见',bind),wrap(btn('新建集合',run(()=>saveCollection(bind.checked?'current':'web'))),btn('保存集合名称',run(()=>saveCollection('keep',true))),btn('仅当前角色可见…',()=>confirmAt(root,'明确将此集合限制为当前 Web 角色？',run(()=>saveCollection('current',true)))),btn('改为 Web 共享…',()=>confirmAt(root,'明确允许 Web 端所有角色访问此集合（仍禁止 QQ）？',run(()=>saveCollection('web',true)))),btn('删除集合…',()=>confirmAt(root,'删除选中的集合及其本机索引；不会删除你原来选择的源文件。',run(async()=>{const c=collectionOrError();await api('local-docs-collection-delete',{...roleArgs(),id:c.id,expectedUpdatedAt:c.updatedAt,confirmed:true});chosen='';clearCitation();hits.replaceChildren();preview.replaceChildren();await load();tell('集合已移除。');}))),btn('撤销上次移除…',()=>{if(!lastRemoved)return tell('暂无当前范围可撤销的移除。');confirmAt(root,'恢复最近明确移除的文件并重建索引？',run(async()=>{await api('local-docs-undo',{...roleArgs(),undoToken:lastRemoved,confirmed:true});lastRemoved=null;await load();tell('文件索引已恢复。');}));})),label('添加 .txt / .md 文件',file),files,preview,label('检索资料段落',query),btn('检索资料',run(search)),hits,disclosure,status);
+ root.addEventListener('toggle',()=>{if(root.open)void run(load)();});return {root,clearCitation,load:run(load),contextChanged(){resetContext();if(root.open)void run(load)();},currentCitation:()=>active};
+}

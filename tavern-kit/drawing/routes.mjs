@@ -3,6 +3,7 @@ import fs from 'node:fs';
 // Dedicated HTTP route handler for Drawing Workbench, K2 library, LoRA catalog, references, and character archive.
 export function createDrawingRoutes({
   drawing,
+  drawingComparison = null,
   references,
   characterArchive,
   k2Library,
@@ -38,7 +39,19 @@ export function createDrawingRoutes({
     if (!url.pathname.startsWith('/api/drawing/')) return false;
     const id = url.searchParams.get('id');
     switch (req.method + ' ' + url.pathname) {
-      case 'GET /api/drawing/encoders': json(res, 200, { ...(await drawing.encoders()), ...buildInfo() }); return true;
+      case 'GET /api/drawing/encoders': {
+        const wake = url.searchParams.get('wake') !== '0';
+        try {
+          json(res, 200, { ...(await drawing.encoders({ wake, signal: responseSignal(res) })), ...buildInfo() });
+        } catch (err) {
+          if (!wake && (/fetch failed|ECONNREFUSED/i.test(String(err?.message)) || err?.cause?.code === 'ECONNREFUSED')) {
+            json(res, 200, { connected: false, dormant: true, ...buildInfo() });
+          } else {
+            throw err;
+          }
+        }
+        return true;
+      }
       case 'POST /api/drawing/references/find': json(res, 200, await references.find(body, responseSignal(res))); return true;
       case 'POST /api/drawing/references/local': json(res, 201, await references.local(body)); return true;
       case 'POST /api/drawing/references/select': json(res, 201, await references.select(body.key, responseSignal(res))); return true;
@@ -99,7 +112,29 @@ export function createDrawingRoutes({
       case 'POST /api/drawing/loras/import': json(res, 201, { lora: await loraCatalog.importFromModelScope(body, responseSignal(res)) }); return true;
       case 'POST /api/drawing/loras/chat-binding': json(res, 200, loraCatalog.bindChatCharacter(body)); return true;
       case 'POST /api/drawing/start': json(res, 202, drawing.start(body)); return true;
-      case 'GET /api/drawing/drafts': json(res, 200, drawing.drafts()); return true;
+      case 'POST /api/drawing/compare/plan':
+        if (!drawingComparison) { json(res, 501, { error: '对照实验未启用。' }); return true; }
+        json(res, 200, drawingComparison.plan(body)); return true;
+      case 'POST /api/drawing/compare/start':
+        if (!drawingComparison) { json(res, 501, { error: '对照实验未启用。' }); return true; }
+        json(res, 202, drawingComparison.start(body)); return true;
+      case 'GET /api/drawing/compare/status':
+        if (!drawingComparison) { json(res, 501, { error: '对照实验未启用。' }); return true; }
+        json(res, 200, id ? drawingComparison.status(id) : drawingComparison.latest()); return true;
+      case 'POST /api/drawing/compare/cancel':
+        if (!drawingComparison) { json(res, 501, { error: '对照实验未启用。' }); return true; }
+        json(res, 200, await drawingComparison.cancel(body.id)); return true;
+      case 'POST /api/drawing/compare/retry-slot':
+        if (!drawingComparison) { json(res, 501, { error: '对照实验未启用。' }); return true; }
+        json(res, 202, drawingComparison.retrySlot(body.id, body.slotIndex)); return true;
+      case 'POST /api/drawing/compare/save-slot':
+        if (!drawingComparison) { json(res, 501, { error: '对照实验未启用。' }); return true; }
+        json(res, 200, await drawingComparison.saveSlot(body.id, body.slotIndex)); return true;
+      case 'GET /api/drawing/drafts': {
+        const items = drawing.drafts();
+        json(res, 200, url.searchParams.get('details') === '1' ? { items, warnings: drawing.draftWarnings?.() || [] } : items);
+        return true;
+      }
       case 'POST /api/drawing/discard': json(res, 200, drawing.discard(body.id)); return true;
       case 'POST /api/drawing/save': json(res, 200, await drawing.save(body.id)); return true;
       case 'POST /api/drawing/cancel': json(res, 200, await drawing.cancel(body.id)); return true;

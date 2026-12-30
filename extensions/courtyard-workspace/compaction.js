@@ -1,8 +1,10 @@
+import { rememberRevision } from '/scripts/frost-revisions.js';
 import { WORKER_PORT } from './endpoints.js';
 import { getContext } from '/scripts/extensions.js';
 import { getMaxContextSize, isGenerating, setSendButtonState } from '/script.js';
 import { captureOrigin, sameOrigin } from './media-results.js';
 import { COMPACTION_KEY, DEFAULT_CONTEXT_K, createCompactionController, formatCompactionResult, isCompactionCommand } from './compaction-core.js';
+import { compactWebViaAgy, fetchWebAgyContext, isAgyActive, isAgyGenerating } from './agy-chat.js';
 import { startTask } from './task-client.js';
 
 const PROMPT = 'courtyard_compaction';
@@ -37,15 +39,17 @@ const controller = createCompactionController({
     },
     async commit(state, memory) {
         // Save current raw messages first; the endpoint then changes only their metadata header.
-        await context().saveChat();
+        const revision = await context().saveChat();
+        if (!revision) throw Error('原聊天未保存，已停止压缩。');
         if (!sameOrigin(state.origin) || currentState().identity !== state.identity) throw Error('会话或模型已切换，摘要未写入其他聊天。');
         const group = Boolean(state.origin.groupId);
         const response = await fetch(group ? '/api/chats/group/compaction' : '/api/chats/compaction', {
             method: 'POST', headers: context().getRequestHeaders(),
-            body: JSON.stringify(group ? { id: state.origin.chatId, memory } : { avatar_url: state.origin.avatar, file_name: state.origin.chatId, memory }),
+            body: JSON.stringify(group ? { id: state.origin.chatId, memory, revision } : { avatar_url: state.origin.avatar, file_name: state.origin.chatId, memory, revision }),
         });
         const result = await response.json();
         if (!response.ok) throw Error(result.error || '摘要未保存，原记录仍完整保留。');
+        rememberRevision(group ? null : state.origin.avatar, state.origin.chatId, response, revision);
         state.metadata[COMPACTION_KEY] = result.memory;
         changed(); return result.memory;
     },
@@ -61,8 +65,19 @@ export function initializeCompaction({ thresholdK } = {}) {
     });
 }
 export function compactionFailure() { return failure; }
+let agyCompacting = false;
 export async function compactCurrent({ force = true, contextSize = getMaxContextSize() } = {}) {
     failure = '';
+    if (isAgyActive()) {
+        if (agyCompacting) return { changed: false };
+        agyCompacting = true;
+        const ownsControls = !isGenerating();
+        if (ownsControls) { setSendButtonState(true); context().deactivateSendButtons(); }
+        changed();
+        try { return await compactWebViaAgy({ force }); }
+        catch (error) { failure = error.message; throw error; }
+        finally { agyCompacting = false; if (ownsControls) context().activateSendButtons(); changed(); }
+    }
     const ownsControls = !controller.busy && !isGenerating();
     if (ownsControls) { setSendButtonState(true); context().deactivateSendButtons(); }
     const threshold = (thresholdResolver?.() || settings().compactionK || DEFAULT_CONTEXT_K) * 1024;
@@ -109,7 +124,7 @@ export function setupCompactionUI({ button }) {
     manager.innerHTML = `<div class="cw-context-main"><strong>上下文压缩</strong><p id="cw-context-status" role="status"></p></div><div class="cw-context-actions"><label for="cw-context-threshold">触发阈值（K token）</label><input id="cw-context-threshold" type="number" min="8" max="2048" step="1" value="256"></div><details><summary>历史摘要</summary><textarea id="cw-context-summary" rows="4" readonly aria-label="当前历史摘要"></textarea></details>`;
     document.querySelector('#dialogue_del_mes').prepend(manager);
     const runButton = button('立即压缩上下文', 'sliders', async () => {
-        if (controller.busy || isGenerating()) return;
+        if (controller.busy || agyCompacting || isGenerating() || isAgyGenerating()) return;
         try { const result = await compactCurrent(); toastr.success(formatCompactionResult(result)); }
         catch (error) { toastr.error(error.message, '上下文压缩未完成'); }
     }, 'cw-primary');
@@ -119,9 +134,37 @@ export function setupCompactionUI({ button }) {
         if (!input.reportValidity()) return;
         settings().compactionK = Number(input.value); context().saveSettingsDebounced(); update();
     });
+    let agyCtxKey = '', agyCtxInfo = null;
     function update() {
         const state = currentState(), memory = state.memory, limit = thresholdResolver?.() || settings().compactionK || DEFAULT_CONTEXT_K;
         if (document.activeElement !== input) input.value = limit;
+        if (isAgyActive()) {
+            const busy = agyCompacting || isGenerating() || isAgyGenerating();
+            const key = `${state.identity}|${limit}|${agyCompacting}`;
+            if (state.identity && key !== agyCtxKey) {
+                agyCtxKey = key;
+                void fetchWebAgyContext().then(info => {
+                    if (agyCtxKey !== key) return;
+                    agyCtxInfo = info;
+                    update();
+                }).catch(() => {});
+            }
+            const info = agyCtxInfo;
+            const coverageText = info?.summary
+                ? (info.through > 0
+                    ? `已压缩前 ${info.through} 条`
+                    : info.coverage === 'recent' && info.coveredCount
+                        ? `已压缩最近 ${info.coveredCount}${info.totalMessages ? ` / ${info.totalMessages}` : ''} 条`
+                        : '已生成当前会话摘要')
+                : '尚无历史摘要';
+            const budgetNote = info?.effectiveBudgetK && info.effectiveBudgetK < limit ? ` · 本轮可用约 ${info.effectiveBudgetK}K` : '';
+            manager.querySelector('#cw-context-status').textContent = agyCompacting ? '压缩历史中…' : !state.identity ? '请打开一条聊天。' : `阈值 ${limit}K${budgetNote} · ${coverageText}`;
+            manager.querySelector('textarea').value = info?.summary || '还没有生成摘要。';
+            runButton.disabled = !state.identity || busy;
+            return;
+        }
+        agyCtxKey = '';
+        agyCtxInfo = null;
         const budget = Math.max(1, Math.floor(Math.min(limit * 1024, getMaxContextSize() * .75) / 1024));
         manager.querySelector('#cw-context-status').textContent = controller.busy ? '压缩历史中…' : !state.identity ? '请打开一条聊天。' : `阈值 ${limit}K · 当前预算约 ${budget}K${memory ? ` · 已压缩前 ${memory.through} 条` : ' · 尚无历史摘要'}`;
         manager.querySelector('textarea').value = memory?.summary || '还没有生成摘要。';

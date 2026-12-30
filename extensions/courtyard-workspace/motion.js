@@ -4,7 +4,74 @@ const motionDisabled = () => reduced.matches || document.body.classList.contains
 const entrances = new WeakMap();
 const animated = new Set();
 const trackedPills = new WeakSet();
+const leaveTimers = new WeakMap();
+const enterTimers = new WeakMap();
+const PAGE_ORDER = {
+    chat: 0,
+    rightNavHolder: 1,
+    qq: 2,
+    'cw-drawing': 3,
+    'cw-library': 4,
+    'cw-presets': 5,
+    'cw-tasks': 6,
+    'cw-space-cleanup': 7,
+    'sys-settings-button': 8,
+    'ai-config-button': 9,
+    'advanced-formatting-button': 10,
+    'WI-SP-button': 11,
+    'persona-management-button': 12,
+    'user-settings-button': 13,
+    'extensions-settings-button': 14,
+};
+let activePageEl = null;
+let activePageKey = 'chat';
 let tokens;
+
+export function transitionPage(nextEl, nextKey) {
+    if (!nextKey) return;
+    const prevEl = activePageEl;
+    const prevKey = activePageKey;
+    if (nextEl === prevEl && nextKey === prevKey) return;
+    const prevIdx = PAGE_ORDER[prevKey] ?? 0;
+    const nextIdx = PAGE_ORDER[nextKey] ?? 0;
+    const dir = nextIdx >= prevIdx ? 'down' : 'up';
+    const disabled = motionDisabled() || document.hidden;
+
+    if (prevEl && prevEl !== nextEl && prevEl.id !== 'sheld') {
+        clearTimeout(enterTimers.get(prevEl));
+        prevEl.classList.remove('cw-page-entering');
+        clearTimeout(leaveTimers.get(prevEl));
+        if (!disabled) {
+            prevEl.dataset.cwDir = dir;
+            prevEl.classList.add('cw-page-leaving');
+            leaveTimers.set(prevEl, setTimeout(() => {
+                prevEl.classList.remove('cw-page-leaving');
+                delete prevEl.dataset.cwDir;
+            }, 135));
+        } else {
+            prevEl.classList.remove('cw-page-leaving');
+            delete prevEl.dataset.cwDir;
+        }
+    }
+
+    if (nextEl && nextEl.id !== 'sheld') {
+        clearTimeout(leaveTimers.get(nextEl));
+        nextEl.classList.remove('cw-page-leaving');
+        clearTimeout(enterTimers.get(nextEl));
+        if (!disabled) {
+            nextEl.dataset.cwDir = dir;
+            nextEl.classList.add('cw-page-entering');
+            enterTimers.set(nextEl, setTimeout(() => {
+                nextEl.classList.remove('cw-page-entering');
+            }, 250));
+        } else {
+            delete nextEl.dataset.cwDir;
+        }
+    }
+
+    activePageEl = nextEl || null;
+    activePageKey = nextKey;
+}
 
 function motionTokens() {
     if (tokens) return tokens;
@@ -107,48 +174,103 @@ export function addMagnet(button) {
     precise.addEventListener('change', reset);
 }
 
-function trackPill(container, selector, { className = 'cw-pill-indicator', attributes = ['aria-selected', 'aria-pressed', 'aria-expanded', 'aria-current'], duration = 'nav' } = {}) {
-    if (!container || trackedPills.has(container)) return;
-    trackedPills.add(container);
+// Off-main-thread GPU-composited spring indicator for the left sidebar (320Hz locked).
+// Measures once on nav/layout change, never mutates width/height per frame, never loops rAF.
+export function trackSidebarPill(nav, { activeSelector = '.cw-nav-entry[aria-current="page"], .drawer-icon.cw-nav-entry[aria-expanded="true"]', native = false } = {}) {
+    if (!nav || trackedPills.has(nav)) return;
+    trackedPills.add(nav);
     const pill = document.createElement('i');
-    pill.className = className;
+    pill.className = 'cw-nav-selection';
     pill.setAttribute('aria-hidden', 'true');
-    let animation, frame;
-    function align() {
-        frame = undefined;
-        const active = container.querySelector(selector);
-        if (active === pill.parentElement) return;
-        const before = pill.isConnected ? pill.getBoundingClientRect() : null;
-        const after = active?.getBoundingClientRect();
-        animation?.cancel();
-        if (!active) { pill.remove(); return; }
-        active.prepend(pill);
-        pill.dispatchEvent(new Event('cw:pill-mounted', { bubbles: true }));
-        if (motionDisabled() || !before || !before.width || !before.height) return;
-        if (!after.width || !after.height) return;
-        const x = before.x - after.x, y = before.y - after.y;
-        const length = Math.min(16, Math.abs(y) * .16);
-        animation = play(pill, [
-            { transform: `translate(${x}px, ${y}px) scale(${before.width / after.width}, ${before.height / after.height})` },
-            { offset: .5, transform: `translate(${x / 2}px, ${(y - length) / 2}px) scale(1.015, ${1 + length / after.height})`, opacity: .7 },
-            { transform: 'none', opacity: 1 },
-        ], duration, undefined, { spring: true });
+    nav.prepend(pill);
+
+    let placed = false, raf = 0, layoutTimer = 0, mountedSent = false, lastW = 0, lastH = 0, lastX = NaN, lastY = NaN;
+
+    function resolveAnchor() {
+        const active = nav.querySelector(activeSelector);
+        if (!active) return null;
+        if (active.offsetWidth > 0 && active.offsetHeight > 0) return active;
+        const summary = active.closest('details.cw-nav-config')?.querySelector(':scope > summary');
+        if (summary && summary.offsetWidth > 0 && summary.offsetHeight > 0) return summary;
+        return null;
     }
-    new MutationObserver(() => { frame ??= requestAnimationFrame(align); }).observe(container, {
-        subtree: true, attributes: true, attributeFilter: attributes,
+
+    function updatePosition() {
+        raf = 0;
+        const anchor = resolveAnchor();
+        if (!anchor) {
+            if (native || !placed) {
+                pill.hidden = true;
+                nav.classList.remove('cw-has-nav-pill');
+            }
+            return;
+        }
+        const nr = nav.getBoundingClientRect();
+        const er = anchor.getBoundingClientRect();
+        const x = Math.round((er.left - nr.left + nav.scrollLeft - (native ? nav.clientLeft : 0)) * 2) / 2;
+        const y = Math.round((er.top - nr.top + nav.scrollTop - (native ? nav.clientTop : 0)) * 2) / 2;
+        const w = Math.round(er.width);
+        const h = Math.round(er.height);
+        if (!w || !h) return;
+
+        const sizeChanged = w !== lastW || h !== lastH;
+        const posChanged = x !== lastX || y !== lastY;
+        if (sizeChanged) {
+            lastW = w;
+            lastH = h;
+            pill.style.width = `${w}px`;
+            pill.style.height = `${h}px`;
+        }
+        if (!placed || motionDisabled()) {
+            pill.classList.add('cw-nav-selection-instant');
+            pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+            pill.hidden = false;
+            nav.classList.add('cw-has-nav-pill');
+            placed = true;
+            lastX = x; lastY = y;
+            requestAnimationFrame(() => {
+                pill.classList.remove('cw-nav-selection-instant');
+                if (!mountedSent && pill.isConnected) {
+                    mountedSent = true;
+                    pill.dispatchEvent(new Event('cw:pill-mounted', { bubbles: true }));
+                }
+            });
+            return;
+        }
+        if (posChanged) {
+            lastX = x; lastY = y;
+            pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        }
+        if (pill.hidden) {
+            pill.hidden = false;
+            nav.classList.add('cw-has-nav-pill');
+        }
+        if (sizeChanged && mountedSent) {
+            pill.dispatchEvent(new Event('cw:pill-settled', { bubbles: true }));
+        }
+    }
+
+    function schedule() {
+        if (!raf) raf = requestAnimationFrame(updatePosition);
+    }
+
+    new MutationObserver(schedule).observe(nav, {
+        subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-expanded'],
     });
-    align();
+    document.addEventListener('cw:nav-layout-changed', () => {
+        schedule();
+        clearTimeout(layoutTimer);
+        layoutTimer = setTimeout(schedule, 235);
+    });
+    document.addEventListener('cw:panel-open', schedule);
+    // Compact desktop layouts change row heights even at a fixed sidebar width.
+    new ResizeObserver(schedule).observe(nav);
+    window.addEventListener('resize', schedule, { passive: true });
+    schedule();
 }
 
 function attachDynamicPills() {
-    trackPill(document.querySelector('#top-settings-holder'), '.cw-nav-entry[aria-current="page"], .drawer-icon.cw-nav-entry[aria-expanded="true"]', {
-        className: 'cw-nav-selection', attributes: ['aria-current', 'aria-expanded'], duration: 'nav',
-    });
-    for (const nav of document.querySelectorAll('.cw-settings-nav')) {
-        trackPill(nav, '.cw-subtab[aria-selected="true"]', {
-            className: 'cw-pill-indicator', attributes: ['aria-selected'], duration: 'control',
-        });
-    }
+    trackSidebarPill(document.querySelector('#top-settings-holder'));
 }
 
 // Only a horizontal drag commits here. A tap or Space keeps the label's native
@@ -188,13 +310,14 @@ function bindSwitches() {
 
 // Keep native range semantics. The single CSS fraction is presentation only.
 // Number fields and presets also update sliders through SillyTavern's jQuery events.
+export function syncRangeFraction(input) {
+    const min = Number(input.min || 0), max = Number(input.max || 100);
+    const ratio = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
+    const next = String(Math.min(1, Math.max(0, ratio)));
+    if (input.style.getPropertyValue('--cw-fraction') !== next) input.style.setProperty('--cw-fraction', next);
+}
 function bindRanges() {
-    const ranges = 'input[type="range"]';
-    function sync(input) {
-        const min = Number(input.min || 0), max = Number(input.max || 100);
-        const ratio = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
-        input.style.setProperty('--cw-fraction', String(Math.min(1, Math.max(0, ratio))));
-    }
+    const ranges = 'input[type="range"]', sync = syncRangeFraction;
     let frame;
     function collect() {
         frame = undefined;
@@ -211,11 +334,9 @@ function bindRanges() {
 export function initializeMotion(context) {
     bindSwitches();
     bindRanges();
-    // Keep shader compilation out of the critical startup path and QQ worker.
-    requestIdleCallback(() => {
-        import('./liquid-controls.js').then(m => m.setupLiquidControls())
-            .catch(error => console.warn('[霜庭] 玻璃控件使用 CSS', error));
-    }, { timeout: 900 });
+    // Mount WebGL2 liquid-glass controls immediately on Stage-1 boot so first paint never flashes dry buttons.
+    void import('./liquid-controls.js').then(m => m.setupLiquidControls())
+        .catch(error => console.warn('[霜庭] 玻璃控件使用 CSS', error));
     const chat = document.querySelector('#chat');
     attachDynamicPills();
     queueMicrotask(attachDynamicPills);

@@ -3,10 +3,11 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
-import { read as readCard, write as writeCard } from '../../SillyTavern/src/character-card-parser.js';
+import { read as readCard, write as writeCard } from '../characters/card.mjs';
 import { loadBackend } from './backend.mjs';
 import { ENDPOINTS } from '../config/endpoints.mjs';
 import { resolveTavernPaths } from '../config/paths.mjs';
+import {managedInstallation,requireManagedEngine} from '../config/managed-execution.mjs';
 
 export const base = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.resolve(base, '../..');
@@ -16,6 +17,7 @@ export const data = paths.qqRuntimeDataDir;
 const children = new Map();
 export const alive = name => Boolean(children.get(name) && children.get(name).exitCode === null);
 export function launch(name, exe, args, cwd, env = process.env) {
+  if(managedInstallation(root))throw Object.assign(Error('托管版本不能由桥接服务直接启动旧 Worker 或任意程序；请使用已验收的宿主执行入口。'),{code:'ENGINE_UNVERIFIED',statusCode:503});
   if (alive(name)) return;
   const out = fs.openSync(path.join(base, `${name}.log`), 'a');
   const child = spawn(exe, args, { cwd, env, windowsHide: true, stdio: ['ignore', out, out] });
@@ -28,6 +30,7 @@ export function launch(name, exe, args, cwd, env = process.env) {
 export async function stop(name) {
   const child = children.get(name);
   if (!child || child.exitCode !== null) return;
+  if(managedInstallation(root)){child.kill();children.delete(name);return;}
   await new Promise(resolve => {
     const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
     killer.on('close', resolve); killer.on('error', resolve);
@@ -118,7 +121,15 @@ export function syncWorkerSecrets(sourceDir = source, dataDir = data, settingsOb
 }
 
 let workerProvider;
+let workerLaunchToken = '';
+function childEnv() {
+  const env = { ...process.env };
+  for (const name of ['TAVERN_BRIDGE_TOKEN','TAVERN_SHUTDOWN_TOKEN','TAVERN_VOICE_TOKEN']) delete env[name];
+  if (workerLaunchToken) env.TAVERN_BRIDGE_TOKEN = workerLaunchToken;
+  return env;
+}
 export function authorizeWorker(binding) {
+  if(managedInstallation(root))throw Object.assign(Error('托管版本旧 Worker 尚未接管独立程序及插件来源，未复制授权资料。'),{code:'ENGINE_UNVERIFIED',statusCode:503});
   const provider = binding.source === 'inherit' ? workerProvider : binding.source;
   if (!['custom','deepseek'].includes(provider)) throw Error('请在 QQ 会话设置中选择 Work 或 DeepSeek。');
   syncWorkerSecrets(source, data, {}, [{ source: provider }]);
@@ -129,11 +140,17 @@ export function authorizeWorker(binding) {
   }
 }
 export function releaseWorker() {
+  if(managedInstallation(root))return;
   fs.rmSync(path.join(data, 'secrets.json'), { force: true });
 }
 
-export async function prepareWorker(bindings, signal) {
+export async function prepareWorker(bindings, signal, credential = '') {
   signal?.throwIfAborted();
+  if(managedInstallation(root)){
+    requireManagedEngine('qq-worker-server',{root});requireManagedEngine('qq-worker-browser',{root});
+    throw Object.assign(Error('托管版本旧 ST Worker 与用户扩展目录的执行隔离尚未验收，暂不启动。'),{code:'ENGINE_UNVERIFIED',statusCode:503});
+  }
+  workerLaunchToken = credential;
   const settings = JSON.parse(fs.readFileSync(path.join(source, 'settings.json'), 'utf8'));
   if (alive('worker-browser') && alive('worker-server')) return;
   workerProvider = settings.oai_settings?.chat_completion_source;
@@ -160,7 +177,7 @@ export async function prepareWorker(bindings, signal) {
   const link = path.join(extensions, 'courtyard-workspace');
   if (!fs.existsSync(link)) fs.symlinkSync(path.join(source, 'extensions/courtyard-workspace'), link, 'junction');
   for (const binding of bindings) provisionBinding(binding);
-  launch('worker-server', process.execPath, [path.join(root, 'SillyTavern/server.js'), '--dataRoot', path.dirname(data), '--port', String(ENDPOINTS.workerPort), '--listen', 'false', '--browserLaunchEnabled', 'false'], path.join(root, 'SillyTavern'));
+  launch('worker-server', process.execPath, [path.join(root, 'SillyTavern/server.js'), '--dataRoot', path.dirname(data), '--port', String(ENDPOINTS.workerPort), '--listen', 'false', '--browserLaunchEnabled', 'false'], path.join(root, 'SillyTavern'), { ...childEnv(), TAVERN_THUMBNAIL_WORKERS: '0' });
   let ready = false;
   for (let i = 0; i < 60; i++) {
     signal?.throwIfAborted();
@@ -175,7 +192,11 @@ export async function prepareWorker(bindings, signal) {
 function startBrowser() {
   const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
   if (!edge) throw Error('未找到 Edge，无法启动后台酒馆执行端。');
-  launch('worker-browser', edge, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', `--user-data-dir=${path.join(base, 'browser-profile')}`, `${ENDPOINTS.workerUrl}/?qq-worker=1`], base);
+  const btok = workerLaunchToken;
+  const workerUrl = btok
+    ? `${ENDPOINTS.workerUrl}/?qq-worker=1&bridgeToken=${encodeURIComponent(btok)}`
+    : `${ENDPOINTS.workerUrl}/?qq-worker=1`;
+  launch('worker-browser', edge, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', `--user-data-dir=${path.join(base, 'browser-profile')}`, workerUrl], base, childEnv());
 }
 
 export function stripProxyEnv(sourceEnv = process.env) {
@@ -188,16 +209,9 @@ export function stripProxyEnv(sourceEnv = process.env) {
   return clean;
 }
 
-export function prepareAdapter(token, backend = loadBackend(base)) {
+export function prepareAdapter(_token, backend = loadBackend(base)) {
   if (backend.mode === 'external' || backend.mode === 'napcat') return;
-  if (alive('qq-adapter')) return;
-  const dir = path.join(base, 'llbot-local-fork');
-  const exe = backend.node;
-  const entry = path.join(dir, 'dist-local/gateway.js');
-  if (!fs.existsSync(exe) || !fs.existsSync(entry)) throw Error('本地 QQ 组件尚未构建，请检查本地后端安装。');
-  launch('qq-adapter', exe, [entry], dir, { ...stripProxyEnv(process.env), TAVERN_QQ_ONEBOT_TOKEN: token,
-    TAVERN_QQ_WS_PORT: new URL(backend.onebotUrl).port || '9192', TAVERN_QQ_UI_PORT: new URL(backend.controlUrl).port || '9191',
-    TAVERN_QQ_FFMPEG: path.join(backend.mediaDir, 'ffmpeg.exe'), TAVERN_QQ_FFPROBE: path.join(backend.mediaDir, 'ffprobe.exe') });
+  throw Error('内置 QQ 适配器已退役，请改用外部 LuckyLilliaBot / OneBot v11 反向 WebSocket 接入。');
 }
 
-export async function reloadWorker(bindings) { await stop('worker-browser'); await stop('worker-server'); await prepareWorker(bindings); }
+export async function reloadWorker(bindings, credential = '') { await stop('worker-browser'); await stop('worker-server'); await prepareWorker(bindings, undefined, credential); }

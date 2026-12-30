@@ -1,11 +1,24 @@
 {
-  "name": "艾维文娜",
-  "version": "v5turbo",
-  "label": "v5 Turbo",
-  "gpt": { "file": "aivenna/艾维文娜v5turbo-e30.ckpt", "bytes": 155313075 },
-  "sovits": { "file": "aivenna/艾维文娜v5turbo_e4_s136_l32.pth", "bytes": 75550459 },
+  "fixtureOnly": true,
+  "name": "本机音色（公开中性示例）",
+  "version": "fixture-only",
+  "label": "Not an installed speaker",
+  "gpt": {
+    "file": "fixtures/not-a-real-voice.ckpt",
+    "bytes": 1
+  },
+  "sovits": {
+    "file": "fixtures/not-a-real-voice.pth",
+    "bytes": 1
+  },
   "presets": {
-    "preview": { "steps": 4, "cfg": 0 },
-    "quality": { "steps": 16, "cfg": 1.3 }
+    "preview": {
+      "steps": 1,
+      "cfg": 1
+    },
+    "quality": {
+      "steps": 2,
+      "cfg": 1
+    }
   }
 }

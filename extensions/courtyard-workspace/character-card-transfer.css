@@ -1,0 +1,36 @@
+/* Scoped to the existing character selector; do not alter the native editor. */
+#cw-card-transfer-entry{
+  width:100%;min-height:36px;margin:0 0 10px;display:block;text-align:center;color:var(--cw-ink,#30243f);
+  background:var(--cw-wash,#f1edf8);border:1px solid var(--cw-line,#ded5ec);border-radius:8px;font-size:13px;font-weight:600;
+}
+#cw-card-transfer-entry:hover,#cw-card-transfer-entry:focus-visible{outline:2px solid var(--cw-accent,#7661a4);outline-offset:1px}
+.cw-card-transfer{
+  box-sizing:border-box;max-width:min(760px,calc(100vw - 24px));width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:22px;
+  border:1px solid var(--cw-line,#dcd3ea);border-radius:17px;color:var(--cw-ink,#30243f);background:var(--cw-surface,#fdfbff);box-shadow:0 24px 72px #21132d40;
+  line-height:1.5;font-size:14px;
+}
+.cw-card-transfer::backdrop{background:#1c132d66;backdrop-filter:blur(3px);}
+.cw-card-transfer-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.cw-card-transfer-head h2{font-size:21px;margin:0;color:inherit;line-height:1.25}
+.cw-card-transfer-intro{font-size:13px;color:var(--cw-muted,#685e77);margin:12px 0 18px }
+.cw-card-transfer-content{display:grid;grid-template-columns:225px minmax(0,1fr);gap:22px;}
+.cw-card-transfer-aside{display:flex;flex-direction:column;gap:10px;min-width:0;align-items:stretch;padding:12px;border:1px solid var(--cw-line,#ded5eb);border-radius:12px;background:var(--cw-wash,#f4f0fa)}
+.cw-card-transfer-img,.cw-card-transfer-placeholder{width:100%;height:155px;object-fit:contain;display:grid;place-items:center;background:var(--cw-surface,#fff);border:1px solid var(--cw-line,#ded5eb);border-radius:9px;font-size:12px;color:var(--cw-muted,#685e77);text-align:center;}
+.cw-card-transfer [hidden]{display:none!important}
+.cw-card-transfer-filename,.cw-card-transfer-version,.cw-card-transfer-meta,.cw-card-transfer-mode{margin:0;overflow-wrap:anywhere;}
+.cw-card-transfer-filename{font-weight:600;line-height:1.25}
+.cw-card-transfer-version,.cw-card-transfer-mode{color:var(--cw-accent,#755f9c);font-size:12px;font-weight:700}
+.cw-card-transfer-meta{font-size:12px;color:var(--cw-muted,#685e77)}
+.cw-card-transfer-fields{display:flex;flex-direction:column;gap:12px;min-width:0}
+.cw-card-transfer-field{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;box-sizing:border-box;font-size:13px;font-weight:600;}
+.cw-card-transfer-value{box-sizing:border-box;width:100%;padding:8px 10px;color:inherit;background:var(--cw-surface,#fff);border:1px solid var(--cw-line,#dcd3ea);border-radius:8px;resize:vertical;font:inherit;font-weight:400;line-height:1.45;}
+.cw-card-transfer-value:read-only{background:var(--cw-wash,#f4f0fa);}
+.cw-card-transfer-value:focus-visible{outline:2px solid var(--cw-accent,#7661a4)}
+.cw-card-transfer-more{padding:6px 0;color:inherit}.cw-card-transfer-more summary{cursor:pointer;font-size:13px;color:var(--cw-accent,#755f9c)}
+.cw-card-transfer-more label{margin-top:10px}
+.cw-card-transfer-footer{display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--cw-line,#ded5ea);padding-top:14px;margin-top:18px}
+.cw-card-transfer-status{margin:0 auto 0 0;flex:1 1 250px;color:var(--cw-muted,#685e77);font-size:13px;overflow-wrap:anywhere}
+.cw-card-transfer-status.error{color:#9b3448}
+.cw-card-transfer button{min-height:40px;box-sizing:border-box;border-radius:8px;font-size:13px;padding:7px 12px;white-space:normal;}
+.cw-card-transfer button:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:620px){.cw-card-transfer{padding:16px}.cw-card-transfer-content{grid-template-columns:1fr;gap:14px}.cw-card-transfer-aside{display:grid;grid-template-columns:100px minmax(0,1fr);gap:8px 12px}.cw-card-transfer-aside>button{grid-column:1/-1}.cw-card-transfer-img,.cw-card-transfer-placeholder{height:105px;grid-row:2/span 4}.cw-card-transfer-mode{grid-column:2}.cw-card-transfer-footer button{flex:1 1 auto}}

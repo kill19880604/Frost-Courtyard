@@ -1,0 +1,28 @@
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';
+const fail=(text)=>Object.assign(Error(text),{statusCode:403});
+const hash=x=>createHash('sha256').update(x).digest('hex');
+const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),exact=(o,k)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===k.length&&k.every(x=>Object.hasOwn(o,x));
+const same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
+const inside=(a,b)=>{const r=path.relative(a,b);return !path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep);};
+const leaf=x=>typeof x==='string'&&x.length>=1&&x.length<=180&&!/[\\/:*?"<>|\x00-\x1f]|^[. ]|[. ]$/u.test(x)&&!/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x);
+const ordinary=(p,dir=true)=>{const st=fs.lstatSync(p);if(!same(fs.realpathSync.native(p),path.resolve(p))||st.isSymbolicLink()||(dir?!st.isDirectory():!st.isFile()||st.nlink!==1))throw fail('本机媒体验收路径不是固定普通路径。');return st;};
+export function parseLocalMediaQualification(q,{profile,desktopTopology,releaseId,storageRoot}={}){
+ if(q===undefined)return null;
+ if(profile!=='synthetic'||desktopTopology!=='native-no-st'||q?.schema!==1||q.kind!=='local-media-qualification-v1'||q.releaseId!==releaseId||!hex(q.reviewSha256)||!exact(q,['schema','kind','releaseId','reviewSha256','ownerStorageRoot','image','voice'])||typeof q.ownerStorageRoot!=='string'||!path.isAbsolute(q.ownerStorageRoot)||q.ownerStorageRoot.startsWith('\\\\')||!same(path.resolve(q.ownerStorageRoot),q.ownerStorageRoot))throw fail('本机媒体验收许可不属于当前合成安装。');
+ const i=q.image,v=q.voice,r=v?.reference;if(!exact(i,['engine','recipeSha256','assets'])||typeof i.engine!=='string'||!hex(i.recipeSha256)||!Array.isArray(i.assets)||i.assets.length!==3||new Set(i.assets.map(a=>a?.kind)).size!==3||i.assets.some(a=>!exact(a,['kind','name','bytes','sha256'])||!['model','encoder','vae'].includes(a.kind)||!leaf(a.name)||!a.name.endsWith('.safetensors')||!Number.isSafeInteger(a.bytes)||a.bytes<1||!hex(a.sha256)))throw fail('本轮绘图权重或参数未精确确认。');
+ if(!exact(v,['text','mode','speed','reference'])||typeof v.text!=='string'||v.text.length<1||v.text.length>300||/[\x00-\x1f]/u.test(v.text)||!['preview','quality'].includes(v.mode)||!Number.isFinite(v.speed)||v.speed<.5||v.speed>2||!exact(r,['id','file','bytes','sha256','text'])||!leaf(r.id)||!leaf(r.file)||!r.file.endsWith('.wav')||!Number.isSafeInteger(r.bytes)||r.bytes<44||r.bytes>10*1024*1024||!hex(r.sha256)||typeof r.text!=='string'||r.text.length<1||r.text.length>500)throw fail('本轮语音或参考原件未精确确认。');
+ for(const p of [path.join(q.ownerStorageRoot,'Models'),path.join(q.ownerStorageRoot,'Library','References','Voice')])if(inside(p,storageRoot)||inside(storageRoot,p))throw fail('真实原件不能是合成资料目录。');return Object.freeze(structuredClone(q));
+}
+export function qualificationComfyHeaders(env=process.env){const token=env.TAVERN_QUALIFICATION_COMFY_TOKEN;return hex(token)?{'X-Frost-Qualification-Comfy':token}:{};}
+// Never expose private sample text/paths, model hashes or approval record to the browser.
+export function qualificationDrawingCatalog(q){const options={model:[],encoder:[],vae:[]};for(const a of q.image.assets)options[a.kind]=[{name:a.name,label:a.name,registered:true}];return {available:true,partial:false,engines:{[q.image.engine]:options},source:'qualification-approved-assets-only',engineStarted:false,reason:'只列出本次明确授权的本地三件绘图权重；尚未启动引擎。'};}
+export function acceptsQualificationRecipe(q,kind,spec){
+ if(kind==='image')return spec?.engine===q.image.engine&&Object.entries({model:'model',encoder:'encoder',vae:'vae'}).every(([field,k])=>spec[field]===q.image.assets.find(a=>a.kind===k)?.name)&&!spec.loras?.length&&!spec.references?.length&&hash(JSON.stringify(spec))===q.image.recipeSha256;
+ return kind==='voice'&&spec?.text===q.voice.text&&spec.mode===q.voice.mode&&spec.speed===q.voice.speed;
+}
+export function qualificationBudget(root,q,kind,requestId,spec){
+ if(!acceptsQualificationRecipe(q,kind,spec)||!['image','voice'].includes(kind)||!/^[a-f0-9-]{36}$/i.test(requestId))throw fail('本机媒体验收只允此前明确指定的一图一音配方。');
+ const local=path.dirname(path.dirname(path.dirname(path.dirname(root)))),state=path.join(local,'Frost Courtyard QA','ManagedState',q.releaseId);ordinary(state);const stateFile=path.join(state,'.frost-managed-state-v2.json');ordinary(stateFile,false);const m=JSON.parse(fs.readFileSync(stateFile,'utf8'));if(m.schema!==2||m.purpose!=='fresh-program-browser-state'||m.profile!=='synthetic'||m.stateId!==q.releaseId)throw fail('本次验收没有独立普通状态目录。');
+ const f=path.join(state,'.local-media-qualification-'+kind+'.json');return {used:()=>fs.existsSync(f),consume(){let fd;try{fd=fs.openSync(f,'wx');fs.writeFileSync(fd,JSON.stringify({schema:1,kind,requestId,reviewSha256:q.reviewSha256,recipeSha256:hash(JSON.stringify(spec)),consumed:true}));fs.fsyncSync(fd);}catch{throw fail('本次媒体验收名额已用或未能确认，不再发起。');}finally{if(fd!==undefined)fs.closeSync(fd);}}};
+}
+export function qualificationUsed(root,q,kind){if(!['image','voice'].includes(kind))throw fail('未知媒体实测种类。');const local=path.dirname(path.dirname(path.dirname(path.dirname(root)))),state=path.join(local,'Frost Courtyard QA','ManagedState',q.releaseId);ordinary(state);const marker=path.join(state,'.frost-managed-state-v2.json');ordinary(marker,false);const m=JSON.parse(fs.readFileSync(marker,'utf8'));if(m.schema!==2||m.purpose!=='fresh-program-browser-state'||m.profile!=='synthetic'||m.stateId!==q.releaseId)throw fail('媒体实测状态标记不一致。');const f=path.join(state,'.local-media-qualification-'+kind+'.json');try{fs.lstatSync(f);}catch(e){if(e.code==='ENOENT')return false;throw e;}ordinary(f,false);return true;}

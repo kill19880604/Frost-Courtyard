@@ -1,6 +1,11 @@
 """Download the v5 Turbo base and the shared components used by both presets."""
 from pathlib import Path
 import hashlib
+import os
+
+_ROOT = Path(__file__).resolve().parents[2]
+if os.getenv('FROST_MANAGED_INSTALL') == '1' or os.getenv('FROST_MANAGED_STORAGE') or any((_ROOT / name).exists() for name in ('frost-install-v2.json', '.frost-program-v2.json', '.frost-distribution.json', 'frost-execution-v2.json')):
+    raise RuntimeError('托管语音权重下载器尚未取得独立运行及模型数据写入批准。')
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / 'GPT-SoVITS' / 'GPT_SoVITS' / 'pretrained_models'
 FILES = {

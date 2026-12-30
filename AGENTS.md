@@ -1,5 +1,7 @@
 # 霜庭酒馆（Frost-Courtyard）协作与维护规范
 
+**本机工作树是新根内 Source，不是旧 AI-Tavern 或正式 App。** 先读 [当前任务](docs/CURRENT.md)。修改存储、发布或交接规则时，另运行 `tools/check-storage.ps1`；需要验证真实入口时加入 `-IncludeDesktop`（隔离账号和端口）。不得从私有原始工作树或正式账号取测试输入。
+
 > 本文件位于项目根目录，面向所有 AI 编码助手（GPT / Codex / Antigravity / Claude 等）与人工维护者。**开始修改本项目前须先阅读本文件，完成任何维护或功能改动后必须按本文规定更新文档。**
 
 ---

@@ -1,0 +1,3 @@
+import {maintenanceFields} from '../adapters/native-maintenance-link.mjs';
+export const nativeMaintenanceRoutes=Object.freeze(Object.fromEntries(Object.entries(maintenanceFields).map(([op,fields])=>['maintenance-'+op,fields])));
+export function createNativeMaintenanceRoutes(link){return (name,b)=>{if(!link)throw Object.assign(Error('当前窗口未连接受管任务和模型后台。'),{status:503,code:'native-maintenance'});const keys=nativeMaintenanceRoutes[name];if(!keys)throw Object.assign(Error('未知维护入口。'),{status:404});return link(name.slice('maintenance-'.length),Object.fromEntries(keys.filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])));};}

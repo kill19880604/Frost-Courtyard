@@ -1,4 +1,4 @@
-import { completeDrawing, drawingModelId } from './drawing-model.js';
+import { completeDrawing, createDrawingSession, drawingModelId } from './drawing-model.js';
 import { classifyOutfitIntent } from './drawing-conflicts.js';
 import {
     formatActiveLoras, formatArchiveCharacters, formatMotifRule, formatOutfitSelection,
@@ -158,7 +158,7 @@ export async function writeDrawingPrompt(ctx, {
         对话背景: background, 画幅参考: aspect, 已有正向前缀: prefix,
         ...(existingPrompt && conflictRepairGuide ? { 当前提示词: existingPrompt } : {}),
     };
-    const model = drawingModelId(ctx);
+    const model = drawingModelId(ctx), session = createDrawingSession(ctx);
     const started = Date.now();
     const fullBody = /全身|主视图|正视图|三视图|\bfull[- ]body\b|\bturnaround\b/i.test(userText);
     const canSearch = Boolean(search) && !/(?:不要|请勿|不用|无需|禁止|别)(?:再)?\s*(?:联网|上网|搜索|查资料)|\b(?:do not|don't) (?:search|browse)\b/i.test(userText);
@@ -186,7 +186,7 @@ export async function writeDrawingPrompt(ctx, {
             ...images.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } })),
         ] : payload;
         if (drawingModelId(ctx) !== model) throw Error('主模型已切换，请重新写提示词。');
-        const reply = await completeDrawing(ctx, { systemPrompt: rules.join('\n\n'), prompt: [{ role: 'user', content }], signal });
+        const reply = await completeDrawing(ctx, { systemPrompt: rules.join('\n\n'), prompt: [{ role: 'user', content }], signal, session });
         signal?.throwIfAborted();
         if (typeof reply !== 'string' || !reply.trim()) throw Error('主模型没有返回绘图提示词。');
         const imagePlan = canFindImages && drawingImageQuery(reply);

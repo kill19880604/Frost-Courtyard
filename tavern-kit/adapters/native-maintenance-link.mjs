@@ -1,0 +1,23 @@
+// The normal native owner uses the existing Bridge's domain services. No browser
+// CORS/token exposure, arbitrary URL proxy, extra listener, or legacy ST server.
+import {timingSafeEqual} from 'node:crypto';
+const prefix='/_native-backend/v1/maintenance/',health='/_native-backend/v1/health',hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const fail=(status,message)=>Object.assign(Error(message),{status,statusCode:status,code:'native-maintenance'});
+const grantOK=g=>hex(g?.token)&&typeof g?.runId==='string'&&/^[a-zA-Z0-9_.-]{1,128}$/.test(g.runId);
+export const maintenanceFields=Object.freeze({'task-list':[],'task-cancel':['id','confirmed'],'task-retry':['taskId','stepId','confirmed'],'runtime-info':[],'diagnose':['symptom','jobId','taskId'],'gpu-reconcile':['confirmed'],'model-overview':[],'model-download':['asset','confirmed'],'model-download-status':[],'model-download-cancel':['confirmed'],'model-unload':['confirmed'],'space-list':[],'space-remove':['ids','confirmed']});
+export function maintenanceTaskVisible(t,activeQQ){return !!t&&(t.channel==='web'?(!t.origin?.account||t.origin.account==='default-user'):!!activeQQ&&t.channel==='qq'&&t.origin?.account===activeQQ);}
+export function safeMaintenanceTask(t){const {scope,...rest}=t;return {...rest,steps:(t.steps||[]).map(({payload,...step})=>step)};}
+const bodyOK=(op,b)=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).every(k=>maintenanceFields[op].includes(k));
+function authorized(req,g){const t=req.headers['x-frost-native-backend'];return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)&&req.headers.host==='127.0.0.1:'+req.socket.localPort&&!['origin','cookie','referer','sec-fetch-site'].some(k=>req.headers[k]!==undefined)&&hex(t)&&timingSafeEqual(Buffer.from(t,'hex'),Buffer.from(g.token,'hex'))&&req.headers['x-frost-native-run']===g.runId;}
+async function bounded(stream,max){const chunks=[];let n=0;for await(const chunk of stream){n+=chunk.length;if(n>max)throw fail(413,'本机维护数据超过限制。');chunks.push(chunk);}try{return JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{throw fail(400,'本机维护数据格式不正确。');}}
+function reply(res,status,v){if(!res.destroyed){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(v));}}
+export function createNativeMaintenanceBackplane({grant,synthetic,invoke}){
+ if(!grantOK(grant)||typeof synthetic!=='boolean'||typeof invoke!=='function')throw fail(503,'未核定当前维护后台身份。');
+ return Object.freeze({async handle(req,res){const p=String(req.url??'');if(!p.startsWith(prefix))return false;
+   try{if(!authorized(req,grant))throw fail(403,'仅允许当前原生桌面维护。');const op=p.slice(prefix.length);if(req.method!=='POST'||!Object.hasOwn(maintenanceFields,op))throw fail(404,'没有这个维护操作。');if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']??'')||req.headers['content-encoding'])throw fail(415,'仅接受JSON。');const b=await bounded(req,65536);if(!bodyOK(op,b))throw fail(400,'维护操作含外部字段。');reply(res,200,{runId:grant.runId,data:await invoke(op,b)});}
+   catch(e){const status=Number.isInteger(e.status)&&e.status>=400&&e.status<600?e.status:Number.isInteger(e.statusCode)&&e.statusCode>=400&&e.statusCode<600?e.statusCode:503;reply(res,status,{runId:grant.runId,error:status<500?String(e.message).slice(0,240):'本机维护后台未完成该操作。'});}return true;}});
+}
+export function createNativeMaintenanceLink({grant,port,synthetic,fetcher=fetch}){
+ if(!grantOK(grant)||!Number.isInteger(port)||port<1024||port>65535||typeof synthetic!=='boolean')throw fail(503,'缺少当前维护后台。');const origin='http://127.0.0.1:'+port,headers={'X-Frost-Native-Backend':grant.token,'X-Frost-Native-Run':grant.runId};
+ return async(op,b={})=>{if(!Object.hasOwn(maintenanceFields,op)||!bodyOK(op,b))throw fail(400,'维护操作参数不允许。');const signal=AbortSignal.timeout(30000),h=await fetcher(origin+health,{headers,signal,redirect:'error',cache:'no-store'});if(!h.ok||!h.body)throw fail(503,'没有当前受管后台。');const identity=await bounded(h.body,65536);if(identity.appIdentity!=='frost-native-bridge'||identity.protocol!==1||identity.runId!==grant.runId||identity.synthetic!==synthetic)throw fail(409,'维护后台启动身份改变。');const r=await fetcher(origin+prefix+op,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(b),signal,redirect:'error',cache:'no-store'});const v=await bounded(r.body,4*1024*1024);if(v.runId!==grant.runId)throw fail(409,'维护结果属于其他启动代次。');if(!r.ok)throw fail(r.status,String(v.error||'维护操作未完成。').slice(0,240));return v.data;};
+}

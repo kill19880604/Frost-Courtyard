@@ -1,0 +1,120 @@
+/* Independent-DOM binding layer only; layout, paint, fonts, motion and
+ * responsive rules come from the original Frost bundle.css (studio.css,
+ * desktop.css, workbench.css, etc.) loaded immediately before this file.
+ * Copyright Frost Courtyard contributors, AGPL-3.0.
+ * Former SillyTavern base markup supplied these small flex/reset rules; no
+ * former script/service or CSS selector replacement is needed. */
+html:has(> body.cw-frost-shell),body.cw-frost-shell {height:100%;width:100%;min-height:0;max-width:100%;margin:0;overflow:hidden;}
+html body.cw-frost-shell {--topBarBlockSize:var(--cw-window-bar);--SmartThemeBodyColor:var(--cw-ink);--SmartThemeBorderColor:var(--cw-line);--SmartThemeEmColor:var(--cw-muted);--SmartThemeQuoteColor:var(--cw-quote);--black30a:rgb(0 0 0 / 30%);--white30a:rgb(255 255 255 / 30%);}
+html body.cw-frost-shell [hidden] {display:none!important;}
+html body.cw-frost-shell #top-settings-holder p.cw-frost-qa-status {display:none!important;}
+html body.cw-frost-shell #top-settings-holder {align-items:stretch;max-width:none;}
+html body.cw-frost-shell #top-settings-holder > .cw-nav-group:last-of-type {margin-top:auto;}
+html body.cw-frost-shell #top-settings-holder .cw-nav-entry {max-width:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:flex-start;}
+html body.cw-frost-shell .cw-nav-config summary {list-style:none;cursor:pointer;}
+html body.cw-frost-shell .cw-nav-config summary::-webkit-details-marker {display:none;}
+html body.cw-frost-shell .cw-nav-config summary[aria-disabled=true] {cursor:not-allowed;opacity:.55;}
+html body.cw-frost-shell .cw-frost-config-entries {display:flex;flex-direction:column;gap:1px;}
+html body.cw-frost-shell .cw-frost-config-entries .cw-nav-subentry {padding-inline-start:24px;}
+html body.cw-frost-shell #cw-main-stage {height:auto;width:auto;}
+html body.cw-frost-shell #sheld {grid-template-rows:var(--cw-head-span) minmax(0,1fr) auto;}
+html body.cw-frost-shell #courtyard-header {padding-inline-start:12px;padding-inline-end:12px;min-width:0;}
+html body.cw-frost-shell.cw-tauri-desktop #courtyard-header {padding-inline-end:clamp(99px,8.5vw,137px);}
+html body.cw-frost-shell #cw-frost-back-chat,#cw-frost-back-page {display:contents;}
+html body.cw-frost-shell #cw-character-name {width:100%;}
+html body.cw-frost-shell #cw-character-name h1,html body.cw-frost-shell #cw-frost-page-title h1 {font-size:var(--cw-type-title)!important;font-weight:660;margin:0;line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+html body.cw-frost-shell #cw-header-model-slot {flex:0 1 auto;min-width:0;max-width:100%;display:flex;align-items:center;}
+html body.cw-frost-shell #cw-header-model-slot:empty {display:none;}
+html body.cw-frost-shell #cw-header-actions-slot {flex:none;display:flex;align-items:center;gap:5px;}
+html body.cw-frost-shell #cw-header-actions-slot:empty {display:none;}
+html body.cw-frost-shell #cw-inspector-slot:empty {display:none;}
+html body.cw-frost-shell #cw-frost-inspector-body {flex:1;min-height:0;overflow:auto;}
+html body.cw-frost-shell #cw-inspector-slot {min-width:0;width:100%;}
+html body.cw-frost-shell .cw-native-badge {flex:none;position:absolute;bottom:-6px;right:14px;font-size:var(--cw-type-note)!important;line-height:1.15;padding:1px 6px;border-radius:6px;background:var(--cw-surface-solid);color:var(--cw-muted);z-index:2;pointer-events:none;}
+html body.cw-frost-shell #cw-character-avatar {display:grid;place-items:center;overflow:hidden;}
+html body.cw-frost-shell #cw-character-avatar img {width:100%;height:100%;object-fit:cover;}
+html body.cw-frost-shell #chat {display:flex;flex-direction:column;align-items:center;min-height:0;max-height:100%;overflow:auto;}
+html body.cw-frost-shell #cw-frost-chat-content {width:100%;min-width:0;}
+html body.cw-frost-shell #cw-frost-chat-content #page-content {width:100%;min-width:0;}
+html body.cw-frost-shell #cw-frost-chat-content #status {font-size:var(--cw-type-note)!important;margin-block:0 8px;min-height:0;}
+/* Normal successful status remains accessible, without permanently replacing
+   the original reading area with a prose diagnostic banner. */
+html body.cw-frost-shell #cw-frost-chat-content #status:not([data-error]) {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+html body.cw-frost-shell #cw-frost-chat-content #status[data-error] {width:min(100%,var(--cw-reading-width));color:var(--cw-muted);margin-inline:auto;}
+html body.cw-frost-shell #form_sheld {display:flex;flex-direction:column;align-items:center;gap:2px;}
+html body.cw-frost-shell #cw-conversation-actions-slot:empty {display:none;}
+html body.cw-frost-shell #cw-chat-composer-slot {width:100%;min-width:0;}
+html body.cw-frost-shell #cw-frost-idle-composer {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;width:100%;color:var(--cw-muted);}
+html body.cw-frost-shell #cw-frost-idle-composer .cw-button {flex:none;padding:5px 8px;border:none;background:transparent;box-shadow:none;}
+html body.cw-frost-shell #cw-frost-idle-composer>.cw-primary {width:36px;min-height:36px;border-radius:9px;background:var(--cw-primary-glass);color:white;opacity:.45;}
+html body.cw-frost-shell .cw-frost-idle-left {display:flex;align-items:center;gap:5px;flex:none;}
+html body.cw-frost-shell .cw-frost-idle-copy {font-size:var(--cw-type-note)!important;flex:1;text-align:center;}
+html body.cw-frost-shell.cw-home #page-content>.cw-home-layout {display:grid;min-height:0;max-height:none;margin-inline:auto;overflow:visible;}
+html body.cw-frost-shell .cw-home-recents .welcomeHeader {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+html body.cw-frost-shell .cw-home-recents .recentChat {display:flex;align-items:center;gap:13px;min-width:0;}
+html body.cw-frost-shell .cw-home-recents .recentChat .avatar {width:50px;height:50px;flex:0 0 50px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--cw-wash);}
+html body.cw-frost-shell :is(.recentChat .avatar,.cw-recent-rail-icon,#cw-character-avatar) img {object-fit:cover;width:100%;height:100%;}
+html body.cw-frost-shell .recentChatInfo {display:flex;flex-direction:column;min-width:0;flex:1;gap:7px;}
+html body.cw-frost-shell .chatNameContainer {display:flex;min-width:0;align-items:center;gap:7px;flex-wrap:wrap;}
+html body.cw-frost-shell .chatNameContainer .chatName {flex:0 1 auto;min-width:0;font-size:var(--cw-type-body)!important;overflow:hidden;text-overflow:ellipsis;}
+html body.cw-frost-shell .chatNameContainer .cw-frost-recent-file {flex:1;min-width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--cw-type-note)!important;color:var(--cw-muted);}
+html body.cw-frost-shell .chatNameContainer .chatDate {color:var(--cw-muted);font-size:var(--cw-type-note)!important;}
+html body.cw-frost-shell .chatMessage {color:var(--cw-ink);font-size:var(--cw-type-body);white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
+html body.cw-frost-shell .cw-home-recents .cw-recent-open {align-self:flex-end;}
+html body.cw-frost-shell .cw-home-recents .cw-button,.cw-home-tools .cw-button {white-space:normal;}
+html body.cw-frost-shell .cw-workbench-body {min-height:0;overflow:auto;}
+html body.cw-frost-shell #cw-frost-page-stage {background:var(--cw-reading-surface);color:var(--cw-ink);border-radius:var(--cw-window-radius);z-index:2;}
+html body.cw-frost-shell #cw-frost-page-stage>.cw-page-heading {min-height:var(--cw-window-bar);flex-wrap:nowrap;}
+html body.cw-frost-shell #cw-frost-page-stage .cw-workbench-body>#page-content {display:grid;gap:14px;width:100%;min-width:0;}
+html body.cw-frost-shell #cw-frost-page-stage #status {min-height:0;color:var(--cw-muted);font-size:var(--cw-type-note)!important;margin:0 0 12px;}
+html body.cw-frost-shell #cw-frost-page-stage #status:empty {display:none;}
+html body.cw-frost-shell #cw-frost-page-stage #status[data-error] {font-weight:650;color:#943748;}
+html body.cw-frost-shell .cw-native-search input,.cw-frost-shell .cw-native-search textarea,.cw-frost-shell .cw-native-search select {max-width:100%;min-width:0;}
+html body.cw-frost-shell.cw-native-blur-custom {--cw-glass-blur:blur(calc(1.5px * var(--blurStrength,10))) saturate(114%);--cw-glass-raised-blur:blur(calc(2px * var(--blurStrength,10))) saturate(1.3);}
+html body.cw-frost-shell.no-blur {--cw-glass-blur:none;--cw-glass-raised-blur:none;--cw-sheet-blur:none;}
+html body.cw-frost-shell[data-cw-portrait-motion="speaking"] .cw-brand-emblem>.cw-portrait {animation:cw-frost-portrait-breathe 1.35s ease-in-out infinite;}
+html body.cw-frost-shell[data-cw-portrait-motion="idle"] .cw-brand-emblem>.cw-portrait {animation:cw-frost-portrait-breathe 3.8s ease-in-out infinite;}
+@keyframes cw-frost-portrait-breathe {0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.5px) scale(1.028)}}
+@media(prefers-reduced-motion:reduce){body.cw-frost-shell .cw-portrait{animation:none!important;}}
+body.cw-frost-shell.reduced-motion .cw-portrait {animation:none!important;}
+@media(max-width:1024px){html body.cw-frost-shell #cw-header-actions-slot {gap:2px;}html body.cw-frost-shell #cw-character-name h1 {max-width:100%;}}
+@media(max-width:720px){
+ html body.cw-frost-shell #top-settings-holder {gap:5px;padding-inline:6px;}
+ html body.cw-frost-shell #top-settings-holder .cw-nav-entry {justify-content:center;padding-inline:5px;}
+ html body.cw-frost-shell #top-settings-holder .cw-nav-config .cw-nav-subentry {padding-inline:5px;}
+ html body.cw-frost-shell #top-settings-holder .cw-frost-config-entries .cw-nav-subentry > span {display:none;}
+ html body.cw-frost-shell #cw-header-model-slot {min-width:0;}
+ html body.cw-frost-shell #cw-frost-idle-composer .cw-frost-idle-copy {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+ html body.cw-frost-shell #cw-frost-page-stage .cw-workbench-body {padding:12px;}
+ html body.cw-frost-shell .cw-home-recents .recentChat {gap:7px;padding:10px;}
+ html body.cw-frost-shell .cw-home-recents .recentChat .avatar {width:35px;height:35px;flex-basis:35px;}
+}
+
+html body.cw-frost-shell #cw-frost-idle-controls {display:flex;justify-content:space-between;align-items:center;width:min(100%,var(--cw-reading-width));padding-inline:3px;gap:8px;}
+html body.cw-frost-shell #cw-frost-idle-controls .cw-button {min-height:30px;box-shadow:none;background:transparent;border:0;color:var(--cw-muted);padding:5px 8px;}
+html body.cw-frost-shell .cw-frost-idle-search {display:flex;gap:6px;align-items:center;font-size:var(--cw-type-note)!important;color:var(--cw-muted);}
+html body.cw-frost-shell .cw-frost-idle-search strong {color:var(--cw-ink);font-weight:650;}
+html body.cw-frost-shell .cw-frost-idle-search input {margin:0;}
+
+/* Original welcomePanel.html recent card control structure. Native receives
+ * account-scoped action callbacks; old compact icon controls keep their labels. */
+html body.cw-frost-shell #chat .cw-home-recents .welcomeRecent {width:100%;min-width:0;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChatList {display:grid;gap:8px;max-width:100%;min-width:0;}
+html body.cw-frost-shell #chat .cw-home-recents .welcomeShortcuts {display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:flex-end;}
+html body.cw-frost-shell #chat .cw-home-recents .welcomeShortcuts .menu_button {display:flex;align-items:center;gap:5px;white-space:nowrap;min-height:34px;padding:5px 9px;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat {position:relative;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .recentChatPinned {position:absolute;top:4px;left:7px;color:var(--cw-accent);height:14px;width:14px;pointer-events:none;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .recentChatPinned>.cw-icon {width:14px;height:14px;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatName {flex:1 1 140px;display:flex;align-items:baseline;gap:4px;min-width:0;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .characterName {flex:none;font-weight:650;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .cw-frost-recent-file {flex:1 1 auto;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatActions {display:flex;align-items:center;gap:4px;margin-left:auto;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatActions .menu_button {min-width:36px;min-height:36px;width:36px;padding:6px;display:grid;place-items:center;flex:none;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatActions .menu_button>.cw-icon {width:17px;height:17px;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatActions .pinChat.active {color:var(--cw-accent);background:var(--cw-soft-lens);}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatMessageContainer {display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatStats {flex:none;display:flex;align-items:center;gap:8px;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .counterBlock {display:flex;gap:3px;align-items:center;}
+html body.cw-frost-shell #chat .cw-home-recents .recentChat .counterBlock .cw-icon {width:13px;height:13px;}
+@media(max-width:720px){html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatActions .menu_button {min-width:40px;min-height:40px;width:40px;}html body.cw-frost-shell #chat .cw-home-recents .welcomeShortcuts{justify-content:flex-start;}html body.cw-frost-shell #chat .cw-home-recents .recentChat .chatName {flex-basis:100%;}}
+

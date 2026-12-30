@@ -19,6 +19,23 @@ function fixture(t) {
   t.after(() => bot.stop()); bot.connect(); return { bot, sockets, urls, received };
 }
 async function login(socket) { socket.open(); socket.reply(socket.sent[0], { user_id: '12345678' }); await setImmediate(); }
+test('events arriving before login wait for the verified account and never cross reconnects', async t => {
+  const h = fixture(t), socket = h.sockets[0];
+  const msg = (id, self_id = 12345678) => ({post_type:'message', self_id, message_id:id, message:[]});
+  socket.open();
+  socket.message(msg(1)); socket.message(msg(2, 99999));
+  assert.equal(h.received.length, 0);
+  socket.reply(socket.sent[0], {user_id:12345678});
+  socket.message(msg(3));
+  await setImmediate();
+  assert.deepEqual(h.received.map(e => e.message_id), [1, 3]);
+  h.bot.stop(); h.bot.connect();
+  const second = h.sockets[1];
+  second.open(); second.message(msg(4));
+  h.bot.stop(); h.bot.connect();
+  await login(h.sockets[2]);
+  assert.deepEqual(h.received.map(e => e.message_id), [1, 3]);
+});
 test('configurable forward WebSocket preserves path and authenticates without coupling to LLBot', async t => {
   const h = fixture(t); await login(h.sockets[0]);
   assert.equal(new URL(h.urls[0]).pathname, '/onebot'); assert.equal(new URL(h.urls[0]).searchParams.get('access_token'), 'test-token');

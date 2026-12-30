@@ -1,0 +1,162 @@
+.cw-native-voice-message{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-block:.4rem}.cw-native-voice-message button,.cw-speech-input-row button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.35rem}.cw-native-voice-message button[hidden]{display:none}.cw-native-voice-message audio{width:min(100%,22rem);min-height:44px}.cw-speech-input-box{display:grid;gap:.35rem}.cw-speech-input-row{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem}.cw-speech-input-box label{display:flex;align-items:center;gap:.4rem;min-height:44px;width:max-content;max-width:100%}.cw-speech-hold{touch-action:none;user-select:none}.cw-speech-hold[data-recording="true"]{outline:2px solid currentColor;outline-offset:2px}.cw-native-voice-message [data-error]{font-weight:600}
+/* Original voice.css inspector styles, adapted only to native mount. */
+.cw-native-voice-inspector {
+  display: block;
+  color: var(--cw-ink);
+  text-shadow: none;
+}
+
+.cw-native-voice-inspector .cw-voice-content {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.cw-native-voice-inspector :is(p, label, details) {
+  margin: 0;
+}
+
+.cw-native-voice-inspector .cw-voice-note {
+  font-size: var(--cw-type-note) !important;
+  line-height: 1.65;
+  color: var(--cw-muted);
+  overflow-wrap: anywhere;
+}
+
+.cw-native-voice-inspector :is(label, summary) {
+  display: block;
+  font-size: var(--cw-type-body) !important;
+  line-height: 1.5;
+}
+
+.cw-native-voice-inspector .cw-voice-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cw-native-voice-inspector :is(textarea, select, input[type='file']) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--cw-ink);
+}
+
+.cw-native-voice-inspector textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.cw-native-voice-inspector select {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+.cw-native-voice-inspector .cw-mode-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cw-native-voice-inspector .cw-mode-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--cw-wash);
+}
+
+.cw-native-voice-inspector .cw-mode {
+  min-height: 40px;
+  min-width: 64px;
+  justify-content: center;
+}
+
+.cw-native-voice-inspector .cw-mode[aria-pressed='true'] {
+  background: var(--cw-surface);
+  color: var(--cw-accent);
+  box-shadow: 0 2px 6px rgb(65 37 80 / 12%);
+}
+
+.cw-native-voice-inspector .cw-voice-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.cw-native-voice-inspector .cw-voice-actions > button {
+  min-height: 44px;
+  justify-content: center;
+}
+
+.cw-native-voice-inspector .cw-voice-actions > [hidden] {
+  display: none !important;
+}
+
+.cw-native-voice-inspector .cw-voice-settings {
+  padding-block: 16px;
+  border-block: 1px solid var(--cw-line);
+}
+
+.cw-native-voice-inspector .cw-voice-check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+  min-height: 44px;
+}
+
+.cw-native-voice-inspector .cw-voice-check input {
+  margin: 0;
+  accent-color: var(--cw-accent);
+}
+
+.cw-native-voice-inspector summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+
+.cw-native-voice-inspector .cw-voice-reference[open] {
+  display: grid;
+  gap: 10px;
+}
+
+.cw-native-voice-inspector input::file-selector-button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--cw-line);
+  border-radius: 10px;
+  font: inherit;
+  color: var(--cw-ink);
+  background: var(--cw-surface);
+}
+
+.cw-native-voice-inspector audio {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 10px;
+  border-radius: 12px;
+}
+
+html body.courtyard-workspace-v2 .cw-voice-note[data-error] {
+  color: #933b57;
+}
+
+@media (max-width: 1000px) {
+  .cw-native-voice-inspector {
+    border: 0;
+  }
+}
+
+.cw-native-voice-inspector{min-width:0;width:100%;padding:4px 0;color:var(--cw-ink)}
+.cw-native-voice-inspector .cw-voice-content{gap:12px}
+.cw-native-voice-inspector .cw-voice-actions button,.cw-native-voice-inspector .cw-voice-reference button{display:inline-flex;gap:6px;align-items:center}
+.cw-native-voice-inspector .cw-voice-settings{display:grid;gap:10px}
+.cw-native-voice-inspector .cw-voice-settings .cw-voice-check input{width:auto;min-width:0;align-self:center}
+.cw-native-voice-inspector .cw-voice-reference :is(select,textarea,input){min-width:0;max-width:100%}
+.cw-native-voice-inspector .cw-voice-result[hidden],.cw-native-voice-inspector [hidden]{display:none!important}
+.cw-native-voice-inspector .cw-voice-connection{display:flex;flex-wrap:wrap;gap:6px}

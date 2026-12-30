@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "status": "provenance-only",
+  "target": "CPython 3.12.14 Windows x64",
+  "source": {
+    "repository": "astral-sh/python-build-standalone",
+    "tag": "20260929",
+    "name": "cpython-3.12.14+20260929-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260929/cpython-3.12.14%2B20260929-x86_64-pc-windows-msvc-install_only.tar.gz",
+    "bytes": 46425719,
+    "sha256": "28728baf30b65e263f0b25c5a85be8226e7ab0d212fbadd6a8f0f796139fa804",
+    "publisherListing": "https://github.com/astral-sh/python-build-standalone/releases/tag/20260929",
+    "immutableGitCommit": "b498734a5791d0e6786695a226fd398a41c6f7f6",
+    "publisherSHA256SUMS": {
+      "name": "SHA256SUMS",
+      "sha256": "11e0ef5015f1dbf898d4ac38f6e2304882569453e0764f9bcbd463d516238158",
+      "bytes": 128236
+    },
+    "cryptographicAttestationVerified": false
+  },
+  "projection": [
+    "python.exe",
+    "python3.dll",
+    "python312.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "LICENSE.txt",
+    "Lib",
+    "DLLs"
+  ],
+  "excluded": [
+    "Lib/site-packages",
+    "Lib/ensurepip",
+    "Lib/venv",
+    "__pycache__",
+    ".pyc",
+    ".pdb",
+    "activation startup files"
+  ],
+  "runtimeImportPolicy": "python312._pth: .; Lib; DLLs; site-packages; no import site. Only reviewed packages in the separate voice dependency component. Do not upload binaries or treat package hashes as authorization to execute. Generated ._pth is an independent first-party bootstrap component, never attributed to the publisher archive.",
+  "previousDeniedOriginPreserved": {
+    "tag": "20261215",
+    "sha256": "b5bd28026facbca690b9bd546d98e638a1fa9351298de0896f0d31073c4e7a81",
+    "status": "previous candidate denied vendor-authenticated; preserved; not used by this proposal"
+  }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- Frost Courtyard original desktop shell contract, independently served (AGPL-3.0;
+     see repository license and original studio.js/app.js/desktop.css). -->
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>霜庭酒馆 · 本地工作区</title>
+<link rel="stylesheet" href="/native/provider-theme.css">
+<link rel="stylesheet" href="/native/style.css"><link rel="stylesheet" href="/native/settings.css"><link rel="stylesheet" href="/native/tools.css"><link rel="stylesheet" href="/native/voice-panel.css"><link rel="stylesheet" href="/native/maintenance-panel.css"><link rel="stylesheet" href="/native/first-run.css"><link rel="stylesheet" href="/native/k2-panel.css"><link rel="stylesheet" href="/native/lora-management.css"><link rel="stylesheet" href="/native/drawing-reference.css"><link rel="stylesheet" href="/native/native-appearance.css">
+<link rel="stylesheet" href="/native/frost-legacy-bundle.css"><link rel="stylesheet" href="/native/frost-shell.css">
+<link rel="stylesheet" href="/native/frost-chat.css"><link rel="stylesheet" href="/native/frost-management-presentation.css"><link rel="stylesheet" href="/native/role-vault.css">
+</head>
+<body class="courtyard-ui courtyard-studio courtyard-workspace-v2 cw-frost-shell cw-home" data-cw-provider="gemini" data-frost-page="home">
+<nav id="top-settings-holder" class="cw-native-nav" aria-label="主导航">
+<div class="cw-brand"><span class="cw-brand-emblem"><span id="brand-icon" class="cw-portrait" aria-hidden="true"></span></span><div><strong>霜庭</strong><span>聊天与创作</span></div></div>
+<div class="cw-nav-group" role="group" aria-label="工作区"><span class="cw-nav-group-label">工作区</span>
+<button type="button" id="cw-chat-home" class="cw-nav-entry" data-page="home" aria-current="page" aria-label="聊天工作区">聊天</button>
+<button type="button" class="cw-nav-entry" data-page="roles">角色</button>
+<button type="button" id="cw-qq-nav" class="cw-nav-entry" data-library data-page="qq" hidden>QQ</button></div>
+<div class="cw-nav-group" role="group" aria-label="创作与管理"><span class="cw-nav-group-label">创作与管理</span>
+<button type="button" class="cw-nav-entry" data-library data-page="tools" hidden>绘图</button>
+<button type="button" class="cw-nav-entry" data-library data-page="media" hidden>素材库</button>
+<button type="button" class="cw-nav-entry" data-library data-page="presets" data-native-command="presets" hidden>会话预设</button>
+<button type="button" class="cw-nav-entry" data-library data-page="tasks" data-native-command="tasks" hidden>任务与运行</button>
+<button type="button" class="cw-nav-entry" data-library data-page="space" data-native-command="space-cleanup" hidden>空间清理</button></div>
+<div class="cw-nav-group" role="group" aria-label="对话配置">
+<details class="cw-nav-config"><summary class="cw-nav-entry">对话配置</summary><div class="cw-frost-config-entries">
+<button type="button" class="cw-nav-entry cw-nav-subentry" data-library data-frost-setting="connection" hidden>连接</button>
+<button type="button" class="cw-nav-entry cw-nav-subentry" data-library data-frost-setting="parameters" hidden>参数</button>
+<button type="button" class="cw-nav-entry cw-nav-subentry" data-library data-frost-setting="format" hidden>格式</button>
+<button type="button" class="cw-nav-entry cw-nav-subentry" data-library data-page="worlds" hidden>世界书</button>
+<button type="button" class="cw-nav-entry cw-nav-subentry" data-library data-page="persona" hidden>我的设定</button>
+</div></details></div>
+<section class="cw-rail-recents" aria-label="最近对话"><h2>最近对话</h2><div class="cw-rail-rows"></div><p class="cw-rail-empty" role="status"></p></section>
+<div class="cw-nav-group" role="group" aria-label="偏好"><span class="cw-nav-group-label">偏好</span>
+<button type="button" class="cw-nav-entry" data-library data-page="settings" hidden>设置</button>
+<button type="button" class="cw-nav-entry" data-library data-frost-setting="extensions" hidden>扩展</button></div>
+<!-- Existing domain routes are reached from their original contextual role/chat
+     tools, not rendered as an extra always-visible navigation menu. -->
+<div id="cw-frost-route-ports" hidden>
+<button type="button" data-page="history" disabled>聊天记录</button>
+<button type="button" data-library data-page="memory" data-native-command="memory" hidden>记忆与本地资料</button>
+<button type="button" data-library data-page="recents" hidden>最近与群聊</button>
+<button type="button" data-library data-page="cards" hidden>角色卡工作台</button>
+<button type="button" data-library data-page="vault" hidden>角色备份与恢复</button>
+</div>
+<p class="cw-frost-qa-status" hidden>仅在合成/只读候选中显示运行状态。</p>
+</nav>
+<main id="cw-main-stage" aria-label="聊天工作区">
+<div id="sheld" class="cw-native-chat-shell">
+<header id="courtyard-header" data-active-chat="false">
+<span id="cw-frost-back-chat"><button type="button" id="back-home" class="cw-button cw-back-home" aria-label="返回首页" title="返回首页" hidden>工作区</button></span>
+<div class="cw-chat-profile"><div id="cw-character-avatar" role="img" hidden></div><div class="cw-chat-identity"><div id="cw-character-name"><h1 id="page-title">正在读取本机资料</h1></div><span id="cw-chat-subtitle">本机酒馆</span></div></div>
+<span id="cw-header-model-slot"></span><div class="cw-header-actions" id="cw-header-actions-slot"></div>
+<span class="cw-native-badge">合成只读候选</span>
+</header>
+<div id="chat" class="cw-frost-chat"><div id="cw-frost-chat-content"><p id="status" role="status" aria-live="polite" aria-atomic="true"></p><section id="page-content"></section></div></div>
+<div id="form_sheld"><div id="cw-frost-idle-controls" hidden></div><div class="cw-conversation-actions" id="cw-conversation-actions-slot" aria-label="当前聊天操作" hidden></div><div id="cw-chat-composer-slot" hidden></div><div id="send_form" data-frost-idle-form><div id="cw-frost-idle-composer" hidden aria-label="尚未选择角色"></div></div></div>
+<aside id="cw-inspector" class="cw-inspector-shell" data-cw-tool="voice" inert aria-hidden="true" aria-labelledby="cw-inspector-title"><header class="cw-inspector-heading"><div><h2 id="cw-inspector-title">语音</h2></div><button type="button" class="cw-button cw-inspector-close" id="cw-frost-inspector-close" aria-label="收起右栏" title="收起右栏">收起右栏</button></header><div class="cw-inspector-body" id="cw-frost-inspector-body"><div id="cw-inspector-slot" hidden></div></div></aside>
+</div>
+<section id="cw-frost-page-stage" class="cw-workbench-page" hidden inert aria-label="工作区">
+<header class="cw-page-heading cw-workbench-heading"><span id="cw-frost-back-page"></span><div class="cw-page-copy" id="cw-frost-page-title"></div><div class="cw-page-actions" id="cw-frost-page-actions"></div></header>
+<div class="cw-workbench-body" id="cw-frost-panel-body"></div>
+</section>
+</main><script src="/native/vendor/showdown.min.js"></script><script type="module" src="/native/main.js"></script></body></html>
+

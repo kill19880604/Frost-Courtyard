@@ -1,0 +1,155 @@
+name: Verify standalone Frost native program (no ST)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['qa/build-native-*']
+    tags: ['qa-native-*', 'v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { run: [first, second] }
+    runs-on: windows-2022
+    env:
+      TAVERN_SKIP_EXTERNAL_QQ: '1'
+      TAVERN_QQ_BACKEND: external
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Preserve frozen bytes before checkout
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - name: Checkout exact triggering commit with no persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Confirm canonical public source, toolchain pins and no ST checkout
+        id: lock
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Test-Path SillyTavern){throw 'This job does not use ST at all.'}
+          git config core.autocrlf false
+          $l=Get-Content deployment/release-inputs/build-inputs.lock.json -Raw -Encoding utf8|ConvertFrom-Json
+          $epoch=(git show -s '--format=%ct' HEAD).Trim()
+          if($LASTEXITCODE -or $epoch -notmatch '^\d{1,12}$'){throw 'Missing pinned public commit date.'}
+          "SOURCE_DATE_EPOCH=$epoch" >> $env:GITHUB_ENV
+          "node=$($l.node)" >> $env:GITHUB_OUTPUT
+          "npm=$($l.npm)" >> $env:GITHUB_OUTPUT
+          "rust=$($l.rust)" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ steps.lock.outputs.node }}
+      - name: Allocate a canonical ordinary fixture root before the strict path tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $candidate=Join-Path $env:RUNNER_TEMP 'frost-native-fixtures'
+          if(Test-Path -LiteralPath $candidate){throw 'Expected a new hosted fixture root'}
+          [IO.Directory]::CreateDirectory($candidate)|Out-Null
+          $canonical=(node -p "require('node:fs').realpathSync.native(process.argv[1])" $candidate).Trim()
+          if($LASTEXITCODE -or !$canonical){throw 'Could not identify the actual ordinary fixture root'}
+          foreach($key in 'FROST_QA_TEMP','TEMP','TMP','TMPDIR'){"$key=$canonical" >> $env:GITHUB_ENV}
+      - name: Verify actual Node, compiler and isolated source behavior
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $node=(Get-Command node.exe).Source
+          $l=Get-Content -Raw deployment/release-inputs/build-inputs.lock.json|ConvertFrom-Json
+          node tools/d12-st-inputs.mjs check
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          if((Get-FileHash -Algorithm SHA256 -LiteralPath $node).Hash -ne $l.nodeWindowsX64Sha256 -or (Get-AuthenticodeSignature -LiteralPath $node).Status -ne 'Valid' -or (npm.cmd -v) -ne '${{ steps.lock.outputs.npm }}'){throw 'Pinned Node/npm provenance differs.'}
+          npm.cmd ci --prefix tavern-kit --omit=dev --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tools/d6-native-projection.test.mjs tavern-kit/qq/tests/history-window.test.mjs tavern-kit/qq/tests/native-settings.test.mjs tavern-kit/qq/tests/native-settings-drag.test.mjs tavern-kit/qq/tests/native-connection-admin.test.mjs tavern-kit/qq/tests/native-workspace-primary-book.test.mjs tavern-kit/qq/tests/managed-engine-contract.test.mjs tavern-kit/qq/tests/native-workspace-d6.test.mjs tavern-kit/qq/tests/native-workspace-library.test.mjs tavern-kit/qq/tests/native-workspace-history-tools.test.mjs tavern-kit/qq/tests/native-history-mutations.test.mjs tavern-kit/qq/tests/native-workspace-role-cards.test.mjs tavern-kit/qq/tests/native-workspace-group-turns.test.mjs tavern-kit/qq/tests/native-workspace-turns.test.mjs tavern-kit/qq/tests/native-acp-link.test.mjs tavern-kit/qq/tests/d6-native-tools.test.mjs tavern-kit/qq/tests/d6-native-media-link.test.mjs tavern-kit/qq/tests/frozen-openai-budget.test.mjs tavern-kit/qq/tests/native-memory-history-g2.test.mjs tavern-kit/qq/tests/native-workspace-images.test.mjs tavern-kit/qq/tests/native-workspace-tools-turn.test.mjs tavern-kit/qq/tests/native-workspace-assistant-media.test.mjs tavern-kit/qq/tests/native-workspace-qq-history.test.mjs tavern-kit/qq/tests/native-qq-login.test.mjs tools/recovery-public-eligibility.test.mjs tools/recovery-public-tree.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tavern-kit/qq/tests/native-workspace-candidates.test.mjs tavern-kit/qq/tests/native-workspace-persona-note.test.mjs tavern-kit/qq/tests/native-media-trash.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tavern-kit/qq/tests/native-history-recovery.test.mjs tavern-kit/qq/tests/native-maintenance.test.mjs tavern-kit/qq/tests/native-maintenance-independent.test.mjs tavern-kit/qq/tests/native-media-catalog-comparison.test.mjs tavern-kit/qq/tests/native-memory-docs.test.mjs tavern-kit/qq/tests/native-preset-citation.test.mjs tavern-kit/qq/tests/native-qq-media-owner.test.mjs tavern-kit/qq/tests/native-workspace-agy-memory.test.mjs tavern-kit/qq/tests/native-workspace-voice.test.mjs tavern-kit/qq/tests/native-workspace-voice-independent.test.mjs tavern-kit/qq/tests/native-workspace-world-bindings.test.mjs tavern-kit/qq/tests/native-worldbook-execution.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tavern-kit/qq/tests/worldbook-keyword-codec.test.mjs tavern-kit/qq/tests/native-world-global-options.test.mjs tavern-kit/qq/tests/native-world-keyword-regex.test.mjs tavern-kit/qq/tests/native-world-management.test.mjs tavern-kit/qq/tests/native-workspace-first-run.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tavern-kit/qq/tests/native-new-chat-command.test.mjs tavern-kit/qq/tests/native-appearance.test.mjs tavern-kit/qq/tests/native-k2.test.mjs tavern-kit/qq/tests/native-persona-preset-parity.test.mjs tavern-kit/qq/tests/native-drawing-archive.test.mjs tavern-kit/qq/tests/native-lora-management.test.mjs tavern-kit/qq/tests/native-workspace-qq-policy.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tavern-kit/qq/tests/test-loopback-ports.test.mjs tavern-kit/qq/tests/d4-native-bridge.test.mjs tavern-kit/qq/tests/native-drawing-preferences.test.mjs tavern-kit/qq/tests/native-drawing-review.test.mjs tavern-kit/qq/tests/native-provider-quota-status.test.mjs tavern-kit/qq/tests/native-persona-preferences.test.mjs tavern-kit/qq/tests/native-stt.test.mjs tavern-kit/qq/tests/native-agy-quota-policy.test.mjs tavern-kit/qq/tests/native-drawing-reference.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node --test tools/local-media-qualification.test.mjs tools/programs-b.test.mjs tools/programs-b-upstream-release.test.mjs tools/programs-b-locked-package-set.test.mjs tavern-kit/qq/tests/native-conversation-preferences.test.mjs tavern-kit/qq/tests/native-role-directory.test.mjs tavern-kit/qq/tests/native-web-role-instructions.test.mjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          rustup toolchain install '${{ steps.lock.outputs.rust }}' --profile minimal
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+      - name: Exercise only the managed media first-party CPU contracts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $py=(Get-Command py.exe -ErrorAction Stop).Source
+          & $py -3 -I -B -S tools/test-managed-voice-entry.py
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          & $py -3 -I -B -S tools/test-managed-comfy-entry.py
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          & $py -3 -I -B -S tools/local-media-qualification-python.test.py
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+      - name: Build private-path-clean native host from locked Rust in this runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:RUSTUP_TOOLCHAIN='${{ steps.lock.outputs.rust }}'
+          $homePath=[Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+          $cargoDir=if($env:CARGO_HOME){$env:CARGO_HOME}else{Join-Path $homePath '.cargo'}
+          $rustPath=(rustup which rustc).Trim()
+          $env:CARGO_TARGET_DIR=Join-Path $env:FROST_QA_TEMP 'native-target'
+          $env:CARGO_ENCODED_RUSTFLAGS=(node tools/d12-native-privacy.mjs flags $homePath $env:GITHUB_WORKSPACE $env:CARGO_TARGET_DIR $cargoDir (Split-Path (Split-Path $rustPath -Parent) -Parent))
+          if($LASTEXITCODE -or !$env:CARGO_ENCODED_RUSTFLAGS){throw 'Native privacy flags failed.'}
+          cargo test --features custom-protocol --locked --manifest-path desktop-app/src-tauri/Cargo.toml
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          cargo build --release --features custom-protocol --locked --manifest-path desktop-app/src-tauri/Cargo.toml
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node tools/d12-native-privacy.mjs scan (Join-Path $env:CARGO_TARGET_DIR 'release/frost-courtyard.exe') $homePath
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+      - name: Build a positive graph without ST and execute actual local code/dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Test-Path SillyTavern){throw 'Unexpected ST checkout'}
+          $out=Join-Path $env:FROST_QA_TEMP 'native-program'
+          $node=(Get-Command node.exe).Source
+          node --disable-warning=ExperimentalWarning --experimental-vm-modules tools/d6-native-projection.mjs stage $out
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          New-Item -ItemType Directory -Path (Join-Path $out node)|Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:FROST_QA_TEMP 'native-target/release/frost-courtyard.exe') -Destination (Join-Path $out 'Frost Courtyard.exe')
+          Copy-Item -LiteralPath $node -Destination (Join-Path $out 'node/node.exe')
+          Copy-Item -LiteralPath (Join-Path (Split-Path $node -Parent) LICENSE) -Destination (Join-Path $out 'node/LICENSE')
+          npm.cmd ci --prefix (Join-Path $out tavern-kit) --omit=dev --ignore-scripts --no-audit --no-fund
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node tools/d6-native-cold.mjs $out (Join-Path $out node/node.exe) > native-cold.json
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node tools/d12-receipt.mjs write-native $out QA
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node tools/d12-receipt.mjs check $out
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          Copy-Item -LiteralPath (Join-Path $out '.frost-distribution.json') -Destination native-inventory.json
+      - name: Upload only reproducibility/QA evidence, no binaries or secret material
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-inventory-${{ matrix.run }}
+          path: |
+            native-inventory.json
+            native-cold.json
+          if-no-files-found: error
+  compare:
+    needs: [build]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-inventory-*
+          merge-multiple: false
+      - name: Compare independent cold runs, not the same build twice
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $a=Get-Content native-inventory-first/native-inventory.json -Raw|ConvertFrom-Json -AsHashtable
+          $b=Get-Content native-inventory-second/native-inventory.json -Raw|ConvertFrom-Json -AsHashtable
+          if($a.desktopTopology -ne 'native-no-st' -or $b.desktopTopology -ne $a.desktopTopology -or $a.digest -ne $b.digest -or $a.files.Count -ne $b.files.Count){throw 'Independent builds differ.'}
+          foreach($k in $a.files.Keys){if($a.files[$k] -ne $b.files[$k]){throw ('Independent bytes differ: '+$k)}}
+          Write-Output ('QA native inventories match: '+$a.digest)
+          Write-Output 'This is not Authenticode, full installed-shell acceptance, or a shipping artifact.'

@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -17,7 +18,7 @@ test('Work bridge sends the actual user image along with text as Responses conte
     assert.equal(route, '/responses'); sent = JSON.parse(options.body);
     return new Response('data: ' + JSON.stringify({ type: 'response.completed', response: { status: 'completed', output: [{ content: [{ text: '测试回执' }] }] } }) + '\n\n');
   } };
-  const { server } = await createGateway({ port: 0, store });
+  const { server } = await createGateway({ port: await reserveFixturePort(), store });
   t.after(() => new Promise(resolve => server.close(resolve)));
   const reply = await fetch(`http://127.0.0.1:${server.address().port}/v1/chat/completions`, {
     method: 'POST', headers: { Authorization: 'Bearer vision-fixture', 'Content-Type': 'application/json' },

@@ -13,7 +13,9 @@ export function createAgentRoutes({
   tasks,
   workspace,
   getAgent,
-  getDiagnostics,
+  getDiagnostics, nativeDiagnostics = false,
+  resolveEffectiveBinding = binding => binding,
+  hasDeepSeekKey,
   agentContext,
   imageDefaults,
   persist,
@@ -78,7 +80,7 @@ export function createAgentRoutes({
       for (const task of tasks.hub.snapshot()) {
         if (task.scope === context.key && task.cancellable && ['running', 'queued'].includes(task.status)) tasks.hub.cancel(task.id);
       }
-      if (context.channel === 'qq') persist();
+      if (context.channel === 'qq') await persist();
       json(res, 200, { ok: true });
       return true;
     }
@@ -100,7 +102,12 @@ export function createAgentRoutes({
     if (url.pathname === '/api/agent/test' && req.method === 'POST') {
       const binding = state.bindings.find(b => b.id === body.id);
       if (!binding) throw Error('请先保存并选择一个会话。');
-      json(res, 200, await diagnostics.start(binding));
+      const testBinding = body.testModel === 'deepseek-flash'
+        ? { ...binding, source: 'deepseek', model: 'deepseek-flash', effort: 'auto' }
+        : resolveEffectiveBinding(binding);
+      if (!nativeDiagnostics && testBinding.source === 'agy') throw Error('请在工具自检旁选择 DeepSeek Flash，当前会话模型保持不变。');
+      if (testBinding.source === 'deepseek' && !hasDeepSeekKey()) throw Error('请先在「对话配置 → 连接」配置 DeepSeek。');
+      json(res, 200, await diagnostics.start(testBinding));
       return true;
     }
     if (url.pathname === '/api/agent/test/clear' && req.method === 'POST') {

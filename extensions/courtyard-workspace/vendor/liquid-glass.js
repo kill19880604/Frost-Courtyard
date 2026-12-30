@@ -1428,7 +1428,7 @@ void main() {
 }
 `
 
-function createEngine()                     {
+function prepareProgram() {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
@@ -1446,6 +1446,13 @@ function createEngine()                     {
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
   gl.linkProgram(program)
+  return { glCanvas, gl, vs, fs, program }
+}
+
+function createEngine(prepared = null)                     {
+  const bundle = prepared || prepareProgram()
+  if (!bundle) return null
+  const { glCanvas, gl, vs, fs, program } = bundle
   // A shader's own status is asked for only when linking fails: every such question waits for
   // the GPU, and a program that linked has answered it.
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -2128,12 +2135,21 @@ function createEngine()                     {
     }
   }
   /** A host's own z-index (0 when it has none): read for the glasses that melt only, two a pair. */
-  const stackOf = (host         ) => Number.parseInt(getComputedStyle(host).zIndex) || 0
+  const stackOf = (host         , zCache) => {
+    if (zCache) {
+      const cached = zCache.get(host)
+      if (cached !== undefined) return cached
+      const val = Number.parseInt(getComputedStyle(host).zIndex) || 0
+      zCache.set(host, val)
+      return val
+    }
+    return Number.parseInt(getComputedStyle(host).zIndex) || 0
+  }
   /**
    * What glass `a` takes for its neighbour `b` (see uNear… in FRAGMENT), in a's design units, at
    * bridge softness `k` (screen px), the two `join`ed this much (0 = apart, 1 = one body for the light).
    */
-  const nearValues = (a      , b      , k        , join        , out          ) => {
+  const nearValues = (a      , b      , k        , join        , out          , zCache) => {
     const to = 1 / a.du
     const m = b.m
     const r = m.refraction
@@ -2157,7 +2173,7 @@ function createEngine()                     {
     if (light) out.push((b.sx + light[0] * b.g - a.sx) * to, (b.sy + light[1] * b.g - a.sy) * to, light[2] * b.g * to, light[3])
     else out.push(0, 0, 1, 0)
     // Glass later on the page is painted over glass before it, unless a z-index of theirs says otherwise.
-    const [under, over] = [stackOf(a.host), stackOf(b.host)]
+    const [under, over] = [stackOf(a.host, zCache), stackOf(b.host, zCache)]
     out.push((under !== over ? over > under : a.host.compareDocumentPosition(b.host) & Node.DOCUMENT_POSITION_FOLLOWING) ? 1 : 0, join)
   }
   /**
@@ -2180,6 +2196,7 @@ function createEngine()                     {
     const changed = new Set           ()
     const regrouped = new Set           ()
     const melted = new Set           ()
+    const zCache = globalThis.__cwLegacyLiquidControls === true ? null : new Map()
     for (const a of pool) {
       const found                                                      = []
       for (const b of pool) {
@@ -2197,7 +2214,7 @@ function createEngine()                     {
       const values           = []
       const hosts            = []
       for (const { b, k, join } of found.slice(0, NEAR)) {
-        nearValues(a, b, k, join, values)
+        nearValues(a, b, k, join, values, zCache)
         hosts.push(b.host)
       }
       const was = nears.get(a.v)
@@ -2302,11 +2319,40 @@ function createEngine()                     {
     return (x1 - x0) * (y1 - y0) < SHOWN.most * devW * devH ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
   }
 
+  const initLight = (v, m) => {
+    if (!LIGHT.on || !m || m.pointerLight === false || (m.lightOf && m.lightOf !== v) || lights.has(v)) return
+    const host = hostOf(v)
+    lights.set(v, { glow: { x: 0, v: 0 }, x: 0, y: 0, press: false, key: false, free: !!host && getComputedStyle(host).pointerEvents === 'none', sx: 0, sy: 0, hx: 0, hy: 0, bodyX: 0, blob: null, onBlob: false })
+  }
+
+  const syncCanvasBox = (v, m) => {
+    let on = shown.get(v)
+    if (!on) shown.set(v, (on = { sent: [], box: '' }))
+    if (!m || m.width < 2 || m.height < 2) return
+    const box = `${m.left}|${m.top}|${m.width}|${m.height}`
+    if (box !== on.box) {
+      on.box = box
+      const st = v.canvas.style
+      st.left = `${m.left}px`
+      st.top = `${m.top}px`
+      st.width = `${m.width}px`
+      st.height = `${m.height}px`
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const devW = Math.max(2, Math.round(m.width * dpr))
+    const devH = Math.max(2, Math.round(m.height * dpr))
+    if (v.canvas.width !== devW || v.canvas.height !== devH) {
+      v.canvas.width = devW
+      v.canvas.height = devH
+      on.sent.length = 0
+    }
+  }
+
   /**
    * `kept`: nothing asked for this frame but a picture of the surroundings on its way to the next: the page's picture is kept, whatever its age.
    * `lightOnly`: only the light moved; the page's picture is kept too while the pointer is not near (POINTER_NEAR).
    */
-  const draw = (v           , refresh         , repaint         , read                   , kept = false, lightOnly = false) => {
+  const draw = (v           , refresh         , repaint         , read                   , kept = false, lightOnly = false, deferDrawn = null) => {
     const m = read !== undefined ? read : v.lens(refresh)
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
@@ -2664,8 +2710,13 @@ function createEngine()                     {
       }
       set(NEAR_PAIR[i], near [i * NEAR_VALUES + NEAR_VALUES - 2], near [i * NEAR_VALUES + NEAR_VALUES - 1])
     }
-    // The same layers and the same uniforms as the frame on the canvas: nothing to draw.
-    if (fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) return
+    // The same layers and the same uniforms as the frame on the canvas: nothing to draw,
+    // but still notify drawn() so hosts re-shown after hide() immediately restore data-liquid.
+    if (fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) {
+      if (deferDrawn) deferDrawn.push(v)
+      else v.drawn?.()
+      return
+    }
     on.sent = sent.slice()
     // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
     if (glCanvas.width < devW || glCanvas.height < devH) {
@@ -2738,7 +2789,8 @@ function createEngine()                     {
       gl.disable(gl.SCISSOR_TEST)
       v.ctx.drawImage(glCanvas, only.x, glCanvas.height - devH + only.y, only.w, only.h, only.x, only.y, only.w, only.h)
     } else v.ctx.drawImage(glCanvas, 0, glCanvas.height - devH, devW, devH, 0, 0, devW, devH)
-    v.drawn?.()
+    if (deferDrawn) deferDrawn.push(v)
+    else v.drawn?.()
   }
 
   /** Motion handed over from outside (see `drive` on GlassEngine): stepped first on every frame, until it rests. */
@@ -2755,8 +2807,20 @@ function createEngine()                     {
   // draws, but the hosts still have to get where they were going.
   let coasting = false
   let coastedAt = 0
+  let coastWokenAt = 0
+  let framePeriod = 1 / 60
+  let wokenAt = 0
   const coast = (now        ) => {
-    const dt = coastedAt ? Math.min((now - coastedAt) / 1000, 1 / 30) : 1 / 60
+    let dt
+    if (coastedAt) {
+      const raw = (now - coastedAt) / 1000
+      if (raw > 0.001 && raw < 0.05) framePeriod = framePeriod * 0.8 + raw * 0.2
+      dt = Math.min(Math.max(0, raw), 1 / 30)
+    } else {
+      const since = coastWokenAt ? Math.max(0, (now - coastWokenAt) / 1000) : 0
+      dt = since > 0.0005 && since < 1 / 30 ? since : Math.min(framePeriod, 1 / 30)
+    }
+    coastWokenAt = 0
     coastedAt = now
     coasting = stepDrivers(dt)
     if (coasting) requestAnimationFrame(coast)
@@ -2765,6 +2829,7 @@ function createEngine()                     {
   const startCoast = () => {
     if (coasting || !drivers.size) return
     coasting = true
+    coastWokenAt = performance.now()
     requestAnimationFrame(coast)
   }
 
@@ -2773,7 +2838,17 @@ function createEngine()                     {
   const frame = (now        ) => {
     raf = 0
     if (dead) return
-    const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
+    if (document.hidden) { last = 0; wokenAt = 0; return }
+    let dt
+    if (last) {
+      const raw = (now - last) / 1000
+      if (raw > 0.001 && raw < 0.05) framePeriod = framePeriod * 0.8 + raw * 0.2
+      dt = Math.min(Math.max(0, raw), 1 / 30)
+    } else {
+      const since = wokenAt ? Math.max(0, (now - wokenAt) / 1000) : 0
+      dt = since > 0.0005 && since < 1 / 30 ? since : Math.min(framePeriod, 1 / 30)
+    }
+    wokenAt = 0
     last = now
     const still = reduced.matches
     const target = pointer.active && !still ? 1 : 0
@@ -2796,7 +2871,9 @@ function createEngine()                     {
       }
       nears.clear()
     }
+    const legacyFrame = globalThis.__cwLegacyLiquidControls === true
     const due                                                                                            = []
+    const plainDue                                                                                       = []
     /** A picture of the surroundings was asked for on this frame (`around`), and other glass waits for the next frame to ask for its own. */
     let walked = false
     let waiting = false
@@ -2833,26 +2910,67 @@ function createEngine()                     {
           if (a) walked = fading = a.due = true
         }
       }
-      if (moving || glowing || v.dirty || again || relight || fading) {
+      const hasReach = typeof v._reach === 'number'
+      const nearPtr = !hasReach
+        ? true
+        : (v._reach > 0 && pointer.active && Math.hypot(pointer.x - v._cx, pointer.y - v._cy) <= v._reach)
+      const needRelight = relight && (nearPtr || v._wasNearPtr)
+      if (relight && hasReach) v._wasNearPtr = nearPtr || (Boolean(v._wasNearPtr) && !pointer.active && pointer.mix > 0)
+      if (moving || glowing || v.dirty || again || needRelight || fading) {
         // Nothing but that fade: the page's picture is not read again for it.
-        const kept = !(moving || glowing || v.dirty || again || relight)
+        const kept = !(moving || glowing || v.dirty || again || needRelight)
         const refresh = v.dirty
         v.dirty = false
         v.repaint = false
         // Only the light moved: the layers are as they were, so they are not painted again.
         const lightOnly = !(moving || glowing || refresh || again)
         if (melts) due.push({ v, refresh, repaint: moving || refresh || again, kept, lightOnly })
-        else draw(v, refresh, moving || refresh || again, undefined, kept, lightOnly)
+        else if (legacyFrame) draw(v, refresh, moving || refresh || again, undefined, kept, lightOnly)
+        else plainDue.push({ v, refresh, repaint: moving || refresh || again, kept, lightOnly })
       }
     }
-    if (melting && (due.length || regroup)) {
-      const lensOf = new Map                             ()
-      for (const d of due) lensOf.set(d.v, d.v.lens(d.refresh))
-      const { changed, regrouped } = cohere(lensOf)
-      // A button whose neighbours moved is drawn again too; one that melts into other glass now (or
-      // no longer) paints what lies behind it again, leaving that glass out (or taking it back in).
-      for (const d of due) draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v), d.kept, d.lightOnly && !changed.has(d.v) && !regrouped.has(d.v))
-      for (const v of changed) if (v.visible && !due.some((d) => d.v === v)) draw(v, false, regrouped.has(v), lensOf.get(v))
+    if (legacyFrame) {
+      if (melting && (due.length || regroup)) {
+        const lensOf = new Map                             ()
+        for (const d of due) lensOf.set(d.v, d.v.lens(d.refresh))
+        const { changed, regrouped } = cohere(lensOf)
+        for (const d of due) draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v), d.kept, d.lightOnly && !changed.has(d.v) && !regrouped.has(d.v))
+        for (const v of changed) if (v.visible && !due.some((d) => d.v === v)) draw(v, false, regrouped.has(v), lensOf.get(v))
+      }
+    } else {
+      // Read-then-write batching: finish all lens reads, cohesion zIndex reads, and initial
+      // getComputedStyle(host).pointerEvents reads before any canvas style or data-liquid write.
+      const plainLens = plainDue.map((d) => d.v.lens(d.refresh))
+      let lensOf = null
+      let cohereResult = null
+      if (melting && (due.length || regroup)) {
+        lensOf = new Map()
+        for (const d of due) lensOf.set(d.v, d.v.lens(d.refresh))
+        cohereResult = cohere(lensOf)
+      }
+      for (let i = 0; i < plainDue.length; i++) initLight(plainDue[i].v, plainLens[i])
+      if (cohereResult && lensOf) {
+        for (const d of due) initLight(d.v, lensOf.get(d.v))
+        for (const v of cohereResult.changed) if (v.visible) initLight(v, lensOf.get(v))
+      }
+      // Batch all canvas box style + backing-store size mutations BEFORE any 2D drawImage
+      // so Blink resolves style at most once instead of forcing UpdateLayoutTree per canvas.
+      for (let i = 0; i < plainDue.length; i++) syncCanvasBox(plainDue[i].v, plainLens[i])
+      if (cohereResult && lensOf) {
+        for (const d of due) syncCanvasBox(d.v, lensOf.get(d.v))
+        for (const v of cohereResult.changed) if (v.visible && !due.some((d) => d.v === v)) syncCanvasBox(v, lensOf.get(v))
+      }
+      const pendingDrawn = []
+      for (let i = 0; i < plainDue.length; i++) {
+        const d = plainDue[i]
+        draw(d.v, d.refresh, d.repaint, plainLens[i], d.kept, d.lightOnly, pendingDrawn)
+      }
+      if (cohereResult && lensOf) {
+        const { changed, regrouped } = cohereResult
+        for (const d of due) draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v), d.kept, d.lightOnly && !changed.has(d.v) && !regrouped.has(d.v), pendingDrawn)
+        for (const v of changed) if (v.visible && !due.some((d) => d.v === v)) draw(v, false, regrouped.has(v), lensOf.get(v), false, false, pendingDrawn)
+      }
+      for (const v of pendingDrawn) v.drawn?.()
     }
     // A view may have woken the engine during this frame (a popup that has just gone back in
     // does): the next frame is then already asked for, and asking again would start a second
@@ -2885,7 +3003,10 @@ function createEngine()                     {
     if (turning.size || waiting) wake()
   }
   const wake = () => {
-    if (!raf && !dead) raf = requestAnimationFrame(frame)
+    if (!raf && !dead && !document.hidden) {
+      if (!last) wokenAt = performance.now()
+      raf = requestAnimationFrame(frame)
+    }
   }
   const invalidateAll = () => {
     for (const v of views) v.dirty = true
@@ -3181,6 +3302,7 @@ function createEngine()                     {
     pulls.clear()
     startCoast()
     engine = undefined
+    enginePromise = undefined
   })
 
   return {
@@ -3242,10 +3364,51 @@ function createEngine()                     {
 }
 
 let engine
+let enginePromise
 
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine()                     {
   if (typeof window === 'undefined') return null
   if (engine === undefined) engine = createEngine()
   return engine
+}
+
+/** Non-blocking variant using KHR_parallel_shader_compile when available so UI threads never freeze during ANGLE shader compilation. */
+export function getGlassEngineAsync() {
+  if (typeof window === 'undefined') return Promise.resolve(null)
+  if (engine !== undefined) return Promise.resolve(engine)
+  if (enginePromise) return enginePromise
+  const bundle = prepareProgram()
+  if (!bundle) {
+    engine = null
+    return Promise.resolve(null)
+  }
+  const parallel = bundle.gl.getExtension('KHR_parallel_shader_compile')
+  if (!parallel || bundle.gl.getProgramParameter(bundle.program, parallel.COMPLETION_STATUS_KHR)) {
+    engine = createEngine(bundle)
+    return Promise.resolve(engine)
+  }
+  enginePromise = new Promise(resolve => {
+    const poll = () => {
+      if (engine !== undefined) {
+        enginePromise = undefined
+        resolve(engine)
+        return
+      }
+      if (bundle.gl.isContextLost()) {
+        enginePromise = undefined
+        resolve(null)
+        return
+      }
+      if (bundle.gl.getProgramParameter(bundle.program, parallel.COMPLETION_STATUS_KHR)) {
+        engine = createEngine(bundle)
+        enginePromise = undefined
+        resolve(engine)
+      } else {
+        setTimeout(poll, 24)
+      }
+    }
+    setTimeout(poll, 20)
+  })
+  return enginePromise
 }

@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "status": "provenance-only",
+  "target": "CPython 3.13.14 Windows x64 embeddable",
+  "source": {
+    "publisher": "Python Software Foundation",
+    "version": "3.13.14",
+    "listing": "https://www.python.org/downloads/release/python-31314/",
+    "name": "python-3.13.14-embed-amd64.zip",
+    "url": "https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip",
+    "bytes": 10964839,
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907",
+    "expectedVendorSignerThumbprint": "9BA3C2E210C7E8296C5056515BFC0B0BBA78AC48",
+    "requiredSignerFiles": [
+      "engines/comfyui/python/python.exe",
+      "engines/comfyui/python/python313.dll"
+    ],
+    "normalFreshMaterializationSignatureMustBeVerified": true
+  },
+  "selectedArchiveMembers": {
+    "engines/comfyui/python/LICENSE.txt": {
+      "archiveMember": "LICENSE.txt",
+      "sha256": "62bec384df47b0328307db41455ff6ea2559e5546b394ac69148561b21703120",
+      "bytes": 33861
+    },
+    "engines/comfyui/python/_asyncio.pyd": {
+      "archiveMember": "_asyncio.pyd",
+      "sha256": "2d13fa4b5ef94464bb94e2ec613eceb5bbad70c8e7e05f0e8ef25f6078397cdc",
+      "bytes": 72928
+    },
+    "engines/comfyui/python/_bz2.pyd": {
+      "archiveMember": "_bz2.pyd",
+      "sha256": "76a33e2baa3880aa46290cc7d5810b3155c5e2f5a1cc7d3f7b751f6434144ada",
+      "bytes": 86752
+    },
+    "engines/comfyui/python/_ctypes.pyd": {
+      "archiveMember": "_ctypes.pyd",
+      "sha256": "75687620596877b0dde462e74ae12140d695b3c78df3c6c099d55717768dde42",
+      "bytes": 134368
+    },
+    "engines/comfyui/python/_decimal.pyd": {
+      "archiveMember": "_decimal.pyd",
+      "sha256": "906964c01d04b360c316a2bb86d03d9ca9864e039baa01fa866815e6dce4a9b1",
+      "bytes": 286432
+    },
+    "engines/comfyui/python/_elementtree.pyd": {
+      "archiveMember": "_elementtree.pyd",
+      "sha256": "98474a51706eaff41ec303e0ae3b91605fbf9112daad837007793e53f482f1c9",
+      "bytes": 135904
+    },
+    "engines/comfyui/python/_hashlib.pyd": {
+      "archiveMember": "_hashlib.pyd",
+      "sha256": "5eb4a2aa9e28b49cb2a4f6ecee21f3c2b629b43a0709bad1d7e6204bac74eac2",
+      "bytes": 69344
+    },
+    "engines/comfyui/python/_lzma.pyd": {
+      "archiveMember": "_lzma.pyd",
+      "sha256": "f221ed5f1c2789aa357f3c2dc4cd22af134b4b91acb3fb78f9fa5f7f9a7b62e4",
+      "bytes": 159456
+    },
+    "engines/comfyui/python/_multiprocessing.pyd": {
+      "archiveMember": "_multiprocessing.pyd",
+      "sha256": "c04d2822d62f675df86d748ee552918e6ef2de5659ad2ce91dda5e10ecf35fc7",
+      "bytes": 38112
+    },
+    "engines/comfyui/python/_overlapped.pyd": {
+      "archiveMember": "_overlapped.pyd",
+      "sha256": "579438a55311bf39b32145b8dec7846bd6830dfa461345236a37cc0c833a4a51",
+      "bytes": 57568
+    },
+    "engines/comfyui/python/_queue.pyd": {
+      "archiveMember": "_queue.pyd",
+      "sha256": "6d77d15d668cb5ddff53cff1479dffc97db5858451d4b98f6e60a23cfb529e01",
+      "bytes": 35552
+    },
+    "engines/comfyui/python/_socket.pyd": {
+      "archiveMember": "_socket.pyd",
+      "sha256": "ba944001aa6b53350f8c64e93643742abf1a08dd07c7dbbc13996e7d4d8a9efa",
+      "bytes": 86752
+    },
+    "engines/comfyui/python/_sqlite3.pyd": {
+      "archiveMember": "_sqlite3.pyd",
+      "sha256": "ff76e7c20008fa59e8cd9c6bb8ec47f689a2cc2dc0c9b8ad9e19572b37b9d7db",
+      "bytes": 131296
+    },
+    "engines/comfyui/python/_ssl.pyd": {
+      "archiveMember": "_ssl.pyd",
+      "sha256": "1cf939510359f5aa3c5f51a0ad994d9b819f5603dd100872cd30a1e25cd83f05",
+      "bytes": 181984
+    },
+    "engines/comfyui/python/_uuid.pyd": {
+      "archiveMember": "_uuid.pyd",
+      "sha256": "e196b2a878b8a57976e9ab5d7610e35a85e2fe3043fd3952934a54b415bd2854",
+      "bytes": 27872
+    },
+    "engines/comfyui/python/_wmi.pyd": {
+      "archiveMember": "_wmi.pyd",
+      "sha256": "ca38a50c27413a5acfd14b30b0433fcf80a64ad0020e41aceeb3666f8439aba4",
+      "bytes": 39648
+    },
+    "engines/comfyui/python/_zoneinfo.pyd": {
+      "archiveMember": "_zoneinfo.pyd",
+      "sha256": "ce3d9885aa50aed7e21a5ef90393d2bcad0f155999419fe9397a190180e39a0f",
+      "bytes": 50912
+    },
+    "engines/comfyui/python/libcrypto-3.dll": {
+      "archiveMember": "libcrypto-3.dll",
+      "sha256": "09499e186cf0e434ffa17ad153aa9a66d6048c54a2c03b823e2a06c49d9affe4",
+      "bytes": 5238520
+    },
+    "engines/comfyui/python/libffi-8.dll": {
+      "archiveMember": "libffi-8.dll",
+      "sha256": "eff52743773eb550fcc6ce3efc37c85724502233b6b002a35496d828bd7b280a",
+      "bytes": 39696
+    },
+    "engines/comfyui/python/libssl-3.dll": {
+      "archiveMember": "libssl-3.dll",
+      "sha256": "28c395290279fa4f4f54a57b85cd66d853895f925fefb8f6fdebc0d8b1cdd07c",
+      "bytes": 794872
+    },
+    "engines/comfyui/python/pyexpat.pyd": {
+      "archiveMember": "pyexpat.pyd",
+      "sha256": "1037b8bfb0cd313119b09b4ee76ff85dffa49ba9a334f36013b8b871ad29d0e8",
+      "bytes": 221920
+    },
+    "engines/comfyui/python/python.cat": {
+      "archiveMember": "python.cat",
+      "sha256": "35f8624335b905870dabb441253bca9cc0a1f2d3b944ec8d12fb59d8ff1ba47f",
+      "bytes": 574658
+    },
+    "engines/comfyui/python/python.exe": {
+      "archiveMember": "python.exe",
+      "sha256": "ef8f51028ac5329641985112f8efb1c2d4c47c86b8011ddf7e6fae21e2b4e5a1",
+      "bytes": 105696
+    },
+    "engines/comfyui/python/python3.dll": {
+      "archiveMember": "python3.dll",
+      "sha256": "16f109e8411bc08341497c87704b7cf0d22a2678f1e3a7dca416ea7bff995469",
+      "bytes": 72416
+    },
+    "engines/comfyui/python/python313.dll": {
+      "archiveMember": "python313.dll",
+      "sha256": "3a7a6170ea840bf2a2a76d05b687b946fcdc8d0cfedfe159012b38f1e8959a7c",
+      "bytes": 6132448
+    },
+    "engines/comfyui/python/python313.zip": {
+      "archiveMember": "python313.zip",
+      "sha256": "080084107afc68721db190b71c2c344a348509687083629b5728f587ef3f8939",
+      "bytes": 3814607
+    },
+    "engines/comfyui/python/pythonw.exe": {
+      "archiveMember": "pythonw.exe",
+      "sha256": "95225ed035643523e8c586c11981e276541dce4949eb35cf8cf5741c824249d4",
+      "bytes": 104160
+    },
+    "engines/comfyui/python/select.pyd": {
+      "archiveMember": "select.pyd",
+      "sha256": "a208997eb871b5c7785eb9bcc6a22ba8c43262255b59a3394fbe9912f38b4692",
+      "bytes": 32992
+    },
+    "engines/comfyui/python/sqlite3.dll": {
+      "archiveMember": "sqlite3.dll",
+      "sha256": "4b37aa9be1f66e27096da257d46fa680b74e47179f5d2137af82aeca9466d2ef",
+      "bytes": 1584864
+    },
+    "engines/comfyui/python/unicodedata.pyd": {
+      "archiveMember": "unicodedata.pyd",
+      "sha256": "7f8d28574732959cdb1188127fe3494c3618b602eede69c0a71846f0b5cc8a15",
+      "bytes": 712928
+    },
+    "engines/comfyui/python/vcruntime140.dll": {
+      "archiveMember": "vcruntime140.dll",
+      "sha256": "052ad6a20d375957e82aa6a3c441ea548d89be0981516ca7eb306e063d5027f4",
+      "bytes": 120400
+    },
+    "engines/comfyui/python/vcruntime140_1.dll": {
+      "archiveMember": "vcruntime140_1.dll",
+      "sha256": "6a99bc0128e0c7d6cbbf615fcc26909565e17d4ca3451b97f8987f9c6acbc6c8",
+      "bytes": 49776
+    },
+    "engines/comfyui/python/winsound.pyd": {
+      "archiveMember": "winsound.pyd",
+      "sha256": "fa7d312f38852a3b7ba02e628e0d196a4cfd7b1743f48f8643cfb578294649c4",
+      "bytes": 31968
+    }
+  },
+  "excludedArchiveMembers": [
+    "python313._pth"
+  ],
+  "generatedFirstPartyBootstrap": {
+    "path": "engines/comfyui/python/python313._pth",
+    "bytes": 44,
+    "sha256": "fb598a84f25d3605506721ce3864f9489cb606c6500ae512630f26a34b97f55b",
+    "contentAscii": "python313.zip\r\n.\r\nsite-packages\r\n../source\r\n",
+    "component": "comfy-bootstrap-config"
+  },
+  "runtimeImportPolicy": "Only the archived python313.zip, protected python and site-packages and protected adjacent source. No import site; host uses -I -B -S. No user or loose source path."
+}

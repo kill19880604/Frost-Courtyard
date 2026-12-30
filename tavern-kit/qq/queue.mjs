@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { messageId } from './core.mjs';
+
 export const pendingStatuses = ['queued', 'working', 'sending', 'held', 'review'];
 export const queueHead = jobs => jobs.find(job => pendingStatuses.includes(job.status));
 
@@ -19,7 +22,14 @@ export async function completeReply(job, body, run, { prepareOutput, append, per
       job.compaction = body.compaction; return;
     }
     job.output = prepareOutput(body.output);
-    if (job.output.length) append(job, { role: 'assistant', output: job.output });
+    if (job.output.length) {
+      const meta = {};
+      if (job.binding?.source) meta.source = job.binding.source;
+      if (job.binding?.model) meta.model = job.binding.model;
+      if (job.binding?.character) meta.character = job.binding.character;
+      if (job.started) meta.durationMs = Math.max(0, Date.now() - job.started);
+      append(job, { role: 'assistant', output: job.output, ...meta });
+    }
     if (job.operation === 'regenerate') { job.status = body.error || !job.output.length ? 'failed' : 'done'; job.error = String(body.error || (!job.output.length ? '没有生成内容。' : '')).slice(0, 500); return; }
     if (body.error || !job.output.length) {
       job.status = job.output.length ? 'held' : 'failed';
@@ -29,7 +39,7 @@ export async function completeReply(job, body, run, { prepareOutput, append, per
   } catch (error) {
     job.status = job.inFlight !== undefined ? 'review' : job.output.length ? 'held' : 'failed';
     job.error = error.message;
-  } finally { run.current = null; persist(); }
+  } finally { run.current = null; await persist(); }
 }
 
 // One confirmed segment, then a length-based reading/typing pause before the next.
@@ -101,49 +111,88 @@ export function createSendPacer({
   };
 }
 
-export function claimNext(jobs, run, { enabled, online, account, bindings, isEnabled = binding => binding.enabled }) {
+export function claimNext(jobs, run, { enabled, online, account, bindings, isEnabled = binding => binding.enabled, resolveBinding = null }) {
   if (run.current || run.manual || jobs.some(job => job.status === 'sending')) return null;
   const job = queueHead(jobs);
   if (!job || job.status !== 'queued') return null;
   const diagnostic = job.operation === 'agent-test';
   const local = ['compact', 'regenerate', 'agent-test'].includes(job.operation);
   if (!local && (!enabled || !online)) return null;
-  if (!diagnostic && (job.account !== account || !bindings.some(b => b.id === job.binding.id && (local || isEnabled(b))))) {
-    job.status = 'held'; job.error = '账号或会话状态已变化，请核对后处理队首任务。'; return null;
+  if (!diagnostic) {
+    const current = bindings.find(b => b.id === job.binding.id);
+    const characterMatch = !current?.character || !job.binding?.character || current.character === job.binding.character;
+    if (job.account !== account || !current || (current.account && current.account !== job.account) || !characterMatch || (!local && !isEnabled(current))) {
+      job.status = 'held'; job.error = '账号或会话状态已变化，请核对后处理队首任务。'; return null;
+    }
+    if (job.operation !== 'regenerate') {
+      const effective = resolveBinding ? resolveBinding(current) : current;
+      const receivedWebSearch = job.receivedWebSearch ?? (job.binding?.webSearch === true);
+      const effectiveImageMode = current.imageMode === 'off' ? 'off' : (effective.imageMode ?? current.imageMode);
+      const effectiveVoiceMode = current.voiceMode === 'off' ? 'off' : (effective.voiceMode ?? current.voiceMode);
+      job.binding = {
+        ...current,
+        ...effective,
+        webSearch: Boolean(receivedWebSearch && effective.webSearch === true),
+        ...(effectiveImageMode !== undefined ? { imageMode: effectiveImageMode } : {}),
+        ...(effectiveVoiceMode !== undefined ? { voiceMode: effectiveVoiceMode } : {}),
+      };
+    }
   }
+  job.executionBinding = { id: job.binding?.scopedId || job.binding?.id, account: job.account, revision: job.binding?.bindingVersion || 1, character: job.binding?.character, source: job.binding?.source, model: job.binding?.model, scope: job.key };
   run.current = job.id; job.status = 'working'; job.started = Date.now();
   return job;
 }
 
-export async function sendSegments(job, { ready, transmit, persist, wait, beforeSend, segmentWait, onSent, onRiskControl }) {
-  if (!ready()) { job.status = 'held'; job.error = '自动回复已暂停，结果已保留。'; persist(); return; }
-  job.status = 'sending'; persist();
+export function confirmedMessageId(receipt) {
+  const id = messageId(receipt?.message_id);
+  if (!id) throw Error('QQ 回执缺少有效消息编号，请核对是否送达。');
+  return id;
+}
+
+export async function sendSegments(job, { ready, transmit, persist, wait, prepare, beforeSend, segmentWait, onSent, onRiskControl }) {
+  if (!ready()) { job.status = 'held'; job.error = '自动回复已暂停，结果已保留。'; await persist(); return; }
+  job.status = 'sending'; await persist();
   for (let i = job.sent.length; i < job.output.length; i++) {
-    if (!ready()) { job.status = 'held'; job.error = '发送已暂停，未发送部分已保留。'; persist(); return; }
+    if (!ready()) { job.status = 'held'; job.error = '发送已暂停，未发送部分已保留。'; await persist(); return; }
     if (beforeSend) await beforeSend(job, job.output[i], i);
-    if (!ready()) { job.status = 'held'; job.error = '发送已暂停，未发送部分已保留。'; persist(); return; }
-    job.inFlight = i; persist();
+    if (!ready()) { job.status = 'held'; job.error = '发送已暂停，未发送部分已保留。'; await persist(); return; }
+    const payload = prepare ? prepare(job.output[i]) : job.output[i];
+    const retrying = job.inFlight === i;
+    job.inFlight = i;
+    job.deliveryRevision = randomUUID();
+    try { await persist(); }
+    catch (error) {
+      if (!retrying) delete job.inFlight;
+      throw error;
+    }
+    if (!ready()) {
+      if (!retrying) delete job.inFlight;
+      job.status = retrying ? 'review' : 'held';
+      job.error = retrying ? '已暂停重发，请核对原消息。' : '发送已暂停，未发送部分已保留。';
+      await persist();
+      return;
+    }
     let result;
     try {
-      result = await transmit(job.output[i]);
+      result = await transmit(payload);
     } catch (error) {
       if (isRiskControlError(error)) {
-        delete job.inFlight;
-        job.status = 'held';
+        if (!retrying) delete job.inFlight;
+        job.status = retrying ? 'review' : 'held';
         job.error = `触发 QQ 官方风控/限流保护（${error.message}），已自动暂停自动回复以免加重处罚；请先在 QQ 客户端确认账号状态、确保 QQ 走国内直连，稍后再手动恢复。`;
-        if (onRiskControl) onRiskControl(error, job);
-        persist();
+        if (onRiskControl) await onRiskControl(error, job);
+        await persist();
         return;
       }
       throw error;
     }
-    job.sent.push({ index: i, messageId: String(result.message_id) }); delete job.inFlight;
+    job.sent.push({ index: i, messageId: confirmedMessageId(result) }); delete job.inFlight;
     if (onSent) onSent(job, job.output[i]);
-    persist();
+    await persist();
     if (i + 1 < job.output.length) {
       const ms = segmentWait ? segmentWait(job.output[i], job) : segmentDelay(job.output[i].text);
       await wait(ms);
     }
   }
-  job.status = 'done'; job.error = ''; persist();
+  job.status = 'done'; job.error = ''; await persist();
 }

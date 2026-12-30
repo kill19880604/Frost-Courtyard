@@ -1,16 +1,20 @@
 import { showProvider } from './provider-theme.js';
-import { bridge } from './bridge-client.js';
+import { bridge, isBridgeConnected } from './bridge-client.js';
 import { getContext } from '/scripts/extensions.js';
 import { createIcon } from './icons.js';
 import { cancelStatusCheck, isGenerating } from '/script.js';
 import { getChatCompletionModel, model_list } from '/scripts/openai.js';
-import { connectionState } from './connection-state.js';
+import { connectionState, isPlanBridge } from './connection-state.js';
 import { fetchAgyModels, isAgyGenerating, mountAgyQuotaCard } from './agy-chat.js';
+import { mountCodexCard, mountDeepSeekCard } from './codex-panel.js';
 
 import { agyEffort, agyGroups, agySelection, modelChoice, portraitProvider, setAgyModels } from './model-catalog.js';
+import { currentChatSessionKey } from './character-config.js';
 
 const KEY = 'courtyardWorkspace';
 export let selectConnection;
+export let isConnectionSwitching = () => false;
+export let waitForPendingConnection = () => Promise.resolve();
 
 // Shortcuts use the native provider controls, secret store and reconnect path.
 export function setupConnections(renderReasoning) {
@@ -60,13 +64,28 @@ export function setupConnections(renderReasoning) {
         const caption = document.createElement('span');
         caption.textContent = '检查连接';
         button.append(caption, createIcon('rotate'));
-        button.addEventListener('click', checkConnection);
+        button.addEventListener('click', () => void checkConnection());
         row.append(label, button);
         parent.append(row);
         return { label, button };
     });
-    let checking = false, result = '', failed = false;
-    const quota = mountAgyQuotaCard(section);
+    let checking = false, checkGeneration = 0, result = '', failed = false;
+    const providerHub = document.createElement('div');
+    providerHub.className = 'cw-provider-hub';
+    section.append(providerHub);
+    const quota = mountAgyQuotaCard(providerHub);
+    mountCodexCard(providerHub, {
+        onSyncModels(list) {
+            if (Array.isArray(list) && list.length) {
+                models.custom = [...new Set([...list, ...models.custom])];
+                signature = '';
+                update();
+            }
+        },
+    });
+    mountDeepSeekCard(providerHub, {
+        onSelectModel: (src, id) => selectConnection(src, id, undefined, { origin: 'user', scopeKey: currentChatSessionKey(getContext()) }),
+    });
     const native = document.createElement('details');
     native.className = 'cw-native-connection';
     native.innerHTML = '<summary>高级连接设置与密钥管理</summary>';
@@ -74,6 +93,17 @@ export function setupConnections(renderReasoning) {
     native.append(...[...panel.children].filter(el => !el.classList.contains('cw-panel-toolbar')));
     panel.append(section, native);
     let signature = '';
+    let switchIntentSeq = 0;
+    let activeSwitchAbort = null;
+    let pendingSwitchCount = 0;
+    let switchChain = Promise.resolve();
+    let lastCommittedOrigin = 'system';
+    let lastCommittedScopeKey = null;
+    let lastDispatchedAgyModel = null;
+
+    isConnectionSwitching = () => pendingSwitchCount > 0 || Boolean(select.dataset.switching);
+    waitForPendingConnection = () => switchChain;
+
     function update() {
         const ctx = getContext();
         const settings = ctx.chatCompletionSettings;
@@ -81,7 +111,8 @@ export function setupConnections(renderReasoning) {
         const agyModel = cwSettings.agyModel || '';
         const source = settings.chat_completion_source;
         // Native status tracks the OpenAI-compatible source even during ACP chats.
-        document.body.classList.toggle('cw-agy-active', Boolean(agyModel));
+        const hasAgy = Boolean(agyModel);
+        if (document.body.classList.contains('cw-agy-active') !== hasAgy) document.body.classList.toggle('cw-agy-active', hasAgy);
         if (offline && online) {
             composer.setAttribute('no_connection_text', agyModel ? online : offline);
             if (agyModel && composer.placeholder === offline) composer.placeholder = online;
@@ -121,23 +152,51 @@ export function setupConnections(renderReasoning) {
                 }
             }
         }
-        const disabled = checking || Boolean(select.dataset.switching) || isGenerating() || isAgyGenerating();
-        select.disabled = connectionSelect.disabled = disabled;
+        const busyGenerating = isGenerating() || isAgyGenerating();
+        const switching = pendingSwitchCount > 0 || Boolean(select.dataset.switching);
+        // Keep model selectors interactive while a slow switch is in flight so a newer user intent can supersede it cleanly.
+        select.disabled = connectionSelect.disabled = busyGenerating;
         // A failed validation can leave the DOM on an uncommitted selection.
         select.value = connectionSelect.value = activeValue;
         renderReasoning();
-        if (checking) effort.disabled = connectionEffort.disabled = true;
+        if (checking || busyGenerating) effort.disabled = connectionEffort.disabled = true;
         quota.setModel(agyModel);
         if (select.dataset.confirmed !== activeValue) {
             result = ''; failed = false;
             select.dataset.confirmed = activeValue;
-            document.dispatchEvent(new Event('cw:connection-changed'));
+            const committedOrigin = lastCommittedOrigin;
+            const committedScopeKey = lastCommittedScopeKey;
+            lastCommittedOrigin = 'system';
+            lastCommittedScopeKey = null;
+            document.dispatchEvent(new CustomEvent('cw:connection-changed', {
+                detail: {
+                    origin: committedOrigin,
+                    scopeKey: committedScopeKey,
+                    source: agyModel ? 'agy' : source,
+                    model: agyModel || getChatCompletionModel(),
+                    effort: agyModel ? agyEffort(agyModel) : (cwSettings.reasoningByModel?.[getChatCompletionModel()] || 'auto'),
+                },
+            }));
+        } else if (lastCommittedOrigin === 'user') {
+            // Explicit user re-selection of the same model/effort still notifies session override listeners once.
+            const committedScopeKey = lastCommittedScopeKey;
+            lastCommittedOrigin = 'system';
+            lastCommittedScopeKey = null;
+            document.dispatchEvent(new CustomEvent('cw:connection-changed', {
+                detail: {
+                    origin: 'user',
+                    scopeKey: committedScopeKey,
+                    source: agyModel ? 'agy' : source,
+                    model: agyModel || getChatCompletionModel(),
+                    effort: agyModel ? agyEffort(agyModel) : (cwSettings.reasoningByModel?.[getChatCompletionModel()] || 'auto'),
+                },
+            }));
         }
         const status = agyModel ? 'Antigravity · ' + agySelection(agyModel).name : connectionState(ctx).text;
         for (const { label, button } of controls) {
-            label.textContent = checking ? '正在检查连接…' : select.dataset.switching ? '正在确认模型…' : result || status.replace(' · 点击检查', '');
+            label.textContent = checking ? '正在检查连接…' : switching ? '正在确认模型…' : result || status.replace(' · 点击检查', '');
             label.dataset.error = String(failed);
-            button.disabled = disabled;
+            button.disabled = checking || switching || busyGenerating;
             button.setAttribute('aria-busy', String(checking));
             button.dataset.check = checking ? 'busy' : failed ? 'error' : result ? 'ok' : 'idle';
             const caption = checking ? '检查中' : failed ? '重新检查' : result ? '再次检查' : '检查连接';
@@ -146,19 +205,33 @@ export function setupConnections(renderReasoning) {
         const home = q('.cw-home-connection');
         if (home) home.textContent = status;
     }
-    function loadCatalog(list) {
+    function loadCatalog(list, { emit = true } = {}) {
         if (!list?.length) return;
         models.agy = list;
         setAgyModels(list);
+        if (failed && getContext().extensionSettings[KEY]?.agyModel) {
+            failed = false;
+            result = '';
+        }
         update();
-        document.dispatchEvent(new Event('cw:models-loaded'));
+        if (emit) {
+            document.dispatchEvent(new Event('cw:models-loaded'));
+            document.dispatchEvent(new CustomEvent('cw:connection-changed', { detail: { origin: 'system' } }));
+        }
     }
 
-    async function checkConnection() {
-        if (checking || select.disabled) return;
+    async function triggerNativeStatusCheck() {
+        const pending = window.jQuery('#api_button_openai').triggerHandler('click');
+        if (!pending?.then) throw Error('连接检查未就绪，请稍后重试');
+        await pending;
+    }
+
+    async function checkConnection({ silent = false } = {}) {
+        if (checking || select.disabled || select.dataset.switching) return;
         const ctx = getContext();
         const agy = ctx.extensionSettings[KEY]?.agyModel;
         const current = select.value;
+        const gen = ++checkGeneration;
         checking = true;
         failed = false;
         update();
@@ -166,85 +239,191 @@ export function setupConnections(renderReasoning) {
         try {
             if (agy) {
                 const reply = await bridge('/api/agy/select', { modelId: agy, effort: agyEffort(agy) }, AbortSignal.timeout(75000));
+                if (gen !== checkGeneration || select.value !== current) return;
                 if (reply.modelId !== agy) throw Error('当前模型未通过检查');
                 loadCatalog(reply.models);
-                result = '已连接 · ' + agySelection(agy).name;
+                result = '模型已验证 · ' + agySelection(agy).name;
             } else {
                 if (ctx.mainApi !== 'openai') throw Error('请在高级连接设置检查当前接口');
                 cancelStatusCheck();
-                timer = setTimeout(() => { if (select.value === current) cancelStatusCheck(); }, 20000);
-                await window.jQuery('#api_button_openai').triggerHandler('click');
-                const state = connectionState(getContext());
-                if (!state.ready) throw Error('未连接，请检查服务和高级连接设置');
+                timer = setTimeout(() => { if (gen === checkGeneration && select.value === current) cancelStatusCheck(); }, 20000);
+                await triggerNativeStatusCheck();
+                if (gen !== checkGeneration || select.value !== current) return;
+                const latestCtx = getContext();
+                const state = connectionState(latestCtx);
+                if (!state.ready) {
+                    if (isPlanBridge(latestCtx)) throw Error('ChatGPT Work 网关未就绪或尚未登录，请在下方检查网关状态');
+                    if (latestCtx.chatCompletionSettings?.chat_completion_source === 'deepseek') throw Error('DeepSeek 未连接，请检查下方 API 密钥或网络');
+                    throw Error('未连接，请检查服务和高级连接设置');
+                }
                 result = state.text;
             }
         } catch (error) {
-            failed = true;
-            result = error.name === 'TimeoutError' ? '检查超时，请重试' : error.message;
+            if (gen !== checkGeneration || select.value !== current) return;
+            if (silent) {
+                failed = false;
+                result = '';
+            } else {
+                failed = true;
+                result = error.name === 'TimeoutError' ? '检查超时，请重试' : error.message;
+            }
         } finally {
             clearTimeout(timer);
-            checking = false;
-            if (select.value !== current) { result = ''; failed = false; }
-            update();
+            if (gen === checkGeneration) {
+                checking = false;
+                if (select.value !== current) { result = ''; failed = false; }
+                update();
+            }
         }
     }
 
-    selectConnection = async (source, model, requested) => {
-        if (checking || select.dataset.switching || isAgyGenerating() || isGenerating()) throw Error('请等待本次操作完成。');
-        const ctx = getContext();
-        result = ''; failed = false;
-        q('#cw-model-feedback').textContent = '';
-        const cwSettings = (ctx.extensionSettings[KEY] ??= {});
-        const previous = cwSettings.agyModel;
-        if (previous) (cwSettings.reasoningByModel ??= {})[modelChoice('agy', previous)] = agyEffort(previous);
-        if (source === 'agy') {
-            const key = modelChoice(source, model);
-            const choice = agySelection(model, requested ?? cwSettings.reasoningByModel?.[key]);
-            if (choice.modelId === previous) { update(); return; }
-            if (requested && requested !== 'auto' && choice.effort !== requested) throw Error('请选择该模型支持的思考强度。');
-            select.dataset.switching = 'true';
-            update();
-            try {
-                const reply = await bridge('/api/agy/select', { modelId: choice.modelId, effort: choice.effort }, AbortSignal.timeout(75000));
-                cwSettings.agyModel = choice.modelId;
-                loadCatalog(reply.models);
-                (cwSettings.reasoningByModel ??= {})[key] = choice.effort;
-                ctx.saveSettingsDebounced();
-            } finally {
-                delete select.dataset.switching;
-                update();
-            }
-            return;
+    selectConnection = (source, model, requested, options = {}) => {
+        if (isAgyGenerating() || isGenerating()) {
+            return Promise.reject(Error('请等待本次生成完成后切换模型。'));
         }
-        const settings = ctx.chatCompletionSettings;
-        if (ctx.mainApi !== 'openai' && ['openai', 'custom', 'deepseek'].includes(source)) {
-            window.jQuery('#main_api').val('openai').trigger('change');
+        // Cancel any passive status probe so an explicit model switch or character switch is never blocked.
+        if (checking) {
+            checkGeneration += 1;
+            checking = false;
+            try { cancelStatusCheck(); } catch {}
         }
-        if (!['custom', 'deepseek'].includes(source)) {
-            if (source !== settings.chat_completion_source || model !== getChatCompletionModel()) throw Error('请在高级连接设置中选择此来源。');
-            cwSettings.agyModel = '';
-            ctx.saveSettingsDebounced();
-            update();
-            return;
+        const origin = options?.origin || 'user';
+        const scopeKey = options?.scopeKey ?? null;
+        const guard = typeof options?.guard === 'function' ? options.guard : null;
+        const mySeq = ++switchIntentSeq;
+
+        // Latest-intent-wins: immediately abort any superseded in-flight network request, then serialize commit order.
+        if (activeSwitchAbort) {
+            try { activeSwitchAbort.abort(new DOMException('Superseded by newer model intent', 'AbortError')); } catch {}
         }
-        cwSettings.agyModel = '';
-        const field = source === 'deepseek' ? 'deepseek_model' : 'custom_model';
-        const target = q(source === 'deepseek' ? '#model_deepseek_select' : '#model_custom_select');
-        if (![...target.options].some(option => option.value === model)) target.add(new Option(model, model));
-        window.jQuery(target).val(model);
-        settings[field] = model;
-        if (source === settings.chat_completion_source) window.jQuery(target).trigger('change');
-        else window.jQuery('#chat_completion_source').val(source).trigger('change');
-        ctx.saveSettingsDebounced();
+        pendingSwitchCount += 1;
+        select.dataset.switching = 'true';
         update();
+
+        const runSwitch = async () => {
+            const isSuperseded = () => mySeq !== switchIntentSeq || (guard && !guard());
+            try {
+                if (isSuperseded()) return { ok: false, superseded: true, seq: mySeq };
+                const ctx = getContext();
+                result = ''; failed = false;
+                const feedbackEl = q('#cw-model-feedback');
+                if (feedbackEl) feedbackEl.textContent = '';
+                const cwSettings = (ctx.extensionSettings[KEY] ??= {});
+                const previous = cwSettings.agyModel;
+
+                if (source === 'agy') {
+                    const key = modelChoice(source, model);
+                    const choice = agySelection(model, requested ?? cwSettings.reasoningByModel?.[key]);
+                    if (requested && requested !== 'auto' && choice.effort !== requested) {
+                        throw Error('请选择该模型支持的思考强度。');
+                    }
+                    const alreadyLocal = choice.modelId === previous;
+                    const backendMayDiffer = lastDispatchedAgyModel !== null && lastDispatchedAgyModel !== choice.modelId;
+                    if (!alreadyLocal || backendMayDiffer) {
+                        const ctrl = new AbortController();
+                        activeSwitchAbort = ctrl;
+                        lastDispatchedAgyModel = choice.modelId;
+                        let reply;
+                        try {
+                            reply = await bridge(
+                                '/api/agy/select',
+                                { modelId: choice.modelId, effort: choice.effort },
+                                AbortSignal.any([ctrl.signal, AbortSignal.timeout(75000)]),
+                            );
+                        } catch (error) {
+                            if (ctrl.signal.aborted && mySeq !== switchIntentSeq) {
+                                lastDispatchedAgyModel = '__dirty__';
+                                return { ok: false, superseded: true, seq: mySeq };
+                            }
+                            lastDispatchedAgyModel = '__dirty__';
+                            throw error;
+                        } finally {
+                            if (activeSwitchAbort === ctrl) activeSwitchAbort = null;
+                        }
+                        // CRITICAL: verify intent and scope BEFORE touching global settings, theme, catalog, or persistence!
+                        if (isSuperseded()) {
+                            // Server processed our stale /api/agy/select; mark dirty so the active intent reconciles the gateway.
+                            if (lastDispatchedAgyModel === choice.modelId) lastDispatchedAgyModel = '__dirty__';
+                            return { ok: false, superseded: true, seq: mySeq };
+                        }
+                        if (reply?.models?.length) {
+                            models.agy = reply.models;
+                            setAgyModels(reply.models);
+                            signature = '';
+                        }
+                    }
+                    if (isSuperseded()) return { ok: false, superseded: true, seq: mySeq };
+                    if (previous && previous !== choice.modelId) {
+                        (cwSettings.reasoningByModel ??= {})[modelChoice('agy', previous)] = agyEffort(previous);
+                    }
+                    cwSettings.agyModel = choice.modelId;
+                    (cwSettings.reasoningByModel ??= {})[key] = choice.effort;
+                    lastDispatchedAgyModel = choice.modelId;
+                    lastCommittedOrigin = origin;
+                    lastCommittedScopeKey = scopeKey;
+                    ctx.saveSettingsDebounced();
+                    return { ok: true, source: 'agy', model: choice.modelId, effort: choice.effort, origin, seq: mySeq };
+                }
+
+                const settings = ctx.chatCompletionSettings;
+                if (isSuperseded()) return { ok: false, superseded: true, seq: mySeq };
+                if (ctx.mainApi !== 'openai' && ['openai', 'custom', 'deepseek'].includes(source)) {
+                    window.jQuery('#main_api').val('openai').trigger('change');
+                }
+                if (!['custom', 'deepseek'].includes(source)) {
+                    if (source !== settings.chat_completion_source || (model && model !== getChatCompletionModel())) {
+                        throw Error('请在高级连接设置中选择此来源。');
+                    }
+                    if (isSuperseded()) return { ok: false, superseded: true, seq: mySeq };
+                    if (previous) (cwSettings.reasoningByModel ??= {})[modelChoice('agy', previous)] = agyEffort(previous);
+                    cwSettings.agyModel = '';
+                    lastCommittedOrigin = origin;
+                    lastCommittedScopeKey = scopeKey;
+                    ctx.saveSettingsDebounced();
+                    return { ok: true, source, model: getChatCompletionModel(), effort: requested || 'auto', origin, seq: mySeq };
+                }
+                if (isSuperseded()) return { ok: false, superseded: true, seq: mySeq };
+                if (previous) (cwSettings.reasoningByModel ??= {})[modelChoice('agy', previous)] = agyEffort(previous);
+                cwSettings.agyModel = '';
+                const field = source === 'deepseek' ? 'deepseek_model' : 'custom_model';
+                const target = q(source === 'deepseek' ? '#model_deepseek_select' : '#model_custom_select');
+                if (target && ![...target.options].some(option => option.value === model)) target.add(new Option(model, model));
+                if (target) window.jQuery(target).val(model);
+                settings[field] = model;
+                if (requested && requested !== 'auto') (cwSettings.reasoningByModel ??= {})[model] = requested;
+                lastCommittedOrigin = origin;
+                lastCommittedScopeKey = scopeKey;
+                if (source === settings.chat_completion_source) {
+                    if (target) window.jQuery(target).trigger('change');
+                } else {
+                    window.jQuery('#chat_completion_source').val(source).trigger('change');
+                }
+                ctx.saveSettingsDebounced();
+                return { ok: true, source, model, effort: requested || 'auto', origin, seq: mySeq };
+            } finally {
+                pendingSwitchCount = Math.max(0, pendingSwitchCount - 1);
+                if (pendingSwitchCount === 0) delete select.dataset.switching;
+                if (mySeq === switchIntentSeq || pendingSwitchCount === 0) {
+                    update();
+                }
+            }
+        };
+
+        const next = switchChain.then(runSwitch, runSwitch);
+        switchChain = next.catch(() => {});
+        return next;
     };
     async function change(event) {
         const levelChange = event.target === effort;
         if (levelChange && !getContext().extensionSettings[KEY]?.agyModel) return;
         const value = levelChange ? select.value : event.target.value;
+        const scopeKey = currentChatSessionKey(getContext());
+        document.dispatchEvent(new CustomEvent('cw:user-model-intent', { detail: { scopeKey } }));
         try {
             const [source, id] = value.split('|');
-            await selectConnection(source, id, levelChange ? effort.value : undefined);
+            const res = await selectConnection(source, id, levelChange ? effort.value : undefined, { origin: 'user', scopeKey });
+            if (res?.superseded) return;
+            if (source !== 'agy' && !connectionState(getContext()).ready) void checkConnection();
         } catch (error) {
             update();
             window.toastr.error('切换未完成。' + error.message);
@@ -265,13 +444,23 @@ export function setupConnections(renderReasoning) {
     document.addEventListener('click', event => {
         if (event.target.closest('.cw-home-connection')) checkIfOffline();
     });
-    document.addEventListener('cw:agy-state', () => { result = ''; failed = false; update(); });
+    document.addEventListener('cw:agy-state', () => {
+        if (failed) { result = ''; failed = false; }
+        update();
+    });
     document.addEventListener('cw:bridge-offline', () => {
+        nativeBootWarmed = false;
+        verifiedUntil = 0;
         if (!getContext().extensionSettings[KEY]?.agyModel) return;
         result = '本机服务连接中断'; failed = true; update();
     });
     document.addEventListener('cw:bridge-connected', () => {
-        if (failed && getContext().extensionSettings[KEY]?.agyModel) void checkConnection();
+        if (getContext().extensionSettings[KEY]?.agyModel) {
+            if (failed) void checkConnection({ silent: false });
+            else if (Date.now() >= verifiedUntil) void probe({ initial: true });
+        } else {
+            void warmNativeConnection();
+        }
     });
     const { eventSource, eventTypes } = ctx;
     for (const name of ['CHATCOMPLETION_MODEL_CHANGED', 'CHATCOMPLETION_SOURCE_CHANGED', 'GENERATION_STARTED', 'GENERATION_ENDED', 'GENERATION_STOPPED']) eventSource.on(eventTypes[name], update);
@@ -280,24 +469,70 @@ export function setupConnections(renderReasoning) {
         if (!checking) { result = ''; failed = false; }
         update();
     });
-    let probing, verifiedUntil = 0;
-    function probe() {
+    let probing, verifiedUntil = 0, nativeBootWarmed = false;
+    function probe({ initial = false } = {}) {
         if (checking || select.dataset.switching || Date.now() < verifiedUntil) return;
         return probing ??= fetchAgyModels().then(({ models: list, verified }) => {
             if (checking || select.dataset.switching) return;
             verifiedUntil = Date.now() + (verified ? 60000 : 3000);
-            if (verified) loadCatalog(list);
-            else if (getContext().extensionSettings[KEY]?.agyModel) {
-                result = '模型列表未验证，请检查连接';
-                failed = true;
+            if (verified) {
+                loadCatalog(list);
+            } else if (getContext().extensionSettings[KEY]?.agyModel) {
+                if (initial && !Array.isArray(list)) {
+                    result = '模型列表待验证';
+                    update();
+                    // Cold-start bridge/ACP warm-up race: wait quietly for cw:bridge-connected instead of flashing an error.
+                    return;
+                }
+                if (Array.isArray(list) && list.length) {
+                    models.agy = list;
+                    setAgyModels(list);
+                }
+                if (!initial) {
+                    result = '模型列表未验证，请检查连接';
+                    failed = true;
+                }
                 update();
             }
         }).finally(() => { probing = null; });
     }
-    for (const control of [select, connectionSelect, effort, connectionEffort]) control.addEventListener('focus', probe);
+    async function warmNativeConnection() {
+        if (nativeBootWarmed || checking || select.dataset.switching) return;
+        const currentCtx = getContext();
+        if (currentCtx.extensionSettings[KEY]?.agyModel || currentCtx.mainApi !== 'openai') return;
+        nativeBootWarmed = true;
+        if (isPlanBridge(currentCtx)) {
+            if (models.custom.length <= 1) {
+                try {
+                    const mRes = await bridge('/api/codex/models', {}, AbortSignal.timeout(12000));
+                    const rawList = Array.isArray(mRes?.data) ? mRes.data : Array.isArray(mRes?.models) ? mRes.models : [];
+                    const ids = rawList.map(m => m.id || m).filter(Boolean);
+                    if (ids.length) {
+                        models.custom = [...new Set([...ids, ...models.custom])];
+                        signature = '';
+                        update();
+                    }
+                } catch {}
+            }
+            if (!connectionState(getContext()).ready) void checkConnection({ silent: true });
+            return;
+        }
+        if (currentCtx.chatCompletionSettings?.chat_completion_source === 'deepseek' && !connectionState(currentCtx).ready) {
+            try {
+                const st = await bridge('/api/deepseek/status', undefined, AbortSignal.timeout(8000));
+                if (st?.configured && !connectionState(getContext()).ready) void checkConnection({ silent: true });
+            } catch { nativeBootWarmed = false; }
+        }
+    }
+    for (const control of [select, connectionSelect, effort, connectionEffort]) control.addEventListener('focus', () => void probe());
     q('#cw-model-menu').addEventListener('beforetoggle', event => { if (event.newState === 'open') void probe(); });
     document.addEventListener('focusin', event => { if (event.target.matches('#cw-qq-model,#cw-qq-effort')) void probe(); });
     document.addEventListener('click', event => { if (event.target.closest('#cw-qq-nav,#cw-presets-nav,#API-status-top')) void probe(); });
     update();
-    if (ctx.extensionSettings[KEY]?.agyModel) void probe();
+    if (ctx.extensionSettings[KEY]?.agyModel) {
+        if (isBridgeConnected()) void probe({ initial: true });
+        else setTimeout(() => { if (Date.now() >= verifiedUntil) void probe({ initial: true }); }, 1600);
+    } else {
+        setTimeout(() => void warmNativeConnection(), 1200);
+    }
 }
