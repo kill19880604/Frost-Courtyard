@@ -18,7 +18,7 @@
   "locks": {
     "desktop-app/package-lock.json": "283f01749ba5b0cbf1fc45fa97024394b6529a13defb5fb79673d340f87eaccd",
     "desktop-app/src-tauri/Cargo.lock": "19c43aebaae1152932d9a977ec71783f517cee65ffd6858e7371d8d1a9e94f07",
-    "tavern-kit/package-lock.json": "5009d2f93fbbd4e2ae701bac452639105d6b3696ebd678774337df350af9eace"
+    "tavern-kit/package-lock.json": "6b08e13dad1e371641ef725e6a53e9448a9b02c8eab220ce378b8abef0087c73"
   },
   "seeds": {
     "anima-preview.json": "a79f98ad48340cc1cad040e596378686bac2de76d886dcc5a91221d68dcc1473",

@@ -134,8 +134,10 @@ step('3/6 PowerShell AST syntax check (Repair-TavernIcon & install-models.ps1)',
   execFileSync(psBin, ['-NoProfile', '-Command', psScript], { stdio: 'inherit' });
 });
 
-step('4/6 Compatibility check (maintenance.mjs check)', () => {
+step('4/6 Compatibility and pinned release-input locks', () => {
   execFileSync(process.execPath, [path.join(kitDir, 'maintenance.mjs'), 'check'], { stdio: 'inherit', cwd: kitDir });
+  // The cloud native gate checks the same exact release lock before npm or tests.
+  execFileSync(process.execPath, [path.join(root,'tools','d12-st-inputs.mjs'),'check'], { stdio: 'inherit', cwd: root });
 });
 
 step('5/6 Run full unit test suite', () => {
