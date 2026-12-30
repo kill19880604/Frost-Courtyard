@@ -1,0 +1,3348 @@
+{
+  "schema": 1,
+  "sourceCommit": "7608df80346a8b638b97cf75f079a403de409022",
+  "sourceTag": "qa-native-20261230-dadeb474",
+  "sourceTree": "d344f580545c21d30f6970b3a44cf207abd37edf",
+  "sourceDigest": "dadeb474e59099b584c02cfc484450af9e29c917997fcf57f00bf70508aa9521",
+  "sourceFiles": {
+    ".github/workflows/native-qa.yml": {
+      "sha256": "40170ab4aa2eb55edcead59ad8ee5c182fb51408a306e64a9f1bfe36425f9172",
+      "bytes": 11676
+    },
+    ".github/workflows/release-desktop.yml": {
+      "sha256": "82560a3cd8472b886e13cdfbebfdb4bd11db525c827fcf36074fd32fe1280e40",
+      "bytes": 6451
+    },
+    ".gitignore": {
+      "sha256": "df14b16c341f9785ece9afa87e4c57beb219b1f2bd44824a8040bed5fe8d5c5d",
+      "bytes": 1238
+    },
+    "AGENTS.md": {
+      "sha256": "dbf9fe3b2d92f8e401cb9fd8bdd885bc480ed353e63f74488c0163339b576f9e",
+      "bytes": 5703
+    },
+    "README.md": {
+      "sha256": "d5d97190597f5a5e2a378b208e0422b537e5b36e63c6fd37e4b078f245f21860",
+      "bytes": 3709
+    },
+    "Repair-TavernIcon.ps1": {
+      "sha256": "b948554ccfb2470fc9d8cd1e10205e4004e4d692102dd977a2fc14c816e07d4f",
+      "bytes": 6224
+    },
+    "deployment/Build-B/.gitignore": {
+      "sha256": "ed46690b2aa69e43f8b654d8f997dd0c7f46e07ef06cadcc3bcfe67e6d57da15",
+      "bytes": 98
+    },
+    "deployment/Build-B/README.md": {
+      "sha256": "a3d24753c972463dec77afd9d256b09f6705735f2a8fdded40c71dddc4e57bf0",
+      "bytes": 4982
+    },
+    "deployment/Build-B/qualified-rust.mjs": {
+      "sha256": "f35fe37b5519d67d3b93be5273d647a3dd8ee38f8ecab20f7bdf9d50a2c9f750",
+      "bytes": 20527
+    },
+    "deployment/Build-B/qualified-web.mjs": {
+      "sha256": "080aebf66da3b6889c18b06c4bcf196d8d37ef4acd57b4f64447962e50691005",
+      "bytes": 16880
+    },
+    "deployment/Build-B/upstream-build-sources.lock.json": {
+      "sha256": "d83ab2b6c20f507b9f2b50ab13ac0f4d81f58c4e85c648bca042b4b2fbe599ae",
+      "bytes": 1857
+    },
+    "deployment/Operations/Layout.ps1": {
+      "sha256": "e7c86b6e7053b6f6c458844d5db1f5c86246515b09308102d7b19893f109f619",
+      "bytes": 1156
+    },
+    "deployment/Operations/audit-transfer.mjs": {
+      "sha256": "891b7b2b6a7dd67d9037cd40b8cb17470697732dfe043596ee4d8c71316b18fe",
+      "bytes": 4531
+    },
+    "deployment/Operations/check-data.mjs": {
+      "sha256": "8886f37704071423b338fe775963ffe09ce356ad4c3702dca5b8eb37437c5c6d",
+      "bytes": 1216
+    },
+    "deployment/Operations/layout-v1.contract.json": {
+      "sha256": "243269551c9968ea59249775cc800ffc615e0edc5d22c93edf3ecc6d77e485c6",
+      "bytes": 4329
+    },
+    "deployment/Operations/prepare-slot.mjs": {
+      "sha256": "b8edb89bab2e994e8a05e33b3419d3dd59d95883c6521bfc2ed489000650979f",
+      "bytes": 4513
+    },
+    "deployment/Operations/release-slots.mjs": {
+      "sha256": "95aa5e08cf1000c946b6dd74e58af2683dd1d3812bd25fe1a05ca28eb2d8e7a4",
+      "bytes": 12398
+    },
+    "deployment/Operations/release-trust.ps1": {
+      "sha256": "d1532a112b27f6d41c7862a4551b50a8f7a2ae7bb5d9311e691717cf83794167",
+      "bytes": 9098
+    },
+    "deployment/Operations/repair-layout.ps1": {
+      "sha256": "295925472d5541b200ac99c2d1039652323fb08dd071ec762488c7dba3e237ef",
+      "bytes": 1275
+    },
+    "deployment/Operations/slot-components.mjs": {
+      "sha256": "51d909252b522cb835aee4f837c499c82b0e62f83fd5d73bd2c6111478074d3d",
+      "bytes": 4895
+    },
+    "deployment/Operations/verified-copy.mjs": {
+      "sha256": "7f4bf24522ff29081f15d4c0f42acc3f99e42a7c7f32940e25956f41af3f7b3f",
+      "bytes": 3465
+    },
+    "deployment/Operations/verified-distribution.mjs": {
+      "sha256": "d234dfbcdd4643e29a6150279fe1b95faf8bf57d6d17325c6427bc8d66a1ff72",
+      "bytes": 3213
+    },
+    "deployment/Programs-B/authority.mjs": {
+      "sha256": "1c0a24fc13f41954e681eb701fd9bc646fc6984e7de395e83cfa23c2d488bf6b",
+      "bytes": 23289
+    },
+    "deployment/Programs-B/boundary.mjs": {
+      "sha256": "a8cc74939d2174d190d1bcb52f9c79e5767bab88944d289e1b43150799f46cef",
+      "bytes": 2998
+    },
+    "deployment/Programs-B/cli.mjs": {
+      "sha256": "d5d2ae4e6d5315d4b0b8688a2422e08b1d8572d2fa5c330cae1bf4f76e9ca7e5",
+      "bytes": 4561
+    },
+    "deployment/Programs-B/cloud-recovery.mjs": {
+      "sha256": "e75e59da43fdcb43ed429b2d9ab0dd5714227eb54c04e473c71968dab9612f13",
+      "bytes": 7103
+    },
+    "deployment/Programs-B/files.mjs": {
+      "sha256": "213f3458c949884f80ebf769f50eef605d361335fac2fd41a501266cc274b96a",
+      "bytes": 10349
+    },
+    "deployment/Programs-B/immutable-copy.ps1": {
+      "sha256": "f529de8f0cb420b0236db7b1db35ebee18f1d726aa24ad726e397710391d3860",
+      "bytes": 1686
+    },
+    "deployment/Programs-B/installer.mjs": {
+      "sha256": "c9335fd056ec30b52eb3ea9c352447b2cf468b95068623e50a19531f06304c99",
+      "bytes": 25241
+    },
+    "deployment/Programs-B/native-controller.mjs": {
+      "sha256": "503591e858c4b9e7afc5c0506541ffa6fa6b7182748f0706347b9f92485a5d5c",
+      "bytes": 3258
+    },
+    "deployment/Programs-B/project.mjs": {
+      "sha256": "73672720fb9bbfd9a7819642945afb3732fe0d8eee8b0fc9c1c7bb4ed6c7dc06",
+      "bytes": 6202
+    },
+    "deployment/Programs-B/reviewed-source.mjs": {
+      "sha256": "8bd4d8f25213628d292dc0e23c525c88a8d10aa3a99eeca399257a280f2e1373",
+      "bytes": 7936
+    },
+    "deployment/Programs-B/synthetic-storage.mjs": {
+      "sha256": "74ba08626b826d33f133ab5b0a324f90625d2be041d02757718d64db8e82281f",
+      "bytes": 11437
+    },
+    "deployment/Programs-B/system-windows.mjs": {
+      "sha256": "07c342509ae6076a39ed7f932759c80427b419089380fea6b803be004dc934cd",
+      "bytes": 1284
+    },
+    "deployment/release-inputs/.gitattributes": {
+      "sha256": "5a057cbbf4a2d4d4127471aceb43e1f59d02fed1c0e21ea3ea9b5e5a86dadc04",
+      "bytes": 68
+    },
+    "deployment/release-inputs/ST-NOTICE.md": {
+      "sha256": "3d23c83e6b1dfda15236bab8afbc5961deaf3d4921e85049a830490a968a6e52",
+      "bytes": 1442
+    },
+    "deployment/release-inputs/build-inputs.lock.json": {
+      "sha256": "c281d059b4c56a721d61adeafbee9fb616dc0093c424f64268f6045f1faa70f5",
+      "bytes": 1438
+    },
+    "deployment/release-inputs/external-runtime-sources.lock.json": {
+      "sha256": "65d05faf6117dd55e5123c046449e9bd2068f0a8b5220e32e4b25e62a25938e1",
+      "bytes": 3969
+    },
+    "deployment/release-inputs/seeds/anima-preview.json": {
+      "sha256": "a79f98ad48340cc1cad040e596378686bac2de76d886dcc5a91221d68dcc1473",
+      "bytes": 1625
+    },
+    "deployment/release-inputs/seeds/anima-quality.json": {
+      "sha256": "d8cc16d8dc0a7fcf50a18441eee210f3a442feb912ecedf7b962ca29f6969b43",
+      "bytes": 1628
+    },
+    "deployment/release-inputs/sillytavern.patch": {
+      "sha256": "aa29ab0f15bfadcd7fb4fdac3dfef515fdeb669ec2a0e33ddccbd129c29079d4",
+      "bytes": 2635376
+    },
+    "deployment/release-inputs/st-new-files.json": {
+      "sha256": "faa9d38eae6973d007537a755cea1fab644df366937e8c98699caa6d4cb6b979",
+      "bytes": 124
+    },
+    "deployment/release-inputs/st-text-bytes.json": {
+      "sha256": "f587c658328379abcf09b05a34a7a92407df38de3fb9b3cdd9eaad77fce7cd57",
+      "bytes": 152728
+    },
+    "deployment/release-inputs/voice-python-host.lock.json": {
+      "sha256": "d62e788344c44b652b3dae1c6a857442309fe98fd431008ec61f27a0dcdc1e2e",
+      "bytes": 1278
+    },
+    "deployment/release-inputs/voice-windows-cp312.lock.json": {
+      "sha256": "72c9eae7362611ef49ec2a692ed06938104bf5b8da9caa616f40cc00a297d369",
+      "bytes": 59406
+    },
+    "desktop-app/package-lock.json": {
+      "sha256": "283f01749ba5b0cbf1fc45fa97024394b6529a13defb5fb79673d340f87eaccd",
+      "bytes": 7435
+    },
+    "desktop-app/package.json": {
+      "sha256": "153f4cabec12ba7b5d908207dfdf6cf2ec852bb1d7434346d67851ca978c4d5b",
+      "bytes": 319
+    },
+    "desktop-app/splash/index.html": {
+      "sha256": "124b225643ef3f6430107c48e60a67ea85b6477baaa47ff652885dd15ee004f9",
+      "bytes": 8053
+    },
+    "desktop-app/src-tauri/Cargo.lock": {
+      "sha256": "850ab3fcc9afa5310114875f41125bdf1989ab58a09e58a1e2cd68af19a67307",
+      "bytes": 103724
+    },
+    "desktop-app/src-tauri/Cargo.toml": {
+      "sha256": "3ba95f69c37e33bbe76859567ff3e94e8e2795b758cc74453b8454e018bb6650",
+      "bytes": 1022
+    },
+    "desktop-app/src-tauri/app.manifest": {
+      "sha256": "a2bb4d7bed0f1b42419cb5c44f341077b44a9fae7c368afcf316d898c27d486d",
+      "bytes": 595
+    },
+    "desktop-app/src-tauri/build.rs": {
+      "sha256": "7964b6e35b470695a3322ae5b45f5c39e71367a7ac9e32c5d0242194159dd8a6",
+      "bytes": 861
+    },
+    "desktop-app/src-tauri/capabilities/default.json": {
+      "sha256": "44b5b5ea8a0be51407a603712852909509bafd47ed33e4e9309d7064cc7e5695",
+      "bytes": 1099
+    },
+    "desktop-app/src-tauri/gen/schemas/acl-manifests.json": {
+      "sha256": "772a9e6d7ba0446b4499045c8cf836b0a4d9d7f4f12020006b38204cc620b29d",
+      "bytes": 76564
+    },
+    "desktop-app/src-tauri/gen/schemas/capabilities.json": {
+      "sha256": "8ecd2dd6a27b95170acba6f5cd475286a05fd617a7efd2aae66ccb732407f5a0",
+      "bytes": 900
+    },
+    "desktop-app/src-tauri/gen/schemas/desktop-schema.json": {
+      "sha256": "90b2e6c2d6d8333fc6f4ef8e52d19f94301d056d53001c8ddd64c7413be727d2",
+      "bytes": 131600
+    },
+    "desktop-app/src-tauri/gen/schemas/windows-schema.json": {
+      "sha256": "90b2e6c2d6d8333fc6f4ef8e52d19f94301d056d53001c8ddd64c7413be727d2",
+      "bytes": 131600
+    },
+    "desktop-app/src-tauri/icons/128x128.png": {
+      "sha256": "d5d2e522db209e3e88b617431fad251863fa0e985c993efb06bab341b72cfac7",
+      "bytes": 36798
+    },
+    "desktop-app/src-tauri/icons/128x128@2x.png": {
+      "sha256": "f232666576e1183508f6fe27cf70f2f84fca017bd13df62eebb36df55bd3d08f",
+      "bytes": 128943
+    },
+    "desktop-app/src-tauri/icons/32x32.png": {
+      "sha256": "8ccfacdcdb6c6f2efed2484046bf60fe2b5d6ef7062b1a5949177d9f8b68869b",
+      "bytes": 2924
+    },
+    "desktop-app/src-tauri/icons/icon.ico": {
+      "sha256": "2e5b956f689242cb5a1100f6eed3e2850e99ce79c56a41170b6920ce1a471b5f",
+      "bytes": 165273
+    },
+    "desktop-app/src-tauri/icons/icon.png": {
+      "sha256": "f232666576e1183508f6fe27cf70f2f84fca017bd13df62eebb36df55bd3d08f",
+      "bytes": 128943
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/continue_chat_only.toml": {
+      "sha256": "2decc9c801ecf537407674fef8a850d466b30c5e3684e245a8e44f5afb51b768",
+      "bytes": 408
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/ensure_service.toml": {
+      "sha256": "e6d11518a9eb0e13bc3a8c15e03d8aeae302abc764ce8fe3a264a5e09cbd8076",
+      "bytes": 384
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/get_boot_status.toml": {
+      "sha256": "43ab9f60555b04fad046d4e06412c5257ec0105b219b6589f7afb9c424cc9201",
+      "bytes": 390
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/get_boot_telemetry.toml": {
+      "sha256": "7acb21d19727ad6a6dee28eb8cf2301cfac2b939064aae0dc220dd79adc8602e",
+      "bytes": 408
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/get_desktop_prefs.toml": {
+      "sha256": "1444a893184852d39880c54482a8900fdc130188f50dcab520223fdcc6ad0fc8",
+      "bytes": 402
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/get_runtime_endpoints.toml": {
+      "sha256": "d64c849d473b1bc1aa22b54d174b6a61405bf154ff399956f00e1456dcf0afec",
+      "bytes": 426
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/open_external.toml": {
+      "sha256": "f01d64215e35cabdd994295cf52c871b0f4d0f669ca9c21f2f7ae441606ce9fa",
+      "bytes": 378
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/open_logs_dir.toml": {
+      "sha256": "6453cf8a11dc959cdcfdedf42df17a8a04fe0dee636b020fdd8eb0df877ac4cb",
+      "bytes": 378
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/retry_boot.toml": {
+      "sha256": "e0ba25a13d48efc5b8aa1c0b8cfb50b2047aaff7b12bcf21cb7789e1660207fb",
+      "bytes": 360
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/set_close_to_tray.toml": {
+      "sha256": "404c624a8311308cc78eff77cceb2e2c65191f7be49630a4a698918335086b51",
+      "bytes": 402
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/window_close_to_tray.toml": {
+      "sha256": "5da34139690aba2560bc40435d70631c063192c6f24a90854c6b13b8ce3fde7c",
+      "bytes": 420
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/window_is_maximized.toml": {
+      "sha256": "ffe79ae5ca0fee5b512a39d0ef655b927a63514162f57b74b650686721eebde0",
+      "bytes": 414
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/window_minimize.toml": {
+      "sha256": "0007a697c4cf148a113b45c950914827c9aa14efd4f0148d79a6c96a41f75cb0",
+      "bytes": 390
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/window_ready_handshake.toml": {
+      "sha256": "da919935203d16cc31e729c85657b2f7566c4566a584e5b0025a267e9a2674a5",
+      "bytes": 432
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/window_start_dragging.toml": {
+      "sha256": "5b408b046e5cdc35ad891fea3fdf46dcaa8e9309639259af34a0c733167ab801",
+      "bytes": 426
+    },
+    "desktop-app/src-tauri/permissions/autogenerated/window_toggle_maximize.toml": {
+      "sha256": "b5f647e4b22ee922263e518cd169015512281688de3ccbd0ad910e082006a0c0",
+      "bytes": 432
+    },
+    "desktop-app/src-tauri/src/job.rs": {
+      "sha256": "a716610b47b7e99685b08c896727fd13912bbf8533460bf21159b0338c94672c",
+      "bytes": 2395
+    },
+    "desktop-app/src-tauri/src/lib.rs": {
+      "sha256": "e1d5437c44a67b8448b6fa5043074e0edfb65be1bd86f344bdf8b603fde848f7",
+      "bytes": 15806
+    },
+    "desktop-app/src-tauri/src/local_http.rs": {
+      "sha256": "0d864be25fcc2ff020591904aaf1c7257b4f83c09ab862cdcf51f4208fb6a0a5",
+      "bytes": 6638
+    },
+    "desktop-app/src-tauri/src/main.rs": {
+      "sha256": "7189b73ea61e6e5f4d6e7804ae761dc6a2f75bb4dc2ec17c7b02f6bc9a478522",
+      "bytes": 190
+    },
+    "desktop-app/src-tauri/src/managed_install.rs": {
+      "sha256": "d527afa561d94fb07e0ff9a3295c5be80eac141b70c1bdf23483f20754e03707",
+      "bytes": 22343
+    },
+    "desktop-app/src-tauri/src/mandatory_integrity.rs": {
+      "sha256": "ad474591e2031e0b6a937863f82fc1d898ab13840b11d5ea7fbf035ef61f063e",
+      "bytes": 3872
+    },
+    "desktop-app/src-tauri/src/services.rs": {
+      "sha256": "bacf415b0e5014930d6adba2fae030130f568467de34c6328301b7651eeca7a8",
+      "bytes": 137647
+    },
+    "desktop-app/src-tauri/src/tray.rs": {
+      "sha256": "23ede92e614a39f2844082f882473e658b3394a6cfa4c57a4d1ad768fbfb335d",
+      "bytes": 13459
+    },
+    "desktop-app/src-tauri/tauri.conf.json": {
+      "sha256": "b7d3ebf2e0ec3d642e1d2f87f9c561945c374aae6160a7cecb30d2700ffeb332",
+      "bytes": 873
+    },
+    "docs/ARCHITECTURE.md": {
+      "sha256": "d08aad8393ca393e7a4462a617406235084399e4acba4b962dd77a0fccd7bafb",
+      "bytes": 51079
+    },
+    "docs/USER_GUIDE.md": {
+      "sha256": "e040d7dcade3b6ef5fe57b9b2ac09e243aae466826fe517082d40ea5776bcc51",
+      "bytes": 25510
+    },
+    "extensions/courtyard-workspace/.gitignore": {
+      "sha256": "e01e2e2d215cfb6020cf1af3be041aa6cf1d9628056d3d2afbe2c93b4a023c8f",
+      "bytes": 141
+    },
+    "extensions/courtyard-workspace/LICENSE-LUCIDE.txt": {
+      "sha256": "84d4e65e1a0e934850c4b6e0ef025c03d42df38c7d052a483be80d9167065721",
+      "bytes": 2097
+    },
+    "extensions/courtyard-workspace/agent-protocol.js": {
+      "sha256": "608b550ef22cb860075d207edac36a15fa3517e36a958e3a685be1e04cbf2944",
+      "bytes": 2194
+    },
+    "extensions/courtyard-workspace/agent-tools.js": {
+      "sha256": "003bb9f5990e73ab90954855c5d358b76bdc22d1880f63340405d1128cba2989",
+      "bytes": 9031
+    },
+    "extensions/courtyard-workspace/agy-chat.js": {
+      "sha256": "a11f199b11671bbd0ccc639f1d50e3da3fe5a4452eaf9e47e4d3005abb8b699d",
+      "bytes": 28095
+    },
+    "extensions/courtyard-workspace/app.js": {
+      "sha256": "819b9134d7c6859792e195c98f7b5e402649903f833491ac75a576871e5dee5c",
+      "bytes": 104086
+    },
+    "extensions/courtyard-workspace/bridge-client.js": {
+      "sha256": "ecd26dbc05f651510848346ca5155007823ff936146d4bcc85fafdd5cc7a813e",
+      "bytes": 5855
+    },
+    "extensions/courtyard-workspace/bundle.css": {
+      "sha256": "9cd6c62290419a74b31855963f96bc2c4c2239b54db3bc0c26290399693143c1",
+      "bytes": 334073
+    },
+    "extensions/courtyard-workspace/character-card-transfer.css": {
+      "sha256": "cd6839e46cc3336699d75eeed1ab18e4a0e261bb3cbce9e5dc24ba19b8857702",
+      "bytes": 3994
+    },
+    "extensions/courtyard-workspace/character-card-transfer.js": {
+      "sha256": "265a35665e12606114040a5aaba796cd860418f75967ed25b2eb61f08586fba9",
+      "bytes": 10441
+    },
+    "extensions/courtyard-workspace/character-config.js": {
+      "sha256": "3fb6e4e3fa6478d354da7fee44aa9c207f13e8aae79251957745734e77d338c4",
+      "bytes": 10291
+    },
+    "extensions/courtyard-workspace/chat-branch.js": {
+      "sha256": "88079a7985d14bbdf6c6b59bc9e437bfc152d39d01c4c810a579cd2b6ecd466c",
+      "bytes": 5474
+    },
+    "extensions/courtyard-workspace/chat-images.js": {
+      "sha256": "23e4716032fa95559b9463ba8d74a1a7b3dd20bb701528cb4c5963842a5f1098",
+      "bytes": 3887
+    },
+    "extensions/courtyard-workspace/choices.css": {
+      "sha256": "4466c8745a2b2acf96ef7efe1ab76278f5dbe05a45bc350d0a2aca982a28964d",
+      "bytes": 10605
+    },
+    "extensions/courtyard-workspace/codex-panel.js": {
+      "sha256": "79f25a1fb5d008f27bac46a4d66ed595c4a91b1366cc49094550cabc860cb68b",
+      "bytes": 24789
+    },
+    "extensions/courtyard-workspace/command-filter.js": {
+      "sha256": "c1aea67ee1d2d4a103bfd13c57f3c45f1a0e1be19f94f67a382a17e287df2417",
+      "bytes": 646
+    },
+    "extensions/courtyard-workspace/command-palette.js": {
+      "sha256": "9ce9651c554324090f98e4b0767aba8be0d2457d143e24985ed732e7ec203307",
+      "bytes": 6346
+    },
+    "extensions/courtyard-workspace/compaction-core.js": {
+      "sha256": "711a10b808b33a3207059af093c24a1cb7b1c37c4564eae44e60f04cf70cd522",
+      "bytes": 6919
+    },
+    "extensions/courtyard-workspace/compaction.css": {
+      "sha256": "a4cf1c44acffa7dd90c9f19c5a2cdeb9160604aa88cf2cd2107c86d9ee811ba4",
+      "bytes": 1840
+    },
+    "extensions/courtyard-workspace/compaction.js": {
+      "sha256": "6064201ae994ffd3dbabfc2b013589310420f6a7d0fe1a3100ae84c2e7f94eb8",
+      "bytes": 11666
+    },
+    "extensions/courtyard-workspace/connection-state.js": {
+      "sha256": "0561016efa8a1c837ffdddb32fdc1fd0acd6582005ce4edfcba953354b45ab2b",
+      "bytes": 1397
+    },
+    "extensions/courtyard-workspace/connections.js": {
+      "sha256": "681a186ddbacffaa85e74745271e5d0cad78f6bec938138198633cafe4d4400f",
+      "bytes": 29052
+    },
+    "extensions/courtyard-workspace/conversation-commands.js": {
+      "sha256": "48ed199f07a5a0406d4eee7aa3980e601972b2823fe7149babce30d2c8062796",
+      "bytes": 6821
+    },
+    "extensions/courtyard-workspace/conversation-navigation.js": {
+      "sha256": "a4099ff3f1927ad316b534a322059b914a0b4f93b396828c9dfb6e8fcf20dac9",
+      "bytes": 1675
+    },
+    "extensions/courtyard-workspace/desktop-shell.js": {
+      "sha256": "1baabeffa53e990e18d6936ea3f06463c2685c643f6c7c2d00a6b56aa572e595",
+      "bytes": 8439
+    },
+    "extensions/courtyard-workspace/desktop.css": {
+      "sha256": "1879781d60fab370e593f5265ab70210e97d988b2a12e98e4e3f65519a019f0e",
+      "bytes": 93807
+    },
+    "extensions/courtyard-workspace/diagnostics-render.js": {
+      "sha256": "4aef7441856101e5140d6fdc2765e83463091671e440ff791fab82e9cd1d12a5",
+      "bytes": 3143
+    },
+    "extensions/courtyard-workspace/diagnostics-ui.js": {
+      "sha256": "74b86310787bc3131f5fa85998195efcb53f3bbde3cc3cd6dca41b074ae7c4f9",
+      "bytes": 1806
+    },
+    "extensions/courtyard-workspace/drawing-catalog.js": {
+      "sha256": "98f5ada9ba75a5b65802461ca29b28449ce353f1c58af58862301479571bbaa5",
+      "bytes": 4552
+    },
+    "extensions/courtyard-workspace/drawing-comparison.js": {
+      "sha256": "4768224abf65e0d8697a9a3084225d39a6a9ff6b4a1af4acd48764e9909fd195",
+      "bytes": 18195
+    },
+    "extensions/courtyard-workspace/drawing-conflicts.js": {
+      "sha256": "257178983f7e77a3db00fe8cac24b683dd67c41107d057a5a9c8b2de90f81b54",
+      "bytes": 37410
+    },
+    "extensions/courtyard-workspace/drawing-discussion-contract.js": {
+      "sha256": "43d0409987d0a72f6e2afd110570b3a171c3a814c45acd91501e55708a50d2bd",
+      "bytes": 1765
+    },
+    "extensions/courtyard-workspace/drawing-discussion.js": {
+      "sha256": "c9a8c8c945a6d15dca33d5bf87e09a3961eb2c7a010582dfaf429ecfaa92b8c9",
+      "bytes": 9614
+    },
+    "extensions/courtyard-workspace/drawing-k2-panel.js": {
+      "sha256": "85ec49e482437a65de1d92957531be3db82cdfbe84a2b64180ff33d795f4ffdb",
+      "bytes": 431
+    },
+    "extensions/courtyard-workspace/drawing-k2-view.js": {
+      "sha256": "ce94e79e8736c7458157099b15210ae665a7cb5d7fc2d66d2dfce03737b55546",
+      "bytes": 21780
+    },
+    "extensions/courtyard-workspace/drawing-lora-panel-core.js": {
+      "sha256": "d2bbf4f64a9cbb1d259273e6b1df93c5602708daa7a831105d263c33b5d80654",
+      "bytes": 24284
+    },
+    "extensions/courtyard-workspace/drawing-lora-panel.js": {
+      "sha256": "728704e6ba162979cc4ca92fc764853281ae0bbb4332c363eec7f84b012b3e51",
+      "bytes": 537
+    },
+    "extensions/courtyard-workspace/drawing-migration.js": {
+      "sha256": "b70d30960f70d50d719469cfc907fbc8122a22e7c15f49d7d5355d1343ebfd48",
+      "bytes": 3700
+    },
+    "extensions/courtyard-workspace/drawing-model.js": {
+      "sha256": "d2db70542b9dc9a0918a2149d2ff7bd22a4cf10959308e9fd4a3c4c1d23fc14e",
+      "bytes": 3451
+    },
+    "extensions/courtyard-workspace/drawing-motifs.js": {
+      "sha256": "02ddbb6f3ddf35014ee709322db1683dca332bc5952ede6dfb6956d3c9ae9b35",
+      "bytes": 32083
+    },
+    "extensions/courtyard-workspace/drawing-preferences.js": {
+      "sha256": "8cda8694300f7af8c8675ab6debfd05bfc29a74ce38e4aea5fec416c77498204",
+      "bytes": 6135
+    },
+    "extensions/courtyard-workspace/drawing-prompts.js": {
+      "sha256": "592e6df24f3a86dc63340906f84e9255d60253c5de2c37c0a253c4d798725bbd",
+      "bytes": 29632
+    },
+    "extensions/courtyard-workspace/drawing-provider.js": {
+      "sha256": "c8c4848b16f8f933251fbe9c819e241445ddae0a6de097c281e12806518ef979",
+      "bytes": 2167
+    },
+    "extensions/courtyard-workspace/drawing-read-state.js": {
+      "sha256": "a5eada86ade9351aa2202748805bb3e3f36ed110fc53006179225c09a1d751a9",
+      "bytes": 1494
+    },
+    "extensions/courtyard-workspace/drawing-reference-manual.js": {
+      "sha256": "fb20aefc1bbc0835c7be3877178df4038326404c25eb7d05cea3708e902a1306",
+      "bytes": 8956
+    },
+    "extensions/courtyard-workspace/drawing-reference-panel.js": {
+      "sha256": "5583461c8649a40e7e482cb35622c1944b8b182fc675c50dec38118223f81344",
+      "bytes": 21607
+    },
+    "extensions/courtyard-workspace/drawing-references.js": {
+      "sha256": "ca23d29609751fc2996b1fbbb9fdd9d773839dd3327af7157cd80ac533a7411c",
+      "bytes": 12276
+    },
+    "extensions/courtyard-workspace/drawing-workbench.css": {
+      "sha256": "cc4f27c97b306b68c9bcf1920a19562c200fa3bdc8d38f73e8b071339a601d75",
+      "bytes": 36217
+    },
+    "extensions/courtyard-workspace/drawing-workbench.js": {
+      "sha256": "be8ecc9ad9bfa77cc1f8dd5235adde6c585f563b5dcade2761dc1332f823cf28",
+      "bytes": 82549
+    },
+    "extensions/courtyard-workspace/emblem-motion.js": {
+      "sha256": "77debd88c2ca89334ef6778a7b288405073aeb059e1e9970ecec271a56ece69c",
+      "bytes": 1799
+    },
+    "extensions/courtyard-workspace/emblem-optics.webp": {
+      "sha256": "5a23b0e8720688f3c019f8ab8f419a92b79f53503fcd825475890ccd54dbca7c",
+      "bytes": 2161514
+    },
+    "extensions/courtyard-workspace/endpoints.js": {
+      "sha256": "00944013f3acbb5b2370b67f23628e09a242b11b1fef1b6be56354af8489222f",
+      "bytes": 1911
+    },
+    "extensions/courtyard-workspace/first-run.js": {
+      "sha256": "ba0f39ff039b54df8dcd3190ca69ab446d2c1b1e1105ce53120cd8e1e18a3571",
+      "bytes": 9231
+    },
+    "extensions/courtyard-workspace/fonts.css": {
+      "sha256": "a8c994c78f504a9c7d558f07b36c6e77af036e86d8dc810a49ea56a59aeb011b",
+      "bytes": 3170
+    },
+    "extensions/courtyard-workspace/glass-backdrop.svg": {
+      "sha256": "9a211630804ba98bff44724c4c87e49e79e7144f255884ef990188cafdc3d7fc",
+      "bytes": 1751
+    },
+    "extensions/courtyard-workspace/glass-optics-worker.js": {
+      "sha256": "570625d1e5e17a1263c89085dd1dcff793e42e284671f0d11e3b8909997f4460",
+      "bytes": 657
+    },
+    "extensions/courtyard-workspace/glass-optics.js": {
+      "sha256": "1c653bfed4b6b2608cf4150e25d2e3de6a27566fd0748b0ebbfcd8d53641ad96",
+      "bytes": 14202
+    },
+    "extensions/courtyard-workspace/glass.css": {
+      "sha256": "bea3342dc9f5d56cf511595b40fb0ca039f2e16ba0ffced8c4accf3de74ccc4c",
+      "bytes": 8774
+    },
+    "extensions/courtyard-workspace/history-manager.js": {
+      "sha256": "b561521e263ff65d84ddd3d9a92be7c5afd8daf9ea7fcc7fcb73a30a159e61ee",
+      "bytes": 13392
+    },
+    "extensions/courtyard-workspace/icons.js": {
+      "sha256": "6aa183b90fd95385144d4d3fefa8a8d052d7ed1df4f733a8badb6c573428b92b",
+      "bytes": 7443
+    },
+    "extensions/courtyard-workspace/image-requests.js": {
+      "sha256": "eca57fde3f0e19cdda553fa523d8e483a7a0af40df828a2f98994c303dac145c",
+      "bytes": 1598
+    },
+    "extensions/courtyard-workspace/index.js": {
+      "sha256": "fd8d7f7ead947eb2701a9eac6386d103c053dd052c677c1d41ffc8e2d0d7de2c",
+      "bytes": 5351
+    },
+    "extensions/courtyard-workspace/layers.js": {
+      "sha256": "d234cc0f63c5fcde4674b1688f786acf2b795677ed0c4715577d4522ec754510",
+      "bytes": 5112
+    },
+    "extensions/courtyard-workspace/legacy-media-binding.js": {
+      "sha256": "30adfc3867a9d9a7d922a46123d15eaffb221cb5c64c90819767b20975d288d5",
+      "bytes": 709
+    },
+    "extensions/courtyard-workspace/library.js": {
+      "sha256": "cac0fb201963ccc3133c80b971defe09acbd9adb773d36b472b1f61752767699",
+      "bytes": 12777
+    },
+    "extensions/courtyard-workspace/liquid-controls.css": {
+      "sha256": "8bd1e20e82780c5bbffd3484bb383a37858e3769f101547bf0b3eee5811ba6a4",
+      "bytes": 20952
+    },
+    "extensions/courtyard-workspace/liquid-controls.js": {
+      "sha256": "1c521089af70f1085a4833b7006146665cfbb921ef2c3457c9771b2fe0ec6ece",
+      "bytes": 37095
+    },
+    "extensions/courtyard-workspace/list-rows.js": {
+      "sha256": "7819670408a66c8418fb72d163eb5b22e6763670c8890b691c6262c279861a65",
+      "bytes": 1170
+    },
+    "extensions/courtyard-workspace/local-docs.js": {
+      "sha256": "71e74ee45f19d91323e2b4aa7b291b9e4a0f243477ac11e511a8b384148e28f2",
+      "bytes": 13852
+    },
+    "extensions/courtyard-workspace/manifest.json": {
+      "sha256": "3e1e944c3e8ff98c6f92fdddf3cd0251430c21589a6681b03dcc17ee522461d9",
+      "bytes": 255
+    },
+    "extensions/courtyard-workspace/mcp-client.js": {
+      "sha256": "ac78c743bf88f7c74fd8fb6e71f496046a8677c421f197561f5063e4a3123ce8",
+      "bytes": 1409
+    },
+    "extensions/courtyard-workspace/media-management.js": {
+      "sha256": "bbd50851972c7c7337ec54cb857f1d2154e25295ce88f0b5af3f053bda55eb5a",
+      "bytes": 5492
+    },
+    "extensions/courtyard-workspace/media-profiles.js": {
+      "sha256": "ba8dccd8b24b3943214b1aa606874bde008e492960d8f9dbf55cff3ddaa2490b",
+      "bytes": 988
+    },
+    "extensions/courtyard-workspace/media-results.js": {
+      "sha256": "adac95adb6b057252e16eacc456f179893bd0553d3e4b786a270beb3bdcc7582",
+      "bytes": 8442
+    },
+    "extensions/courtyard-workspace/media-runtime.js": {
+      "sha256": "35d247efc8c7865c85708df0f54dc925b4b1f50822d396fe33aac951bd6dd33f",
+      "bytes": 2009
+    },
+    "extensions/courtyard-workspace/memory.js": {
+      "sha256": "a04912f03ca691566cca2e4c3e9e05bca3cb0320cd480b69a43b5e6a14e910c0",
+      "bytes": 18434
+    },
+    "extensions/courtyard-workspace/modal.js": {
+      "sha256": "4356bb0f4cff112d1fca43114995d0b26343c246f17f9688a2d1899e444ec215",
+      "bytes": 2758
+    },
+    "extensions/courtyard-workspace/model-catalog.js": {
+      "sha256": "5364493e81a3fbab92d54bdfeb623679262819933801950e1bfabb3b4ac6b919",
+      "bytes": 2891
+    },
+    "extensions/courtyard-workspace/model-manager-panel.js": {
+      "sha256": "026100e09dc0076dc2c7583cc614bed30addcdcaf96a9e26c98200c169166a36",
+      "bytes": 30705
+    },
+    "extensions/courtyard-workspace/model-manager.js": {
+      "sha256": "05fe2c2eec7f0eb9588712ad9895f1d3373241d09a09df763f82f2bc8c678fe3",
+      "bytes": 581
+    },
+    "extensions/courtyard-workspace/motion.css": {
+      "sha256": "0f2e46ab28d9b9c7d3d53f727f9a0537a9478104b26cacbb5799b5bebbc96327",
+      "bytes": 26456
+    },
+    "extensions/courtyard-workspace/motion.js": {
+      "sha256": "e4c071a2403f8c99154b624ed7d94c3a451ef2b8da42ceca88b910f12f8184c3",
+      "bytes": 19641
+    },
+    "extensions/courtyard-workspace/native-chat-drawing-command.js": {
+      "sha256": "3dc5df706d4a975d98b150d566acd3a1ff4a514ddb8ed9ad2ce92a89c1cd4ed0",
+      "bytes": 1714
+    },
+    "extensions/courtyard-workspace/native-conversation-command.js": {
+      "sha256": "e7da655e7788b2633eb1e889aaaac749dfa6a8015606409abbd733ed9990e7ce",
+      "bytes": 5778
+    },
+    "extensions/courtyard-workspace/native-workspace/chat-header-panel.js": {
+      "sha256": "ec45f868c6ff65f01fa8e9f7fbf77c33f5386bdc08e110e91be824f1a24910b5",
+      "bytes": 10938
+    },
+    "extensions/courtyard-workspace/native-workspace/chat-image-panel.js": {
+      "sha256": "5c3728f0dc9dd575aa1238a414cd8be1d06f59426d9f6f16f88ca1566b1a2514",
+      "bytes": 7426
+    },
+    "extensions/courtyard-workspace/native-workspace/comparison-panel.js": {
+      "sha256": "1174025d7dea5c5b297875427b0532f31c4999689d23e7ede8d6e23f66f966be",
+      "bytes": 9455
+    },
+    "extensions/courtyard-workspace/native-workspace/connection-admin-panel.js": {
+      "sha256": "d87861813cbc6f61223eaf57c85adc112e8225a1bde2b5e8327e9ff7361d1670",
+      "bytes": 11299
+    },
+    "extensions/courtyard-workspace/native-workspace/drawing-archive-panel.js": {
+      "sha256": "9ed3af7e7b43b45fdf6d892b8f08339c2c20c086e896658234a2cba0b16b4649",
+      "bytes": 10811
+    },
+    "extensions/courtyard-workspace/native-workspace/drawing-discussion-panel.js": {
+      "sha256": "bd5c8485b5ec4c2dc81f338b9783c14819e5b9b6b087cd8d93c5bee4ecd4c507",
+      "bytes": 4715
+    },
+    "extensions/courtyard-workspace/native-workspace/drawing-reference.css": {
+      "sha256": "122d0293c8d59e9afe4b40f2185bd8c5d6b0abf072a2916983efdb102f27c579",
+      "bytes": 2775
+    },
+    "extensions/courtyard-workspace/native-workspace/drawing-review-panel.js": {
+      "sha256": "eb439852f95c1dfa5ec353e828f50db9f9e737750dbb89e89ed06760cf11af06",
+      "bytes": 4635
+    },
+    "extensions/courtyard-workspace/native-workspace/first-run.css": {
+      "sha256": "814fbd78e1bfa20142706ff5a14a1447f7d3a2c9acfee34b2df2eb2890f16e56",
+      "bytes": 2407
+    },
+    "extensions/courtyard-workspace/native-workspace/history-panel.js": {
+      "sha256": "655e08ea157b90c8445f021d92b8e116438c9f94465e77dd1edb86e3abe4c23d",
+      "bytes": 22389
+    },
+    "extensions/courtyard-workspace/native-workspace/index.html": {
+      "sha256": "65470873b7834fbad5446b462bd6f9b5db2e26102e27d756180ab73e78e851db",
+      "bytes": 3248
+    },
+    "extensions/courtyard-workspace/native-workspace/k2-panel.css": {
+      "sha256": "696146a72a867150771f7ac0a68607f19719a120b594eb93b1dc5f0725d20934",
+      "bytes": 7038
+    },
+    "extensions/courtyard-workspace/native-workspace/k2-panel.js": {
+      "sha256": "983835bd524621370c233e4ab8c147ff06d584b317cd853df77da34d5830c07d",
+      "bytes": 3480
+    },
+    "extensions/courtyard-workspace/native-workspace/library-panel.js": {
+      "sha256": "7b2859ff1e95e7b009347fadfe7600118f04cd26e121c968e53419c9ce21b15e",
+      "bytes": 38748
+    },
+    "extensions/courtyard-workspace/native-workspace/lora-management-panel.js": {
+      "sha256": "02520c3447e891adc8b53d481f4cebfb10ebfc0edca8aca4032664cadd6c9146",
+      "bytes": 4624
+    },
+    "extensions/courtyard-workspace/native-workspace/lora-management.css": {
+      "sha256": "5f53ba230e487085e530252bf90f3c6fe0105f28305bec0c6d66c5582005d691",
+      "bytes": 6054
+    },
+    "extensions/courtyard-workspace/native-workspace/main.js": {
+      "sha256": "86fb7881d63c3afe392915fcc6bd79a6cee0f4a75769f655a028a98cbac86dc1",
+      "bytes": 54015
+    },
+    "extensions/courtyard-workspace/native-workspace/maintenance-panel.css": {
+      "sha256": "68336ce65cbaad1f62a9231a82b27a4071fbe56d39120b592106466b8c4c9211",
+      "bytes": 12878
+    },
+    "extensions/courtyard-workspace/native-workspace/maintenance-panel.js": {
+      "sha256": "3fb4f926117577819130d60718015586c67b9f0a517a22a0e995c0cba93b39c1",
+      "bytes": 6543
+    },
+    "extensions/courtyard-workspace/native-workspace/media-panel.js": {
+      "sha256": "8baa3ddff4f0018d4c0043a0322dd58050dcf6e1d3ef7f16a3a6e2bda484a27d",
+      "bytes": 15709
+    },
+    "extensions/courtyard-workspace/native-workspace/memory-docs-panel.js": {
+      "sha256": "465a09f4b2c298b0b645e64fea51d64015968590e9088a9e11fe64120089cb52",
+      "bytes": 19493
+    },
+    "extensions/courtyard-workspace/native-workspace/native-appearance.css": {
+      "sha256": "b093d61f10b176b55b25f4f51fe452718d649f12cf803471dd56cef368c13c33",
+      "bytes": 3633
+    },
+    "extensions/courtyard-workspace/native-workspace/native-appearance.js": {
+      "sha256": "b48efb2ac40bea2932080c0318e68cbc748f682d0de761019e10e6c7f5b1e990",
+      "bytes": 5928
+    },
+    "extensions/courtyard-workspace/native-workspace/native-commands.js": {
+      "sha256": "fc59e541bbf6ad8a16511fb76d5c43177e10a96bba707cc2b75824cfb13d01d7",
+      "bytes": 3600
+    },
+    "extensions/courtyard-workspace/native-workspace/native-material.css": {
+      "sha256": "3f321f12a15947693d80af06285929e34a71a0a9177860d06260817cbe96f74f",
+      "bytes": 6012
+    },
+    "extensions/courtyard-workspace/native-workspace/native-material.js": {
+      "sha256": "dd023015d24d6c947110469aec7fff0b122f293270ffec5f0352bc309fc68fa5",
+      "bytes": 4950
+    },
+    "extensions/courtyard-workspace/native-workspace/native-speech-capture-worklet.js": {
+      "sha256": "88a101709efcfbfa7b88943ebe32b7e9f8b1ccdb13f17abc6d54b8249ea49eb1",
+      "bytes": 848
+    },
+    "extensions/courtyard-workspace/native-workspace/native-speech-input.js": {
+      "sha256": "ea9e5293f8cdee6b5be6b2a7d811212cc22b08566fd8c042d8949b7355a8e7c5",
+      "bytes": 6419
+    },
+    "extensions/courtyard-workspace/native-workspace/native-surface-motion.css": {
+      "sha256": "73982f1d8a3d14f637fef3546369fa69c1dc972b3ccb4f6c8c131b1446192ea8",
+      "bytes": 8816
+    },
+    "extensions/courtyard-workspace/native-workspace/native-surface-motion.js": {
+      "sha256": "9c4bd212eeecd1fb8847b6299c6c5b9e024c6b236fddfea8fdc34c6826f6d4e0",
+      "bytes": 4296
+    },
+    "extensions/courtyard-workspace/native-workspace/presets-panel.js": {
+      "sha256": "1842b6f28841f55f227573d4f822928c52d2dc2ffeb0856aee377c402bbbb4d5",
+      "bytes": 18875
+    },
+    "extensions/courtyard-workspace/native-workspace/qq-panel.js": {
+      "sha256": "1ea541cbc2637daf3a24a659bfe287cb84b39dfcf5d59b84f77c3b1a27e56e10",
+      "bytes": 42055
+    },
+    "extensions/courtyard-workspace/native-workspace/settings-panel.js": {
+      "sha256": "b43ea8ae211dcd009641dc7da28c3324db58dbc8b6e880019cafb634636156cc",
+      "bytes": 10092
+    },
+    "extensions/courtyard-workspace/native-workspace/settings-tab-drag.js": {
+      "sha256": "3b8542fc82e1f17278c0df4d3189c48cac8b1e92d7486158242f06a6f54d3419",
+      "bytes": 2981
+    },
+    "extensions/courtyard-workspace/native-workspace/settings.css": {
+      "sha256": "8ce2246e224218c502a0795e89bb47f510fb5e0ecfafe7846b9bc64fd6b10e89",
+      "bytes": 1100
+    },
+    "extensions/courtyard-workspace/native-workspace/style.css": {
+      "sha256": "3b3a0539cd84151059de60367221fe318355bd17714fa63195bd473149b30659",
+      "bytes": 8393
+    },
+    "extensions/courtyard-workspace/native-workspace/tools-panel.js": {
+      "sha256": "a4c7818ab11ec03d0c3013ea28766995d9eb50bb2db86c33475d51d8a614580d",
+      "bytes": 40884
+    },
+    "extensions/courtyard-workspace/native-workspace/tools.css": {
+      "sha256": "53ac0e42bddcb6be7cafc093f851b66863d30893c899e78e35b1e140c2613b6a",
+      "bytes": 2051
+    },
+    "extensions/courtyard-workspace/native-workspace/voice-panel.css": {
+      "sha256": "a26718e53c7d46532489017f407e0115fb4c200435f97df16c7c57fb0ec43869",
+      "bytes": 809
+    },
+    "extensions/courtyard-workspace/native-workspace/voice-panel.js": {
+      "sha256": "202c08d3d53dbcbaf4f91369528c2e724d51062a79346d6a1de6e187fc853523",
+      "bytes": 12690
+    },
+    "extensions/courtyard-workspace/native-workspace/world-binding-panel.js": {
+      "sha256": "5cd79e27fdcefa2fa09f164d1c247693c6d75f9498d7e1ec2771d02bb3d2f64a",
+      "bytes": 8210
+    },
+    "extensions/courtyard-workspace/native-workspace/world-management-panel.js": {
+      "sha256": "310b4a5d05dbe3c5aa6fe08fb9262e270693b109ee8ee17a31bf34e3c652b28a",
+      "bytes": 8986
+    },
+    "extensions/courtyard-workspace/neko-emblem.png": {
+      "sha256": "190688759398dfe6731146c4946f6f1ab10128df2b90e6861ab27a03e49f9837",
+      "bytes": 107730
+    },
+    "extensions/courtyard-workspace/persona-profile-bridge.js": {
+      "sha256": "fbe3ddaeec008678d33645f1770cd0db00e032086bedfc2fcf3b13084b95a959",
+      "bytes": 6241
+    },
+    "extensions/courtyard-workspace/persona-profile-panel.js": {
+      "sha256": "282bff2511eecf5470b33c7397460a31f97b147aa022ca53d76b41e16acb4b8d",
+      "bytes": 16644
+    },
+    "extensions/courtyard-workspace/portrait-motion.js": {
+      "sha256": "ca756d8592f1cbf82dddd1c5985d9c7a0e06b99040fb4c28d794fd4f12367694",
+      "bytes": 1245
+    },
+    "extensions/courtyard-workspace/portraits/claude.webp": {
+      "sha256": "76fd6164ddde5e3725a1c622a32406073cecc5cc12dc591b8a08a4257a36f053",
+      "bytes": 53976
+    },
+    "extensions/courtyard-workspace/portraits/deepseek.webp": {
+      "sha256": "bf5007ba81f17f03a159a103517bc909a4f86730f14202fcae8d19d45b1556cc",
+      "bytes": 46902
+    },
+    "extensions/courtyard-workspace/portraits/gemini.webp": {
+      "sha256": "ba93205bae0eba651f267a372f804ea8a4a4a3735d40a11ea264f6b5402f038d",
+      "bytes": 60602
+    },
+    "extensions/courtyard-workspace/portraits/openai.webp": {
+      "sha256": "5cd862dece2a18cba7ce180f8dcb8aef76e7d9d2b3059545fdf17d2329986823",
+      "bytes": 60020
+    },
+    "extensions/courtyard-workspace/presets.js": {
+      "sha256": "a5e493fbeda469c0a70a0ea7e7f6f40bc13a918dcd5c8dae55a8aa6246b1201e",
+      "bytes": 17887
+    },
+    "extensions/courtyard-workspace/provider-emblem.js": {
+      "sha256": "fefb5ff8cc79943c79b2f537a2d5e6787a6828c824bbc2c7e780d348456bcefe",
+      "bytes": 46525
+    },
+    "extensions/courtyard-workspace/provider-theme.css": {
+      "sha256": "5c4a2262b800208387608b401afce006707441daad5bf64a1c1ec472fb9562df",
+      "bytes": 3190
+    },
+    "extensions/courtyard-workspace/provider-theme.js": {
+      "sha256": "4064d4965f89fac24e174597b9f6902bca2eb8c0d1a031b866803461e1423751",
+      "bytes": 1472
+    },
+    "extensions/courtyard-workspace/qq-agent-execute.js": {
+      "sha256": "24493d96d69ffe972f9ed5fc5ac1cc90f6762a3a6fa8fe5919ebc5dd6e70d6a3",
+      "bytes": 4956
+    },
+    "extensions/courtyard-workspace/qq-gpu.js": {
+      "sha256": "98f4a7f0e725faf558386879aa417acf0ea2498c8ee0bed5a6a64301fd449614",
+      "bytes": 130
+    },
+    "extensions/courtyard-workspace/qq-provider.js": {
+      "sha256": "0cce916c1e9e200599e4971bf1c677c92cbf4e622ea6c8eed6845a9d895a4c92",
+      "bytes": 896
+    },
+    "extensions/courtyard-workspace/qq-worker.js": {
+      "sha256": "b70bb62528eb470b10aee4962c8cc40aba2ceb1b59fa08fc1a7dc663f0e7e746",
+      "bytes": 7015
+    },
+    "extensions/courtyard-workspace/qq.css": {
+      "sha256": "694063721ccfa8694e0ba07c07474b39e6f531645dc7f1b84ec94f61c55b776c",
+      "bytes": 15735
+    },
+    "extensions/courtyard-workspace/qq.js": {
+      "sha256": "5320259d005e820101e3ac6b87086800be6ebfbcadf7602b844dccc81b9615b6",
+      "bytes": 83556
+    },
+    "extensions/courtyard-workspace/quota-reference-file.js": {
+      "sha256": "384dc1909181a7d5f2e3bca208800a47c95904ce6fdae62431e3454d1d2505a5",
+      "bytes": 4235
+    },
+    "extensions/courtyard-workspace/reasoning.js": {
+      "sha256": "f40355d4897dc561812f533f62092b7938943dfd6fe0458ad8b341563f655732",
+      "bytes": 1604
+    },
+    "extensions/courtyard-workspace/recent-rail.js": {
+      "sha256": "6b1a84d9bd614a1c7e60b95833b3e2aec1418e2b3fad7af8bae360e689f12aa2",
+      "bytes": 5256
+    },
+    "extensions/courtyard-workspace/request-intent.js": {
+      "sha256": "5798b0590e1087e14a75216f5923d502562b8ecf257ddb1b3e82ae19d56c5559",
+      "bytes": 812
+    },
+    "extensions/courtyard-workspace/resources.js": {
+      "sha256": "5cffe1a800d34ebfe938ba3bdb326452b6897579d4f2d1edb76871f7e83c233a",
+      "bytes": 1211
+    },
+    "extensions/courtyard-workspace/role-vault.css": {
+      "sha256": "a6f4f11e0ddb01aa106798055c68d8bf876a0a0b151fd0b07f2502d9b6362f51",
+      "bytes": 1911
+    },
+    "extensions/courtyard-workspace/role-vault.js": {
+      "sha256": "010cfffe1e61c7b02153e32eec99355081ae761a9b26e833621edaaf04081a07",
+      "bytes": 9654
+    },
+    "extensions/courtyard-workspace/search-core.js": {
+      "sha256": "39fac0a7369360380c79a743c275f0abf2b31a1407835db1dc43325c8f904d9a",
+      "bytes": 3458
+    },
+    "extensions/courtyard-workspace/search.css": {
+      "sha256": "73de9d68175d31070dc6aaed99c2028f92dc4e0b6cde92304f123f4a831cb4c2",
+      "bytes": 1586
+    },
+    "extensions/courtyard-workspace/search.js": {
+      "sha256": "c80fae2e6654d3b93616c60364de1bb3e51cd1a935cb532f0868ec1e9347e1d9",
+      "bytes": 11987
+    },
+    "extensions/courtyard-workspace/space-cleanup-panel.js": {
+      "sha256": "29fdf11aa6fa8e6974b226c48a0c46714739050ebd392fa8bb07d0d512a6b959",
+      "bytes": 5140
+    },
+    "extensions/courtyard-workspace/space-cleanup.js": {
+      "sha256": "4bfeface71820676d91a40bb73712f9a355673b9d9672ae38a05253e5135ffef",
+      "bytes": 369
+    },
+    "extensions/courtyard-workspace/speech-input.js": {
+      "sha256": "0d821e8d24bef0a4652cba56bb504fd986e7a65aca0d9ab0163ff6dde0c9aa47",
+      "bytes": 13820
+    },
+    "extensions/courtyard-workspace/st-conversation-adapter.js": {
+      "sha256": "b7554dc5da5167eb876b2e2e2b887ab55cc1fb70bdce9cc16e635210ac2ffc96",
+      "bytes": 10457
+    },
+    "extensions/courtyard-workspace/st-history-adapter.js": {
+      "sha256": "9c26630a81734eb288f56eb6d06318b6e36202aa4ad5e953773e5a3430f7350e",
+      "bytes": 6648
+    },
+    "extensions/courtyard-workspace/studio.css": {
+      "sha256": "b0e43d7a794aa1092a2bba8983df5a4fb907af9ce0961d608954b92b3784d79a",
+      "bytes": 22911
+    },
+    "extensions/courtyard-workspace/studio.js": {
+      "sha256": "981cfcdd2b7a4b5265a47da56cbd080acdce1100d448842bf02b4494f71dad9f",
+      "bytes": 12911
+    },
+    "extensions/courtyard-workspace/style.css": {
+      "sha256": "cfc4053c0d4572f3a06a0c20112936781a599aee2614d54bee5553065e32d51b",
+      "bytes": 31478
+    },
+    "extensions/courtyard-workspace/task-client.js": {
+      "sha256": "879b6e90f26085f9065d0c6a77240771b96108c890bef583329df6ec619dba15",
+      "bytes": 3852
+    },
+    "extensions/courtyard-workspace/task-runtime-panel.js": {
+      "sha256": "abf5029bb075cf9a3d251a44aef01cfe37d1122e9a238190caecd752229ae959",
+      "bytes": 14035
+    },
+    "extensions/courtyard-workspace/typography.css": {
+      "sha256": "43c0c04d033faeb23eb2ceb7455c145bb3cda1d7ead6d44c9df44ac2bc5e13a4",
+      "bytes": 7584
+    },
+    "extensions/courtyard-workspace/vendor/LICENSE-LIQUID-GLASS.txt": {
+      "sha256": "d2efc5797d974d50e4a7e6270bd6564be163ce3406d58398c5ddbc886e08d669",
+      "bytes": 1080
+    },
+    "extensions/courtyard-workspace/vendor/liquid-glass.js": {
+      "sha256": "5d64ece2ea0281fbb14ce09ae9614a99aa5a287e9cf0f97653d005962e78145b",
+      "bytes": 169902
+    },
+    "extensions/courtyard-workspace/voice-requests.js": {
+      "sha256": "8c8b310d75ef712e369bf26367a63d2b495fe3dd22093de529d2cd8931ac8c3b",
+      "bytes": 2981
+    },
+    "extensions/courtyard-workspace/voice.css": {
+      "sha256": "9270bd2cadabe672ed6340978feffbd9fd9928827df4c6a2a25e2c078c6a11db",
+      "bytes": 3485
+    },
+    "extensions/courtyard-workspace/voice.js": {
+      "sha256": "e10c05d77fa216b685c559b73a6a15e8b3caec67677cd47cb423370a74db384e",
+      "bytes": 23319
+    },
+    "extensions/courtyard-workspace/workbench.css": {
+      "sha256": "67062ef41aeae9adfbac56d3141736c6d3c7824e448df81a8e7ce41d43b6dff0",
+      "bytes": 31024
+    },
+    "extensions/courtyard-workspace/workbench.js": {
+      "sha256": "5066dc3a0f4a5600304c4c0d903263de386be9803b9f2a1ce673e8686189601e",
+      "bytes": 24970
+    },
+    "extensions/courtyard-workspace/workspace.css": {
+      "sha256": "8588704ffee1308a47827829dc1e9e7a8c058751c5c79ef24a4ebb10fbbd9157",
+      "bytes": 15246
+    },
+    "extensions/courtyard-workspace/workspace.js": {
+      "sha256": "a13c5272e39b8a7837d56d0fe09c787998b265bf60deb892c800d58a302f138e",
+      "bytes": 17819
+    },
+    "extensions/courtyard-workspace/worldbook-bridge.js": {
+      "sha256": "841a09b025fa8662d4233b12cfc34159cd8362351ce5a624a43b472f24bf7c21",
+      "bytes": 4631
+    },
+    "extensions/courtyard-workspace/worldbook-keywords.js": {
+      "sha256": "ebd7de203050542b7336d1af13871b38334b888a6bb0a0fdd8a9e3f20108d0f6",
+      "bytes": 793
+    },
+    "extensions/courtyard-workspace/worldbook-panel.js": {
+      "sha256": "295996f95faa927285db36cd511ed939ab730f8f47fb5cf4ebd84592ec80f367",
+      "bytes": 15379
+    },
+    "tavern-kit/.gitignore": {
+      "sha256": "63f1e6ef88ede0aad57d231d957c7abb4fc7070e48945bb5269e4b455c255f59",
+      "bytes": 119
+    },
+    "tavern-kit/adapters/agy-chat-provider.mjs": {
+      "sha256": "e2f456da34d33d18f50c6b1283fcf8dfa1821e834dc4abfd1a8ad3211ad44d80",
+      "bytes": 6287
+    },
+    "tavern-kit/adapters/agy-native-plan.mjs": {
+      "sha256": "0fdeb2c6c8ccfcbafbebdd7373efcc15d4177568618414a643cd87a30c63a0f4",
+      "bytes": 4508
+    },
+    "tavern-kit/adapters/agy-native-scope.mjs": {
+      "sha256": "54defa32c3630461a207fd829075e28386f1c2542b3e1d0f7b5200761f14358e",
+      "bytes": 891
+    },
+    "tavern-kit/adapters/dialogue-examples.mjs": {
+      "sha256": "01d08f9b65cc4accff5d1996abc762e5d7223d73e684421d5cc98defccae8cc7",
+      "bytes": 4466
+    },
+    "tavern-kit/adapters/frozen-lore-1_19/LICENSE": {
+      "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+      "bytes": 34523
+    },
+    "tavern-kit/adapters/frozen-lore-1_19/NOTICE.md": {
+      "sha256": "711cfa864869698bbd16a4e0d08f865bfafc92e8c095a46ce7b22cde84559596",
+      "bytes": 1635
+    },
+    "tavern-kit/adapters/frozen-lore-1_19/embedded-card-book.mjs": {
+      "sha256": "cf89721df9899e296f7b3d23f8c25d41da2351af8e1554a6ea6180c0d758e258",
+      "bytes": 3640
+    },
+    "tavern-kit/adapters/frozen-lore-1_19/index.mjs": {
+      "sha256": "94283964cb4078b2145838c2cbbde2f8bd4764afb54e02c8f4b875bfe607a646",
+      "bytes": 8576
+    },
+    "tavern-kit/adapters/frozen-lore-1_19/scan.mjs": {
+      "sha256": "bd8a4fdf2a04e4647c0515056bd0dbf5b0062cc74e1225861e171376a0c8977c",
+      "bytes": 54196
+    },
+    "tavern-kit/adapters/frozen-openai-budget.mjs": {
+      "sha256": "5b2789d83e4c83f1fb4a91e233c453e743aa61527688055a33ed39d9066a9d47",
+      "bytes": 6440
+    },
+    "tavern-kit/adapters/frozen-prompt-relative-1_19/LICENSE": {
+      "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+      "bytes": 34523
+    },
+    "tavern-kit/adapters/frozen-prompt-relative-1_19/NOTICE.md": {
+      "sha256": "568c9d0ca2641f68ba6f5571d2a18130a23246263158158deb226e55a5569335",
+      "bytes": 2627
+    },
+    "tavern-kit/adapters/frozen-prompt-relative-1_19/index.mjs": {
+      "sha256": "92574b56cabb638eedba19078e1735b80ea6f3bab32de27636830b77e05629b2",
+      "bytes": 7305
+    },
+    "tavern-kit/adapters/frozen-vision-1_19/LICENSE": {
+      "sha256": "6f1e622c82a380075843bb084a7ec3b1f1d12a4a02526d75e78b0924a860aa75",
+      "bytes": 35184
+    },
+    "tavern-kit/adapters/frozen-vision-1_19/NOTICE.md": {
+      "sha256": "7771644f103d8eeaf205c877c51bc3579b9c3b4ed0ada17e102bac8b70d8a8a9",
+      "bytes": 760
+    },
+    "tavern-kit/adapters/frozen-vision-1_19/vision-input.mjs": {
+      "sha256": "d884247955ed890bc15b12e27eee92743f38a33b0b445c6e676c8840adeaf156",
+      "bytes": 1119
+    },
+    "tavern-kit/adapters/frozen-world-import-1_19/LICENSE": {
+      "sha256": "6f1e622c82a380075843bb084a7ec3b1f1d12a4a02526d75e78b0924a860aa75",
+      "bytes": 35184
+    },
+    "tavern-kit/adapters/frozen-world-import-1_19/NOTICE.md": {
+      "sha256": "9142351ed2498da718b2bd779a62c91a654d4f5de961078d812e9028ec1ac350",
+      "bytes": 1486
+    },
+    "tavern-kit/adapters/frozen-world-import-1_19/index.mjs": {
+      "sha256": "72a6f4bd1f887479888ea4b0296b95cf48b6a00dfad539c5d68e8bccc3e60c0e",
+      "bytes": 4674
+    },
+    "tavern-kit/adapters/local-loopback-listener.mjs": {
+      "sha256": "5a954f692c356a2ec1f56d7747a31a340faf3f9097e4532df3c1409f6969ad4d",
+      "bytes": 3223
+    },
+    "tavern-kit/adapters/native-acp-link.mjs": {
+      "sha256": "04241261a8bf5fa11f6b6a91f779344920a4107cc84f3745210a72d126796219",
+      "bytes": 15960
+    },
+    "tavern-kit/adapters/native-connections.mjs": {
+      "sha256": "6cdfd4bc034792a7cb49037898568ea2f3485726d68395bfa629fb171f37cc4a",
+      "bytes": 8601
+    },
+    "tavern-kit/adapters/native-drawing-reference-backplane.mjs": {
+      "sha256": "4f702c4dfd7e6f4f128ca0fccafc58889015beb80fde3440d14b47eca360858f",
+      "bytes": 12228
+    },
+    "tavern-kit/adapters/native-drawing-reference-contract.mjs": {
+      "sha256": "feca7e70dde753f3612c207134815580097cabc48875172ce8cc23de1fda32ce",
+      "bytes": 3788
+    },
+    "tavern-kit/adapters/native-drawing-reference-link.mjs": {
+      "sha256": "ec5cff8e0ed82f38a3ade87fe25a8fcb0ca056eb4a9298350ce18996c0d21f2f",
+      "bytes": 1855
+    },
+    "tavern-kit/adapters/native-lora-management-link.mjs": {
+      "sha256": "99feed773ce51c39ad9e4a4df21f7f317c3b20bbeb368f08f2100120da6d871b",
+      "bytes": 5023
+    },
+    "tavern-kit/adapters/native-lore-clock.mjs": {
+      "sha256": "22bcf7973e4c4c1ed44c07a30c576b6d7e95d36a362e4ab20d0a5715b5c10c1a",
+      "bytes": 1838
+    },
+    "tavern-kit/adapters/native-maintenance-link.mjs": {
+      "sha256": "c823e7a26c9dcbb771afeebebdb73af318020000fab97b3bd349ec33f401b4db",
+      "bytes": 4889
+    },
+    "tavern-kit/adapters/native-media-comparison.mjs": {
+      "sha256": "9fae021829a0e03ecdf23be94f6bdf393a6bd8850fd13404d129cf897be60663",
+      "bytes": 10204
+    },
+    "tavern-kit/adapters/native-media-link.mjs": {
+      "sha256": "a74a93d70f07ffb4f7c53895c1f1e860c8635883a03de2ce27126bcbaa2fdb9f",
+      "bytes": 17121
+    },
+    "tavern-kit/adapters/native-media-trash-link.mjs": {
+      "sha256": "5c0fa9d1458cb0c9a1b5021321fd4ed3125ea6e3ea0ad862308e280010a609a7",
+      "bytes": 9448
+    },
+    "tavern-kit/adapters/native-memory-docs-link.mjs": {
+      "sha256": "a4b0e75dd62e6ffc904c2e53e0c0203277bad78aee1ae28d86c0e8b0e9b97d92",
+      "bytes": 4993
+    },
+    "tavern-kit/adapters/native-memory-plan.mjs": {
+      "sha256": "2ad005398009a6223e6eb7664b4ed925417dbbccebf73346f80dd6cec5db22c2",
+      "bytes": 3495
+    },
+    "tavern-kit/adapters/native-preset-link.mjs": {
+      "sha256": "a12de850cae160fb30dd99512385dfbc0392d3f1fd0f586ef40b1ac0997f04ce",
+      "bytes": 7734
+    },
+    "tavern-kit/adapters/native-prompt-boundary.mjs": {
+      "sha256": "f21f9d30ee60eddc606fa0877f7d33868c5bd389bc792c873387df4429412f8d",
+      "bytes": 19172
+    },
+    "tavern-kit/adapters/native-provider-admin-link.mjs": {
+      "sha256": "08e73705b23121e0d2d99fb82d2580216fa8ff6d38eee48c89082c6dc3041a62",
+      "bytes": 8310
+    },
+    "tavern-kit/adapters/native-qq-link.mjs": {
+      "sha256": "15a3e749c7c7d10b9a36b8aff3f83d82ce2b0b08ff4ff52dc9f1e77ad2316048",
+      "bytes": 18354
+    },
+    "tavern-kit/adapters/native-turn-profile.mjs": {
+      "sha256": "a4497325a70c7d5aa3fb14d5ed2f91b715107cf5b07b7a73618ba8a4390e72a3",
+      "bytes": 3541
+    },
+    "tavern-kit/adapters/native-voice-profile-link.mjs": {
+      "sha256": "9a1402bf0338f91ce5226f94f9b3cbb5fba905c4daae18e0cd728c59abce40d1",
+      "bytes": 9225
+    },
+    "tavern-kit/adapters/native-web-tool-link.mjs": {
+      "sha256": "0087a5e3997c3af3d2d834353ddf0b53f09b1683b6643eb93e46b6371ba96255",
+      "bytes": 11932
+    },
+    "tavern-kit/adapters/native-work-service.mjs": {
+      "sha256": "840e668a1dd629ff9b00227b8e761670b30d1d564e56baf19463c0d60f8378cf",
+      "bytes": 7598
+    },
+    "tavern-kit/adapters/openai-compatible-provider.mjs": {
+      "sha256": "ebfad7f865634a6a6da6b8a4392ff712aabebc687579d8dfaed737595a3d7f2d",
+      "bytes": 16344
+    },
+    "tavern-kit/adapters/tavern-adapter.mjs": {
+      "sha256": "a2abf899995ca5df7b1fbb4adae2c619610fafdf484009e45208aeabe42b2708",
+      "bytes": 27947
+    },
+    "tavern-kit/adapters/tool-stream.mjs": {
+      "sha256": "901c7c1573f1314f25427e4b1dddea1105cbb201c97b49915ee1491b64332784",
+      "bytes": 6870
+    },
+    "tavern-kit/agent/catalog.mjs": {
+      "sha256": "10bd7aede033cfc62b2220fe623e2559323135dfe057efd01a657e464b5e4f20",
+      "bytes": 3138
+    },
+    "tavern-kit/agent/cleanup.mjs": {
+      "sha256": "2161602c760b9fde84497f0ada236d7b0f707ef1bd396e1c4d94672b459102c7",
+      "bytes": 1556
+    },
+    "tavern-kit/agent/diagnostics.mjs": {
+      "sha256": "f25dc49ec140c800f4b321af1b65eccbfd501d98a8661efb8d619b65e50d8fb7",
+      "bytes": 3222
+    },
+    "tavern-kit/agent/executors.mjs": {
+      "sha256": "db52bd0d8e06b353078de3c7044ff18a8af74df853a42427b40cc2c09bd2b117",
+      "bytes": 13719
+    },
+    "tavern-kit/agent/read-only-diagnostics.mjs": {
+      "sha256": "54758c8c3c269072308043e4fb2a8793990a75fbf78fc449869efa8f076bb7a6",
+      "bytes": 7506
+    },
+    "tavern-kit/agent/routes.mjs": {
+      "sha256": "e010e5f280d14af96955caf7eada1f38702336bdf31e37d42d383a88244f530d",
+      "bytes": 5047
+    },
+    "tavern-kit/agent/service.mjs": {
+      "sha256": "3ddaa7a823d7d5b4f8941cc086cd1bbe9948f4d2d7940e229f242fae3cbee7e9",
+      "bytes": 16393
+    },
+    "tavern-kit/agent/skills/tavern-image/SKILL.md": {
+      "sha256": "7fcf4da32b122c0ad102959d6752d102e0e732447d557bfaa65a4cca85e188bb",
+      "bytes": 2547
+    },
+    "tavern-kit/agent/skills/tavern-search/SKILL.md": {
+      "sha256": "50393b3549f3efdfebaccd84445f098820bacb2a1f12866e2ee8031721822d13",
+      "bytes": 768
+    },
+    "tavern-kit/agent/skills/tavern-speech/SKILL.md": {
+      "sha256": "37ea8acfceb96cac0305a8406759ac3d6b7163fcb3cc2966977483082c0620cc",
+      "bytes": 829
+    },
+    "tavern-kit/agy/acp-client.mjs": {
+      "sha256": "f58aaa3ecb63a2fdfe77bfb9ccc83dd522e6b3a756b2d5e296587bdd4fe3c7cc",
+      "bytes": 14462
+    },
+    "tavern-kit/agy/quota.mjs": {
+      "sha256": "35742e7e68530aaa160b731b5fde16067d38215f1790b479aac1080b0949ca41",
+      "bytes": 18085
+    },
+    "tavern-kit/agy/service.mjs": {
+      "sha256": "95c81b0f289eec70a55f2c1b809f20653d0735ed2bac4bf2fccc4c0496cfff6c",
+      "bytes": 46306
+    },
+    "tavern-kit/agy/synthetic-native-acp.mjs": {
+      "sha256": "60302453d1d187859e5c6b6b1f35e93934f040d4ff27887fc43c3588abd5d1ad",
+      "bytes": 5692
+    },
+    "tavern-kit/agy/tavern-mcp.mjs": {
+      "sha256": "c49f22e0cc425c73611a7ec4232051e103fb0cd75cea0432f3fbfff4da5f7279",
+      "bytes": 10028
+    },
+    "tavern-kit/build-emblem-optics.mjs": {
+      "sha256": "7f4b9669d2ddac3c5b049a24e7379c95931605e23e188d47cd37f8ff0aadefc8",
+      "bytes": 4954
+    },
+    "tavern-kit/build-st-assets.mjs": {
+      "sha256": "980bdbafd697716e2a7df24bc82a890c67cf74e2a3b6a3c7eea795186d2fa76a",
+      "bytes": 5424
+    },
+    "tavern-kit/build-ui.mjs": {
+      "sha256": "64dfd9008bd781669e7124220aa97135e0731ceb7c6f1348430fa6da0cdc7178",
+      "bytes": 1128
+    },
+    "tavern-kit/characters/card-transfer-routes.mjs": {
+      "sha256": "8666d78ca659be3d719b9a89dc213ec7a8fb99ab4fc363e6f1b641d67197259e",
+      "bytes": 3947
+    },
+    "tavern-kit/characters/card.mjs": {
+      "sha256": "a096a2b7e7d886a67e99b96495b534009277e5f807efd831782a7a8fd76ed515",
+      "bytes": 17962
+    },
+    "tavern-kit/characters/role-vault.mjs": {
+      "sha256": "971cfd7f8675a87360319997ef653b380485cc888a87b69032b65bc16e1bbf69",
+      "bytes": 23694
+    },
+    "tavern-kit/check-agent.mjs": {
+      "sha256": "acc550a179fcc89e174dd929464bbb466f5fc2f6319a4572b3d1ec87dcbd8789",
+      "bytes": 7152
+    },
+    "tavern-kit/check-onebot.mjs": {
+      "sha256": "e264a059f0202090f75712022c88707d832969e80d075b7f5a7ae3d8efbbf6f8",
+      "bytes": 1330
+    },
+    "tavern-kit/compatibility.json": {
+      "sha256": "73523783588a30c4ea8776600c14b5e4d0739cb67411706dda233c8d329d078c",
+      "bytes": 1188
+    },
+    "tavern-kit/config/endpoints.mjs": {
+      "sha256": "9d17924d731925d49e4101db3bf0e8e86b1d70e6e63504f9ddecfe085e0c0f36",
+      "bytes": 1917
+    },
+    "tavern-kit/config/managed-engine-launch.mjs": {
+      "sha256": "cf4ff4fd1ad78eb6b54bd62620e371c6589051785aa9fdf493ed6d2948da6f47",
+      "bytes": 1703
+    },
+    "tavern-kit/config/managed-execution.mjs": {
+      "sha256": "22e0d64acc152969e0bb587009eefe5a2ee04e1e2d0628357e7eb47e200ea825",
+      "bytes": 22215
+    },
+    "tavern-kit/config/managed-layout.mjs": {
+      "sha256": "319b9d53bac3dec7d4f202471c9ce9b7128ecf40e554a880df9319968e9808c6",
+      "bytes": 7990
+    },
+    "tavern-kit/config/model-system-tool.mjs": {
+      "sha256": "f2e7f2c591f4e4734896e3d5c51a3b7dabda5ff4260e4dfd1867c229f1b7cdc5",
+      "bytes": 772
+    },
+    "tavern-kit/config/paths.mjs": {
+      "sha256": "4451d8016bcb2044ece4a1199d85003d2381bfcba04113bb9a85351cdcf19aef",
+      "bytes": 3341
+    },
+    "tavern-kit/config/versioned-json.mjs": {
+      "sha256": "b33d85285c1461648e56036984419b21d47f939fb7c12e4ec820163e034eb810",
+      "bytes": 1803
+    },
+    "tavern-kit/core/chat-provider.mjs": {
+      "sha256": "f17e2ea0b0f877ee091d3c0994f533e8189367e10f650532390314af1b84158e",
+      "bytes": 3171
+    },
+    "tavern-kit/core/contracts.mjs": {
+      "sha256": "91bfcafcc83742a11c025e70269385cad31af60a940310f67dcee8a5649f098e",
+      "bytes": 6778
+    },
+    "tavern-kit/core/conversation.mjs": {
+      "sha256": "870ddc89060f85a7875dfe952c55eaaade9153a99fea74b3c44e8540e314a369",
+      "bytes": 8688
+    },
+    "tavern-kit/core/event-bus.mjs": {
+      "sha256": "74e28ffebf13f9402ca0087e15a93de62d437ac4a6fd95ee769e668489ce240f",
+      "bytes": 7036
+    },
+    "tavern-kit/core/group-sessions.mjs": {
+      "sha256": "a4b2b6c4789e107d80609fde3b96683d3c03befbee7a22dc008f4a033584bbbf",
+      "bytes": 19442
+    },
+    "tavern-kit/core/history-media.mjs": {
+      "sha256": "e7ff64176fcdb481d8ea9e7b7b373600df3d047aeaebae447b2217f121848718",
+      "bytes": 1122
+    },
+    "tavern-kit/core/history-window.mjs": {
+      "sha256": "9196f2ab98d38ea582baecfa1d25d95349d6cb7d051bb8a7959fa88149ddeee1",
+      "bytes": 11861
+    },
+    "tavern-kit/core/model-registry.mjs": {
+      "sha256": "6d7748d2a36a807c697b5eac5026e26b86b9de44d644e5257ee6562fbb676d85",
+      "bytes": 15096
+    },
+    "tavern-kit/core/persona-profile.mjs": {
+      "sha256": "f2052d18de43cdb2cefc2c5c23637e531926e42ca7eaa34c8dde6934c30d2624",
+      "bytes": 22033
+    },
+    "tavern-kit/core/profile-onboarding.mjs": {
+      "sha256": "c5bb6c23f17208a47d0da50feb92902f08b1d09315f508ddbce156cdbf705c79",
+      "bytes": 3177
+    },
+    "tavern-kit/core/prompt-compiler.mjs": {
+      "sha256": "503cbaab3e61df91fb93e8990cdac52596fa799bab1044e158dc3c24e87be4d7",
+      "bytes": 21525
+    },
+    "tavern-kit/core/provider-status.mjs": {
+      "sha256": "f6117f5e507ded06edc1ece3f656ea43719b509bdc750d4c4b5267b8d9d4b21d",
+      "bytes": 4269
+    },
+    "tavern-kit/core/resource-manager.mjs": {
+      "sha256": "783c9071104f0f0973fb2e2590927986c63abb72c4c8d956808ebb59bed05dca",
+      "bytes": 23807
+    },
+    "tavern-kit/core/role-world-bindings.mjs": {
+      "sha256": "e0fb526985af2fe9922908cfc527504f6632fac79d87366436a16e0ce551d6aa",
+      "bytes": 8096
+    },
+    "tavern-kit/core/s0-role-data-roots.mjs": {
+      "sha256": "fbdb5d08033a72dff965bff9de0b223057d6f1286bda7f926aac69e29ab637b9",
+      "bytes": 4792
+    },
+    "tavern-kit/core/session-repository.mjs": {
+      "sha256": "b88795f9b356065310ffb51052bca77070bc4a4625cfb4ad5d7b632bd7d8205c",
+      "bytes": 5365
+    },
+    "tavern-kit/core/worldbook-bindings.mjs": {
+      "sha256": "2feeb948c3bd9a8e550f7788dbf3c8737c539a484c2719b9334cd240ade8fdee",
+      "bytes": 3082
+    },
+    "tavern-kit/core/worldbook-repository.mjs": {
+      "sha256": "cdf165e5f354b32136277fd2fd4d475202e5598ceefa565b2634c3d6e94ad4ea",
+      "bytes": 24043
+    },
+    "tavern-kit/core/worldbook-service.mjs": {
+      "sha256": "7c56bc786702b20aab1194aafb52c73cb159f9882753f78b9125c5d99a144069",
+      "bytes": 1800
+    },
+    "tavern-kit/drawing/characters.mjs": {
+      "sha256": "3772147d96f6101e38589c7cba5ed68aa17144d401f96a222655c1c244d3688c",
+      "bytes": 8284
+    },
+    "tavern-kit/drawing/chat-workflow.mjs": {
+      "sha256": "2d272abadc4ede2d672fb27f899877ea150b10c5bcea08791f9ae52d7369131b",
+      "bytes": 2031
+    },
+    "tavern-kit/drawing/checked-os-curl.mjs": {
+      "sha256": "1d3acc60d5866a5e8ae1b193e6903089d70033c11eb4c53293c13b021cb7e37f",
+      "bytes": 5799
+    },
+    "tavern-kit/drawing/comparison.mjs": {
+      "sha256": "576b51f9a10defc7eadc26f50ba6c2302ad09542f9042c811534da49ab5c1186",
+      "bytes": 12993
+    },
+    "tavern-kit/drawing/drafts.mjs": {
+      "sha256": "8e236cfa4f0689af9a93c28719442bedcb940c7b57a9d2737fb96dcc8f16398c",
+      "bytes": 3704
+    },
+    "tavern-kit/drawing/engine-adapter.mjs": {
+      "sha256": "807579a9b9b6617e832dd1400b8df9512f732ae1f59d0f2008ee162cae0730d6",
+      "bytes": 10176
+    },
+    "tavern-kit/drawing/install-models.ps1": {
+      "sha256": "b396b1e2d0a040b84fc351b42afb6c44217911ecf29592aa579aa1f3021cd996",
+      "bytes": 6909
+    },
+    "tavern-kit/drawing/k2-library.mjs": {
+      "sha256": "0f0115b3ff9f2d6929053f71b4eee68d762b15d35f042b7ffdeb4945f67779ff",
+      "bytes": 36366
+    },
+    "tavern-kit/drawing/loras.mjs": {
+      "sha256": "13f3a5264fb1a8e3f12e983f52ffe2a03d1fe6db4a3b4534ef668ac97825e5a5",
+      "bytes": 25905
+    },
+    "tavern-kit/drawing/managed_comfy_entry.py": {
+      "sha256": "8622940c34336a0b2fcc8d09b2c7d4d27fb24838b46798190652bd6d9ff5d867",
+      "bytes": 17623
+    },
+    "tavern-kit/drawing/model-transfer.mjs": {
+      "sha256": "775b1b0d91bc9c083a27920aabedc0f1661806db964145b7b5d0c4874827d6d2",
+      "bytes": 5484
+    },
+    "tavern-kit/drawing/native-lora-catalog.mjs": {
+      "sha256": "44a780469a71924f066c4933af1d53063f33e9feccd97b2f918538cdf2d8de4a",
+      "bytes": 10522
+    },
+    "tavern-kit/drawing/native-lora-management.mjs": {
+      "sha256": "8ceeed237b4a894f68487c1d041c3e0f7b6d20c67ad836accb4efa07137f5c4b",
+      "bytes": 8550
+    },
+    "tavern-kit/drawing/reference-query.mjs": {
+      "sha256": "fd6f6e398954efc6a85fcc776c6fdcb5973160c99711673b20fc3bc064a9eb00",
+      "bytes": 18894
+    },
+    "tavern-kit/drawing/reference-site-contract.mjs": {
+      "sha256": "42fadd7f74f5a41f561434f0508003ace96bc30de6b9ee92fa371fedcb529faa",
+      "bytes": 2408
+    },
+    "tavern-kit/drawing/reference-sources.mjs": {
+      "sha256": "2f3e9fe2bdcea49cadd1f445dc40ff1541546054451e5755c38d93d01143ab8d",
+      "bytes": 21993
+    },
+    "tavern-kit/drawing/references.mjs": {
+      "sha256": "b6aab20c6b21da4220de77c6866a8509c800860f250798f1335066f1a5e44382",
+      "bytes": 11063
+    },
+    "tavern-kit/drawing/routes.mjs": {
+      "sha256": "175344db0ca8ce560e3ce0ef81a59c5985789936bf6ca3f083e8ac1e899b3da7",
+      "bytes": 8099
+    },
+    "tavern-kit/drawing/save.mjs": {
+      "sha256": "52cc18e8cf646ab3e16dfaf80db520ebc959d5e61175f63003b523899cf9dafb",
+      "bytes": 3162
+    },
+    "tavern-kit/drawing/service.mjs": {
+      "sha256": "eb308a424d36313614af67a27b122a077996f09920a36f9b985edecd85fcbbfd",
+      "bytes": 19060
+    },
+    "tavern-kit/drawing/workflow.mjs": {
+      "sha256": "d102f973ec380a493f9f10686aebfb3b64be89d7e0a187957aacb9cf34ab6ab2",
+      "bytes": 20939
+    },
+    "tavern-kit/gateway/auth.mjs": {
+      "sha256": "cd3110632671d0e389607aad4857e7b183075f54a51336aed2e2571ee4a17321",
+      "bytes": 10424
+    },
+    "tavern-kit/gateway/core.mjs": {
+      "sha256": "10fcf10fa37efa94764fd78e658b68463b470490f1ab8dd755cf21903aabb4c6",
+      "bytes": 10543
+    },
+    "tavern-kit/gateway/inference.mjs": {
+      "sha256": "f9e8117156d5d48f48122f94a473ca9ff465292cf42f8f25b5f548321feeda92",
+      "bytes": 950
+    },
+    "tavern-kit/gateway/quota.mjs": {
+      "sha256": "d3c63341034ad140d463251b6b668d0f5d4888218d56f834be3be0843bf4b647",
+      "bytes": 18452
+    },
+    "tavern-kit/gateway/server.mjs": {
+      "sha256": "28ca442665e3d653f408c5c62619a4a559671b6478b6291accb2707ad28d10cf",
+      "bytes": 18611
+    },
+    "tavern-kit/maintenance.mjs": {
+      "sha256": "67398dd52207c8d10a56854efec57d82c74aac7f58053ab0b21e9aa42515df41",
+      "bytes": 10688
+    },
+    "tavern-kit/native-workspace/avatar-image-validation.mjs": {
+      "sha256": "3d963ac3ddc051071344de9ac6dc962987f8ab9b8ba69552230909922ff69555",
+      "bytes": 1759
+    },
+    "tavern-kit/native-workspace/chat-attachments.mjs": {
+      "sha256": "e5a5aa8fbb196920d71d33974dc09e96987259ce913c6d9df17f48ee8b6087d3",
+      "bytes": 10126
+    },
+    "tavern-kit/native-workspace/chat-drafts.mjs": {
+      "sha256": "bf922745150f8bd55f02ee083db570b6dca1d614cfa4fefd48088543a064e89c",
+      "bytes": 3066
+    },
+    "tavern-kit/native-workspace/connection-admin.mjs": {
+      "sha256": "3b5c90948a8a59ffe0e230c8e5c2bc268ed57fae9a2a09f58e1996918cdb100a",
+      "bytes": 7661
+    },
+    "tavern-kit/native-workspace/drawing-writer-jobs.mjs": {
+      "sha256": "d454ab8158d6289ccd83bfd90bdb612ccbd3238d19c532295c3d96d9aaba31de",
+      "bytes": 11009
+    },
+    "tavern-kit/native-workspace/drawing-writer.mjs": {
+      "sha256": "4c11977133fc193580fa7bd81bdb43e88dc93be4692a101c9569337c17082c19",
+      "bytes": 10747
+    },
+    "tavern-kit/native-workspace/fixture-turns.mjs": {
+      "sha256": "02e44335c6c3582e5f2c0219806a86ea013629731dfba618d3d02912f4671b93",
+      "bytes": 6318
+    },
+    "tavern-kit/native-workspace/group-boundary.mjs": {
+      "sha256": "428082e01685f5577d822e136c2c6ea7fbb33df26fdef03764873f8ba68046cc",
+      "bytes": 3624
+    },
+    "tavern-kit/native-workspace/history-mutations.mjs": {
+      "sha256": "88299c8ca0d35c3e3f4f1610f05267eb536c27c2aab1e4fc0346d4807cf6d838",
+      "bytes": 14364
+    },
+    "tavern-kit/native-workspace/history-recovery.mjs": {
+      "sha256": "49c1044b0c88330c2b6ad445c48e7c8e636d4a1d55c081e9fb1258f2eeb28054",
+      "bytes": 9347
+    },
+    "tavern-kit/native-workspace/history-scope-alias.mjs": {
+      "sha256": "e5de4da5df0177f7f9250345945430bca826bd84492080e017c39c3e6a8ac48d",
+      "bytes": 3977
+    },
+    "tavern-kit/native-workspace/history-tools.mjs": {
+      "sha256": "c0ebb8695836e64521c0c1216e6154bcd053794932878a45010dec27912ab161",
+      "bytes": 15133
+    },
+    "tavern-kit/native-workspace/library-actions.mjs": {
+      "sha256": "b6ccf1103ceb735c56e6d365371222233c071789fa9a3ac9fdce95045e52ccf2",
+      "bytes": 14382
+    },
+    "tavern-kit/native-workspace/maintenance.mjs": {
+      "sha256": "4a49c7d0814df8e5234ec63a22a455a82ea567fd456e9abca19a5de69dfd8819",
+      "bytes": 667
+    },
+    "tavern-kit/native-workspace/media-library.mjs": {
+      "sha256": "9a794bf7d303d37076c601b9dbf4e722293e6859339a1c946208dad8e561e283",
+      "bytes": 23173
+    },
+    "tavern-kit/native-workspace/media-trash.mjs": {
+      "sha256": "1f3b35463c8dd6696883ca4e6f0577c941c645b71a518078ecb746aa6a4e6947",
+      "bytes": 2401
+    },
+    "tavern-kit/native-workspace/memory-docs-routes.mjs": {
+      "sha256": "4ab03b7d37654bb061c99e64ee3993302619d67dac709a45a04ebb476a6e0f30",
+      "bytes": 1539
+    },
+    "tavern-kit/native-workspace/memory-scope.mjs": {
+      "sha256": "53d7f717e64a855a0f2da870f9b0958364b091147a9be9bdf52e610f591a66c5",
+      "bytes": 2541
+    },
+    "tavern-kit/native-workspace/native-drawing-archive.mjs": {
+      "sha256": "5ba27cbf0dedf211eabe42bc8c1d130ab96cebd7b4f87f9cbaac1bee6186951c",
+      "bytes": 11327
+    },
+    "tavern-kit/native-workspace/native-drawing-discussion.mjs": {
+      "sha256": "c2974e96973e7c4278c896baa740f0da66c38888e25eb0a6806b83357b7c8790",
+      "bytes": 7976
+    },
+    "tavern-kit/native-workspace/native-drawing-model-catalog.mjs": {
+      "sha256": "bc38b2f2a0ab9996d0af1db6d12815d979fa9d05018ea8a8db65e6ad397d19a7",
+      "bytes": 5020
+    },
+    "tavern-kit/native-workspace/native-drawing-review.mjs": {
+      "sha256": "e471945098c22a4c8078a066f4ade8e2e4457d223e6a59985eb78a9f96365585",
+      "bytes": 6477
+    },
+    "tavern-kit/native-workspace/native-first-run.mjs": {
+      "sha256": "d80ffed7c2987046baa742a14bf8a1aef072095be6bd04ffc588c8fdb79454b3",
+      "bytes": 7524
+    },
+    "tavern-kit/native-workspace/native-k2.mjs": {
+      "sha256": "05e79285438bbce552c89a7f4feed3d2207ac366a3837e2c119fe0485829aed4",
+      "bytes": 8905
+    },
+    "tavern-kit/native-workspace/native-lora-selection.mjs": {
+      "sha256": "5924e2d6622c387a02723aa3698b4a066fadb58b7947acb9f27ce6373eb3a066",
+      "bytes": 3624
+    },
+    "tavern-kit/native-workspace/native-settings.mjs": {
+      "sha256": "dddf7c235c431e4c1fafcbfeb9aec99d7f8fe28ec90b9d48ad95bd941f17b243",
+      "bytes": 9988
+    },
+    "tavern-kit/native-workspace/native-stt.mjs": {
+      "sha256": "9fc5c4c1e9ea11939a720c7f829858dbfc632326e3fc3d98db65d1150ccfe404",
+      "bytes": 8254
+    },
+    "tavern-kit/native-workspace/native-vision-turn.mjs": {
+      "sha256": "6f5f2d915d8bfe8a7e36d5df9dd3655fb6109f3468577a1daef6f8dcd24eea50",
+      "bytes": 2594
+    },
+    "tavern-kit/native-workspace/owned-turns.mjs": {
+      "sha256": "a45a6d78162e14a7fd46d586d9c6cd5c415a74218716a4c26e4c855507413c4e",
+      "bytes": 21881
+    },
+    "tavern-kit/native-workspace/persona-note.mjs": {
+      "sha256": "1477499fcf649aa409c20894016796c7a474250290b5b402ae5bcc46f4ccf295",
+      "bytes": 3608
+    },
+    "tavern-kit/native-workspace/preset-config.mjs": {
+      "sha256": "6f864d053e3b9c55cbab84f9d4d7bca02be63ca53e1967ccc95fc3b0926477b1",
+      "bytes": 8727
+    },
+    "tavern-kit/native-workspace/preset-drawing.mjs": {
+      "sha256": "3085e93a650d484fa7476ab9eb369e37b12e1ea6c614142f7edf3dd890ff83f2",
+      "bytes": 2383
+    },
+    "tavern-kit/native-workspace/preset-routes.mjs": {
+      "sha256": "85364bc4e0fe025cb608fe7e5f6793573abb3fa21cb9b8af0a6c3513ffda278a",
+      "bytes": 8578
+    },
+    "tavern-kit/native-workspace/qq-panel-routes.mjs": {
+      "sha256": "fe5c1b076c91aa86fc6742e47e24253c8754da8f519255c38381ad0460b9da5a",
+      "bytes": 3607
+    },
+    "tavern-kit/native-workspace/repository.mjs": {
+      "sha256": "7f8cb07548fc050954bcbf66314023e71b852fbe1b1fa891818bb850c431298e",
+      "bytes": 13959
+    },
+    "tavern-kit/native-workspace/role-card-library.mjs": {
+      "sha256": "f10fbdff10561374eb8c6d1d4442fdc04f4022f9e9d5a46316dc5c4e78929dac",
+      "bytes": 11907
+    },
+    "tavern-kit/native-workspace/server.mjs": {
+      "sha256": "b30731db9c0a42bd57909102cd1bc0275559f5c1b17d798e9067b96c42a39036",
+      "bytes": 30789
+    },
+    "tavern-kit/native-workspace/session-writes.mjs": {
+      "sha256": "76583d9cafe78d548e96af71f9be9fe83bee372d8da6683a00e1304367c63181",
+      "bytes": 47144
+    },
+    "tavern-kit/native-workspace/synthetic-agent-tools.mjs": {
+      "sha256": "aec07a2e21809086d62dd75c8fbc2c4d1109764141d6fd93d7da77d0cc17ccae",
+      "bytes": 1781
+    },
+    "tavern-kit/native-workspace/tools.mjs": {
+      "sha256": "8c6ec32d3d051a87f26c334fcecef7f1a0fbe527db0e27179aab6c7c73810a57",
+      "bytes": 27790
+    },
+    "tavern-kit/native-workspace/web-compaction.mjs": {
+      "sha256": "aaee6f626b06d6cc2016fc94ac36f425ed959f5e947af1ee88aa25a3649d734e",
+      "bytes": 5865
+    },
+    "tavern-kit/native-workspace/world-bindings.mjs": {
+      "sha256": "1e9371ba5a776294348f6faf388437071cb78b8f6e72d202899b5e3fab948e99",
+      "bytes": 13956
+    },
+    "tavern-kit/native-workspace/world-import.mjs": {
+      "sha256": "be40cf6f12a86ebf14810c6618d21e14deeba9befc0f3fdb86e31d97e16e5fb4",
+      "bytes": 3127
+    },
+    "tavern-kit/native-workspace/world-management.mjs": {
+      "sha256": "94dd3dfec0e0cf854e5fe92760aed58a238e1fe2b6584cdf99bd8fdf2a3f12ad",
+      "bytes": 12017
+    },
+    "tavern-kit/native-workspace/world-reference-planner.mjs": {
+      "sha256": "46fcaa979bb178743844a5fb01165c1180b619a729015f1ff173166ee7c02b05",
+      "bytes": 8974
+    },
+    "tavern-kit/package-lock.json": {
+      "sha256": "6b08e13dad1e371641ef725e6a53e9448a9b02c8eab220ce378b8abef0087c73",
+      "bytes": 12323
+    },
+    "tavern-kit/package.json": {
+      "sha256": "e5f25ca9cbd8bd11ee60c2b69df7700fb0440c9d3ad32c97209dfd08525f2ded",
+      "bytes": 926
+    },
+    "tavern-kit/qq/backend.example.json": {
+      "sha256": "6cb63ba296c8c06fe40e8cfbb4408eeac02d823fdcb30ca901e57442bf7eef53",
+      "bytes": 501
+    },
+    "tavern-kit/qq/backend.mjs": {
+      "sha256": "7cbde32b0f5253acbe284da251001e464fd7e526276d580205198584740b339a",
+      "bytes": 9415
+    },
+    "tavern-kit/qq/channel.mjs": {
+      "sha256": "cfb6e93d3516d8d92d468cac73a1f944221bb65432ac13743485a95c55983fe5",
+      "bytes": 7230
+    },
+    "tavern-kit/qq/connection.mjs": {
+      "sha256": "34f3ed934358b0826bb845f47992355175fc942ba2c9e9f39fcbe7ffa242e60f",
+      "bytes": 935
+    },
+    "tavern-kit/qq/contacts.mjs": {
+      "sha256": "ac3601a08f5a94d8acb017f74090bd6ac1e0f7b5f5ae7bdecde47d097123e945",
+      "bytes": 2122
+    },
+    "tavern-kit/qq/contract.mjs": {
+      "sha256": "357fb99c74f299fe73967850d9ec697637077ef44c6d2b6b48cab074d8e6c116",
+      "bytes": 618
+    },
+    "tavern-kit/qq/core.mjs": {
+      "sha256": "1197f372e4cd22975fbb8456fd54eaff2b6a91e76e3048619ed49bb64ea69055",
+      "bytes": 8559
+    },
+    "tavern-kit/qq/dispatch.mjs": {
+      "sha256": "8191dc308c16e9e7c5d4d451b4a82f6ba0cc5edb5272257e9a464a461eedf849",
+      "bytes": 8650
+    },
+    "tavern-kit/qq/engine-ensure.mjs": {
+      "sha256": "c4622e9450e5c80bc0ca0ecebeafcaaba7f5d0ec3a691aec704683c9e52d0bb9",
+      "bytes": 6366
+    },
+    "tavern-kit/qq/history-journal.mjs": {
+      "sha256": "c3acfef1881b65d8c0504520a86824502c223df5d2dd5c033f9fd985ac51bb29",
+      "bytes": 2924
+    },
+    "tavern-kit/qq/history.mjs": {
+      "sha256": "b6f09a5aa4da988f0cfefd61143a7249de2d49b559708a167e90a629370daf8f",
+      "bytes": 1061
+    },
+    "tavern-kit/qq/incoming-media.mjs": {
+      "sha256": "e1f5dd87ac04206383dfcb9c97358d8eac9e75bec099dd795686192b5a2131a4",
+      "bytes": 4222
+    },
+    "tavern-kit/qq/native-binding.mjs": {
+      "sha256": "218a95747fe6f77bdc8fc0decb9dd2972d48f3a72f607da8aae0ea7e5904ae5d",
+      "bytes": 5182
+    },
+    "tavern-kit/qq/native-context.mjs": {
+      "sha256": "13719f6300900dbd63380a77751dc49454b0a7e447bec013a4ef3f99d906e792",
+      "bytes": 6016
+    },
+    "tavern-kit/qq/native-history.mjs": {
+      "sha256": "e0e82e127b00aeb0555bb3c014b83261f8542f9b6dc01f1cb478048294c27f7e",
+      "bytes": 6221
+    },
+    "tavern-kit/qq/native-media-owner.mjs": {
+      "sha256": "3888f90aecd085931b8efd419d6ea0556aa203a92a1b4dbef79d9dc0b9d2641e",
+      "bytes": 20079
+    },
+    "tavern-kit/qq/native-qq-login.mjs": {
+      "sha256": "b39688931ccc3f9507421b74239637895eb0d74c83857a57cca39d800fb2104f",
+      "bytes": 2188
+    },
+    "tavern-kit/qq/onebot.mjs": {
+      "sha256": "a7c3cfa8e2d1f18f9baf0f74fdc094e850fc3a1e71e0a472ed2c90b4f414fb43",
+      "bytes": 8660
+    },
+    "tavern-kit/qq/policy.mjs": {
+      "sha256": "eb936c5ad51b64f3c594d82a40958c2fea30877da9e1a7e9d4f7409269d39add",
+      "bytes": 11603
+    },
+    "tavern-kit/qq/queue.mjs": {
+      "sha256": "41c0285ee5990149d431991021167b3034f6216560f719aa1f55cbdb9d0d9229",
+      "bytes": 9356
+    },
+    "tavern-kit/qq/reply-preferences.mjs": {
+      "sha256": "40249f533c09e6bde6553bdbd07c554f3784d584441c9d056cd62f985a0c9742",
+      "bytes": 1253
+    },
+    "tavern-kit/qq/resource-probes.mjs": {
+      "sha256": "b3866288a1267bb57939f2bdda63f61bd6d6688f261b36830b0a154d46563bd7",
+      "bytes": 12303
+    },
+    "tavern-kit/qq/runtime.mjs": {
+      "sha256": "ba2f5f52270f337b367d61b660e8d5cab4aac8627d6af7e312124169a5579d43",
+      "bytes": 12025
+    },
+    "tavern-kit/qq/server.mjs": {
+      "sha256": "5992a48d2209cd18063bd9899f7d93348d9903fc7b8418c431c9ba790392c4cb",
+      "bytes": 173500
+    },
+    "tavern-kit/qq/state-store.mjs": {
+      "sha256": "8c8da3feff5607f37b8612d9e2186afdd00faba4c43fdd48c1cf4940e37382d4",
+      "bytes": 15548
+    },
+    "tavern-kit/qq/tests/acceptance-6.0-beta2.test.mjs": {
+      "sha256": "999d39d1e4c5e6dab7ab9f5789100d87f864b3616a715169b3749e36cebc84de",
+      "bytes": 20222
+    },
+    "tavern-kit/qq/tests/acceptance-6.0-beta3.test.mjs": {
+      "sha256": "1e7adf61500ac2507952eb3aaa2516aefcc2569f20c4737071ff5f03ef83e05c",
+      "bytes": 11112
+    },
+    "tavern-kit/qq/tests/actor-rename-compat.test.mjs": {
+      "sha256": "1cd8142ccbefb40b3ff0d350585fabb79f50d52ef341b192e9d0068a4ff0bf0d",
+      "bytes": 1029
+    },
+    "tavern-kit/qq/tests/agent.test.mjs": {
+      "sha256": "95e34354ab6a3d97983803bd6762ef9b817cb3903f503168126f2b118854ae9f",
+      "bytes": 13165
+    },
+    "tavern-kit/qq/tests/agy-interruption.test.mjs": {
+      "sha256": "06c2eaddd1eaad171809ad56c0a51a0ad2b3be0cbc71a73496b57b330b9f72c6",
+      "bytes": 2882
+    },
+    "tavern-kit/qq/tests/agy-napcat.test.mjs": {
+      "sha256": "4883821fd1962e3874546c7e7368c11ea2242a2bb04b6477badaacec54ab32dd",
+      "bytes": 33964
+    },
+    "tavern-kit/qq/tests/architecture-6.0.test.mjs": {
+      "sha256": "1a48db9374139317ad85fca7aff425503830425a5831aa32b14cd96aeff89956",
+      "bytes": 30781
+    },
+    "tavern-kit/qq/tests/audit-fixes.test.mjs": {
+      "sha256": "acbec83c9bd0731522bfc887812a7aa019fa7ad33898f21fd7febc10f5aade4e",
+      "bytes": 28489
+    },
+    "tavern-kit/qq/tests/audit-security-fixes.test.mjs": {
+      "sha256": "0ecc5d385e2936399f67fd9efdedbd65df6033487d9f6a26b34dca73a22f00cb",
+      "bytes": 22139
+    },
+    "tavern-kit/qq/tests/backend.test.mjs": {
+      "sha256": "f12fa8a0aed30cb6ef398347acacc84e2bd604edcaf9e51754d8c5c2c78a9891",
+      "bytes": 3098
+    },
+    "tavern-kit/qq/tests/character-card-d2-p01.test.mjs": {
+      "sha256": "ed0bf98091c64e8350fd82dab9a5f43ebccfea2245a4db88ee762fcbc9b68710",
+      "bytes": 10653
+    },
+    "tavern-kit/qq/tests/character-card-transfer-ui.test.mjs": {
+      "sha256": "173ed0e4178995ebd81975d02e2e653e96794c5d957ef15129d0a9e152d6085c",
+      "bytes": 4498
+    },
+    "tavern-kit/qq/tests/codex-models.test.mjs": {
+      "sha256": "f8a2ae55fff8a682c21d5dce0f19e099ecb2d67167798bad8e1a263c37970c5a",
+      "bytes": 22817
+    },
+    "tavern-kit/qq/tests/compaction.test.mjs": {
+      "sha256": "d355064e4f6cb950751c8d5055c5874057d1bbd7942be31575ba622e33be4fe4",
+      "bytes": 9308
+    },
+    "tavern-kit/qq/tests/contacts.test.mjs": {
+      "sha256": "7f7d86db7aedb148102dc43809aa8f46753db0c64c463e49c77ae4c9917eef4a",
+      "bytes": 4958
+    },
+    "tavern-kit/qq/tests/courtyard-first-run.test.mjs": {
+      "sha256": "9d1e53e5eca6d130254bbd55872d7559df0c98d8c8ca6afa9d2b32bc409461e5",
+      "bytes": 12843
+    },
+    "tavern-kit/qq/tests/d11b-transport-contracts.test.mjs": {
+      "sha256": "d0422616379045dbede5da04c151653d36ce36d0ddbe70e36043d146a88ed53a",
+      "bytes": 32195
+    },
+    "tavern-kit/qq/tests/d11c-workbench-resilience.test.mjs": {
+      "sha256": "07573c8e65139c7bd6cdfa5a2472a988ae4cd468b78dd8e3d46651dc85ff2ae5",
+      "bytes": 4298
+    },
+    "tavern-kit/qq/tests/d2-persona-baseline.test.mjs": {
+      "sha256": "09700a949fd43910ccde75f385f590066cdf15ecc8b66881def55b92ab337414",
+      "bytes": 848
+    },
+    "tavern-kit/qq/tests/d2-persona-browser-fixture.mjs": {
+      "sha256": "78a69eb693b67c8f36c63f72cce579ab309a96fc93f1612a96ffc6a3016e7877",
+      "bytes": 7181
+    },
+    "tavern-kit/qq/tests/d2-persona-profile.test.mjs": {
+      "sha256": "325ad9db5d16a2c4f388cd0b114f7aa68ba261f04181e997ebb83dc69c0c151a",
+      "bytes": 11200
+    },
+    "tavern-kit/qq/tests/d4-native-boundary.test.mjs": {
+      "sha256": "5be5a3715bf549d1233a8ef4890665a57f42f692a59ac71fe4ae509e48eb32f6",
+      "bytes": 7997
+    },
+    "tavern-kit/qq/tests/d4-native-bridge.test.mjs": {
+      "sha256": "92466261f923669a99450f2a7a851fa13f20159a0c22855fb2cc0871394a102b",
+      "bytes": 57603
+    },
+    "tavern-kit/qq/tests/d5-drawing-provider-parity.test.mjs": {
+      "sha256": "a60b458e1619165e656fccf254377f019d9691c60e3ece1d9b5a2d2f0b81c9df",
+      "bytes": 5806
+    },
+    "tavern-kit/qq/tests/d5-media-retention.test.mjs": {
+      "sha256": "a986c2b16032c2e1634ef05739eed1a2dd65edfe64703d80accde865b7532d45",
+      "bytes": 4585
+    },
+    "tavern-kit/qq/tests/d5-media-swap.test.mjs": {
+      "sha256": "4b3471917dbb427ca48dad73129fd5635e17e684ca200a63afeaf1bc23ceee2e",
+      "bytes": 9833
+    },
+    "tavern-kit/qq/tests/d5-verified-model-import.test.mjs": {
+      "sha256": "4505406acc0dc4f6b1d46dbb1a537f6dc44a60fc0fcf860e0f0ce2e5ba3812c2",
+      "bytes": 6666
+    },
+    "tavern-kit/qq/tests/d5-voice-profile-applied.test.mjs": {
+      "sha256": "8615bc1ffbae57ce9fde59f8c03b19d230df4649947ca936e5da12987466b322",
+      "bytes": 4700
+    },
+    "tavern-kit/qq/tests/d6-native-media-library.test.mjs": {
+      "sha256": "48a046bb908d67fd1b4787263a7903160be7cf1d85ada1632a7d3ceb3c5211f6",
+      "bytes": 3363
+    },
+    "tavern-kit/qq/tests/d6-native-media-link.test.mjs": {
+      "sha256": "d4230628697dd1a927ad1f7eee3df0f437f2b2c66f8619fef49d3ea6d1100f8b",
+      "bytes": 17238
+    },
+    "tavern-kit/qq/tests/d6-native-tools.test.mjs": {
+      "sha256": "4b91e4984bf7266069631f705e26d07c0fd8b7006a897a5d5f16973efc4dce36",
+      "bytes": 11437
+    },
+    "tavern-kit/qq/tests/desktop-review.test.mjs": {
+      "sha256": "6661b86819319a939baef67f05ec69dc0668fd8313f0c92ef6e2a1c4ac26a013",
+      "bytes": 15039
+    },
+    "tavern-kit/qq/tests/dialogue-examples-parity.test.mjs": {
+      "sha256": "0842efd05eeb364e1c46196bb78671b1f45022249422988c85c3e084c0ed867d",
+      "bytes": 5987
+    },
+    "tavern-kit/qq/tests/drawing.test.mjs": {
+      "sha256": "adf5970b2f3f7b0eab107927b9d559a8eeafc7a55bba00b4f46bcb867846097b",
+      "bytes": 77858
+    },
+    "tavern-kit/qq/tests/emblem-motion.test.mjs": {
+      "sha256": "fa3c3eef57503bcadc44caa234f46465535e669013fbacea18d597c06c3926dd",
+      "bytes": 5015
+    },
+    "tavern-kit/qq/tests/fixtures/card-transfer-fixtures.mjs": {
+      "sha256": "628c995604f45a160b528552478f090b739548172a5f99e8bc0d560fd89ec59b",
+      "bytes": 2306
+    },
+    "tavern-kit/qq/tests/fixtures/p09-fake-render-640x960.png": {
+      "sha256": "69d33bd2fba4479208ea411637032d4be716c380061ca4bc7d970e2d9c2a749d",
+      "bytes": 1764
+    },
+    "tavern-kit/qq/tests/fixtures/p09-pipeline-input.json": {
+      "sha256": "1fdab11aa48a021421b7a250a19388214333e9e878b16f3fc46061b22e90b872",
+      "bytes": 1419
+    },
+    "tavern-kit/qq/tests/fixtures/p09-s0-golden.json": {
+      "sha256": "9d75ba13da70d56bf0445a6fefa8971b34a241d7e2e493a771f2ffe6b0a47585",
+      "bytes": 1838
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/NOTICE.md": {
+      "sha256": "86c95cb93fd858f5b0337f5d8460acd98b90f884d09838d347974607386137c8",
+      "bytes": 877
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/frozen-memory-source.json": {
+      "sha256": "6b912dd4f5f3df07f4ed36540d473223c60e1cfc5ddaa9c057d51180e72b6e20",
+      "bytes": 2918
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/frozen-source.json": {
+      "sha256": "b401d572a7c8608a5133381ddd14d04e4447b4b81a2aa4f21538413cec27c04e",
+      "bytes": 6570
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/neutral-640x480.gif": {
+      "sha256": "12c89b87e549e8d362bda19b97261e6f372e3aa460eb493c733241e61d35cb03",
+      "bytes": 995
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/neutral-640x480.jpeg": {
+      "sha256": "d4e59442ee2b77a325dea3f77ca85e5cb763b727ecf2fe61c9940b0971e0cbc3",
+      "bytes": 5427
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/neutral-640x480.webp": {
+      "sha256": "a608cb404ee5a4b8a8cc690e3a6d185fd173e003448a84ad415f62bb7b2264ee",
+      "bytes": 608
+    },
+    "tavern-kit/qq/tests/fixtures/tokenizer-1.19/receipt.json": {
+      "sha256": "617b5892f2bcdb55a8ab2fd9ef938d4bf310331ddd97724cc34e3717110ebd57",
+      "bytes": 642
+    },
+    "tavern-kit/qq/tests/frozen-openai-budget.test.mjs": {
+      "sha256": "ebbb20a4eb733120bea804a1338dfeca6278b6f4dc7fddae33b43fb31dfc950e",
+      "bytes": 4860
+    },
+    "tavern-kit/qq/tests/history-window.test.mjs": {
+      "sha256": "69dc9c20ad52384698968d40596d4b40156ee65f5f02f67c93486f35a8eb9655",
+      "bytes": 6948
+    },
+    "tavern-kit/qq/tests/image-input.test.mjs": {
+      "sha256": "3f9da823507f4091a4a851d8c89217e0a245c848f3e34d9addb2d962055278c2",
+      "bytes": 3875
+    },
+    "tavern-kit/qq/tests/live-services.test.mjs": {
+      "sha256": "5870fb5d3aead78aaa57a5ccc118f756e87cca6a6ff9db698e4596e59fed8628",
+      "bytes": 3453
+    },
+    "tavern-kit/qq/tests/managed-engine-contract.test.mjs": {
+      "sha256": "1e66ae144e072da6e02fbff95f2d69dcd71fe2ed4e171fc1943cfae90b68d8b0",
+      "bytes": 18808
+    },
+    "tavern-kit/qq/tests/managed-quota-privacy.test.mjs": {
+      "sha256": "74448d888f7809a8117a026a859456a4b4b521fb10d9964f0a10757ba46b2a7c",
+      "bytes": 3969
+    },
+    "tavern-kit/qq/tests/managed-runtime.test.mjs": {
+      "sha256": "5ecd26a8841dcf043b33253602b738ae3b9c49dfd5a02e9d4b7be3afbe29bdf4",
+      "bytes": 15843
+    },
+    "tavern-kit/qq/tests/managed-synthetic-qq-privacy.test.mjs": {
+      "sha256": "7a7aefb0ed23de2d8735491c8e128d0dc7bab61f86d9d941f1daee133c370a22",
+      "bytes": 8000
+    },
+    "tavern-kit/qq/tests/media-handoff.test.mjs": {
+      "sha256": "b363295bae65d5800969041e573b769d0fc5306e9693ddcd0f64196032c0918e",
+      "bytes": 4701
+    },
+    "tavern-kit/qq/tests/media-recipe.test.mjs": {
+      "sha256": "610d10a96f3d506c33a3d41a08bc5ceab0dfd59e8931976befe8d5c099b1804b",
+      "bytes": 1841
+    },
+    "tavern-kit/qq/tests/media-service.test.mjs": {
+      "sha256": "627786fa26fa4bb6fc5c16f802dcfa1c52baad6a0f3c087ecb21ea1f3a7b257d",
+      "bytes": 9134
+    },
+    "tavern-kit/qq/tests/memory-client.test.mjs": {
+      "sha256": "dc6b83cd3c5cf3c9bfc57a6c198dd862027c0049f72508f5cb13cd90cc6f3afd",
+      "bytes": 3243
+    },
+    "tavern-kit/qq/tests/model-catalog.test.mjs": {
+      "sha256": "7aeabcd7180267615e1bd664bf11466523481d6cc09754b9b7b0fc698fd9c5ad",
+      "bytes": 2517
+    },
+    "tavern-kit/qq/tests/model-runtime-d11.test.mjs": {
+      "sha256": "880b050653590612b3e05b83d3fac8b72afb54660f799c31b323bf698113ebf6",
+      "bytes": 10250
+    },
+    "tavern-kit/qq/tests/model-runtime-d3.test.mjs": {
+      "sha256": "76176e0a6581a14dfd56fb7ffe4c7f2dabfa93d7e569fac6d9f24e0053059a37",
+      "bytes": 18667
+    },
+    "tavern-kit/qq/tests/model-runtime-d4-tools.test.mjs": {
+      "sha256": "97d094cf29d5f2eb872c1b234cdccb83a4c7985c2440c7f724a1b1108770c2d3",
+      "bytes": 16398
+    },
+    "tavern-kit/qq/tests/multicore-optimizations.test.mjs": {
+      "sha256": "acb8be6bb3cbdecde361e889bbbb03b6907289fc7dbebbb7fe9023ac834d3e7a",
+      "bytes": 49884
+    },
+    "tavern-kit/qq/tests/native-acp-link.test.mjs": {
+      "sha256": "60427990307d12db07aa7d2aca3b2989786d566e24852c226b29fbfc986b9d44",
+      "bytes": 8219
+    },
+    "tavern-kit/qq/tests/native-agy-quota-policy.browser.py": {
+      "sha256": "6a8d40c6240167175a1429779573775cb0af52fdc1f777cc62d22b303f3f7cba",
+      "bytes": 6582
+    },
+    "tavern-kit/qq/tests/native-agy-quota-policy.test.mjs": {
+      "sha256": "51ec32090c679dbe3dc0825808034320165db38ca43851e451d06076c4e04251",
+      "bytes": 7370
+    },
+    "tavern-kit/qq/tests/native-appearance.browser.py": {
+      "sha256": "50aaacdac01ac83c7047db9f9169777dcd1ca76865987d2418537b24248a9a78",
+      "bytes": 9537
+    },
+    "tavern-kit/qq/tests/native-appearance.test.mjs": {
+      "sha256": "19b07c42200e7706d334851917e5cb9c7744eccb94a4693d4d751bfb1ffd0c1f",
+      "bytes": 4420
+    },
+    "tavern-kit/qq/tests/native-bookmarks-http.test.mjs": {
+      "sha256": "416120a38561ec4e6f6aaa47855b1b841504f1924c050bb09263947f04a387a0",
+      "bytes": 7726
+    },
+    "tavern-kit/qq/tests/native-bookmarks.test.mjs": {
+      "sha256": "80e2491bbb2ea40a5d6efe8b19e07a8c5207bfea252aee4cb1442659922ffaae",
+      "bytes": 16243
+    },
+    "tavern-kit/qq/tests/native-branch-parent.browser.py": {
+      "sha256": "7fe50a5136f11e11d9bda9e39d9cb020bc1868268bf7435161b21ded2de9f4f2",
+      "bytes": 4260
+    },
+    "tavern-kit/qq/tests/native-chat-drawing-command.browser.py": {
+      "sha256": "849d23da0e5cf2cbed7d433898a0cfb053558bdf2d60ea2633f01c20c59add2a",
+      "bytes": 6400
+    },
+    "tavern-kit/qq/tests/native-chat-drawing-review-fixture.mjs": {
+      "sha256": "fea7889d266cc9901391f20c7e2e1ea1cf8b70ff5f0d68c2088ace670960cdf8",
+      "bytes": 4322
+    },
+    "tavern-kit/qq/tests/native-chat-header.browser.py": {
+      "sha256": "95cd135088aa92a2649fb20254c5885632ee37a476d3f57f051fbb837e8d9598",
+      "bytes": 7232
+    },
+    "tavern-kit/qq/tests/native-connection-admin.browser.py": {
+      "sha256": "a20a56873d23890413558771a536658c3d0bb569fc9ee2f3337f9e4f8f673a8e",
+      "bytes": 3759
+    },
+    "tavern-kit/qq/tests/native-connection-admin.test.mjs": {
+      "sha256": "a657f26e0fc6c97009b6fba915fa21b55250c93d9b52522ae65fef12bf037c2a",
+      "bytes": 4418
+    },
+    "tavern-kit/qq/tests/native-drawing-archive.browser.py": {
+      "sha256": "74c9dc193048f7e56ea95bac033496b7aedf7fdb6756cdc6065af60a07f2fdb3",
+      "bytes": 8834
+    },
+    "tavern-kit/qq/tests/native-drawing-archive.test.mjs": {
+      "sha256": "22a607b42315fd56348a45fc4bd71f4e84f26e97250066de4a360252523c575f",
+      "bytes": 8810
+    },
+    "tavern-kit/qq/tests/native-drawing-preferences-ui-fixture.mjs": {
+      "sha256": "b77fa402216aa266371394c3801e620be72d315d24a4146d5372c0d2d28c04f7",
+      "bytes": 2203
+    },
+    "tavern-kit/qq/tests/native-drawing-preferences.browser.py": {
+      "sha256": "54ad7fa01478cf69547c7c34f7b927f772144915c4f0a5814d07a058b51db614",
+      "bytes": 9107
+    },
+    "tavern-kit/qq/tests/native-drawing-preferences.test.mjs": {
+      "sha256": "012676bdf031df8d4655e7deb18b4d202cc0a7fbfa5d594ad1c6aa5b3e107930",
+      "bytes": 8756
+    },
+    "tavern-kit/qq/tests/native-drawing-reference-ui-fixture.mjs": {
+      "sha256": "c620a926e4b8bc9b1a197cf474ecce167adb0402db831e0514bb5971176807c9",
+      "bytes": 4518
+    },
+    "tavern-kit/qq/tests/native-drawing-reference.browser.py": {
+      "sha256": "3d44343ebb06b8d393d838a2599d1ddf97f73a7ae562852d5291c406ae492533",
+      "bytes": 9203
+    },
+    "tavern-kit/qq/tests/native-drawing-reference.test.mjs": {
+      "sha256": "9fa80573d3a6d81e1ddfda10c16975006742b7ddc87674452183259ad54dc1ce",
+      "bytes": 9493
+    },
+    "tavern-kit/qq/tests/native-drawing-review.browser.py": {
+      "sha256": "bd6cb066c1f3586e2c861ed967913dd817c50485cadc47e09a660b2a8cc0f59d",
+      "bytes": 9244
+    },
+    "tavern-kit/qq/tests/native-drawing-review.test.mjs": {
+      "sha256": "b18ac6eb17a3524f6f5c76fcd2e7f85368e50b22cc1e935bbc285e9bcf04dd02",
+      "bytes": 7348
+    },
+    "tavern-kit/qq/tests/native-history-mutations.test.mjs": {
+      "sha256": "de8e150203eceea19cf240f0a165a87b753b589f99fb714877b932471042ce59",
+      "bytes": 5573
+    },
+    "tavern-kit/qq/tests/native-history-recovery.test.mjs": {
+      "sha256": "037447cc7eea203eeb874be0b4e061549d276fcdc0fe02049840fd08c9e9b574",
+      "bytes": 13180
+    },
+    "tavern-kit/qq/tests/native-k2-archive-review.browser.py": {
+      "sha256": "0c8903ac903f9024610710b518c45728d93661d7663dfb60f3032093c6f75f97",
+      "bytes": 8218
+    },
+    "tavern-kit/qq/tests/native-k2-fixture.mjs": {
+      "sha256": "77f286a0db897e90a03239f46ebaea692972fe8e0930147c58972a230459e3ab",
+      "bytes": 2629
+    },
+    "tavern-kit/qq/tests/native-k2.browser.py": {
+      "sha256": "a32961edd041ad661d2334c389762812c632f88b94dbb22e6058ace676403657",
+      "bytes": 5156
+    },
+    "tavern-kit/qq/tests/native-k2.test.mjs": {
+      "sha256": "04adb621901140a4a2b81ce886efb25421356c10b45091d5dcbd17bc801f784b",
+      "bytes": 6333
+    },
+    "tavern-kit/qq/tests/native-lora-management-ui-fixture.mjs": {
+      "sha256": "9386d08d00554de57de306e015fac2f4f090da01cf661ca3e1511ba1e658b069",
+      "bytes": 4750
+    },
+    "tavern-kit/qq/tests/native-lora-management.browser.py": {
+      "sha256": "226a6863a8afccb80001e4f1b577f970b8ef0223fc319da9bcfba294dbfce4d0",
+      "bytes": 7909
+    },
+    "tavern-kit/qq/tests/native-lora-management.test.mjs": {
+      "sha256": "0f605e51fe8abdd7ea61f7e177359980a1adf9c20dc520dc0a3a05e29c031020",
+      "bytes": 8719
+    },
+    "tavern-kit/qq/tests/native-maintenance-fixture.mjs": {
+      "sha256": "abdf155cb9add5cf1eeb490ce37b707da521916e35c05ece4002e1fb67fb8cac",
+      "bytes": 5087
+    },
+    "tavern-kit/qq/tests/native-maintenance-independent.test.mjs": {
+      "sha256": "2b77c68c09eb4a3b57f8546263563fa6983f3307f835dffbc384e471e2eb53e3",
+      "bytes": 3777
+    },
+    "tavern-kit/qq/tests/native-maintenance.browser.py": {
+      "sha256": "9c6d60c285350b5c9cc75b0b83236478609f063de527b9959db72f062f5c660d",
+      "bytes": 4717
+    },
+    "tavern-kit/qq/tests/native-maintenance.test.mjs": {
+      "sha256": "3e6106309909cfb17ccc246a902e32cbfffd669dbbffd7987905494eebf2c0a0",
+      "bytes": 4702
+    },
+    "tavern-kit/qq/tests/native-media-catalog-comparison.test.mjs": {
+      "sha256": "3d842a92d070b557d1bef102c8bb1e47c9f41883eba548019ca0a55f0bbfb56c",
+      "bytes": 13486
+    },
+    "tavern-kit/qq/tests/native-media-trash.test.mjs": {
+      "sha256": "2275690415e2892f69ea45d02ad404fe461e77c25a2e52ed5fafb66f7e22eda3",
+      "bytes": 17209
+    },
+    "tavern-kit/qq/tests/native-memory-docs-ui-fixture.mjs": {
+      "sha256": "2cd3d9f70bdb34faa4cf4bb1c8e0135f74e7ade77e295c939f1fe16782c209ac",
+      "bytes": 8191
+    },
+    "tavern-kit/qq/tests/native-memory-docs.test.mjs": {
+      "sha256": "9866972681558d0717b8c3664e8795a7b7a6d8072b7bb7233e5b4d0de69c5503",
+      "bytes": 15302
+    },
+    "tavern-kit/qq/tests/native-memory-history-g2.test.mjs": {
+      "sha256": "ab930229f9afbb2dfcba5cc7e714273647c21869f11b46027152236461e274fb",
+      "bytes": 10031
+    },
+    "tavern-kit/qq/tests/native-model-navigation.browser.py": {
+      "sha256": "d69aba2cb9f656170e67800eb130d06537b97fd56808510ccc80c02883809896",
+      "bytes": 8301
+    },
+    "tavern-kit/qq/tests/native-new-chat-command.browser.py": {
+      "sha256": "d0c8f8a6a95cdaf59f97012b257fdc5088122e7477e57c9ec96a252202835ea6",
+      "bytes": 7936
+    },
+    "tavern-kit/qq/tests/native-new-chat-command.test.mjs": {
+      "sha256": "c303cc446a4ea073e8c1753ca7d648b2f19adfeac64902af4b3cdad7649e516b",
+      "bytes": 6530
+    },
+    "tavern-kit/qq/tests/native-owned-profile.test.mjs": {
+      "sha256": "982e5dc62844a24db727810c70e337266c173f45620ff2d93d5ead452bd91b13",
+      "bytes": 12499
+    },
+    "tavern-kit/qq/tests/native-persona-preferences.browser.py": {
+      "sha256": "fe9c3de37b77534cbcefc4fdeff1da30d865b367a00337718c8b508f4691203e",
+      "bytes": 8966
+    },
+    "tavern-kit/qq/tests/native-persona-preferences.test.mjs": {
+      "sha256": "3e37ef28ce4dd3cf3ffa6d7c39785e1c1e485c0a8d8c49a25d534169e576c010",
+      "bytes": 9229
+    },
+    "tavern-kit/qq/tests/native-persona-preset-parity-fixture.mjs": {
+      "sha256": "ef195eec5a5352216a8c51e2c0af3836d02a4614c89af8a80d19de6d14bf7139",
+      "bytes": 2712
+    },
+    "tavern-kit/qq/tests/native-persona-preset-parity.browser.py": {
+      "sha256": "35d0354bfa8e931a745eb7e6c01c415b363a165fcdd96b659f06d37bd286d619",
+      "bytes": 13027
+    },
+    "tavern-kit/qq/tests/native-persona-preset-parity.test.mjs": {
+      "sha256": "d3b770a63c98711b3da97a4f8545fd30b38aed93e273ddc37eee0c2292b04baa",
+      "bytes": 9610
+    },
+    "tavern-kit/qq/tests/native-preset-citation-fixture.mjs": {
+      "sha256": "8d3a73fbc5c1857113cf1d3233349703d006da7a46e8d3d50b8565b1a2e66f24",
+      "bytes": 6275
+    },
+    "tavern-kit/qq/tests/native-preset-citation.browser.py": {
+      "sha256": "fa8dc937c2c09d4b548674a7c5bba617df4f14be37d735e3b47c5fb8af0f7347",
+      "bytes": 8665
+    },
+    "tavern-kit/qq/tests/native-preset-citation.test.mjs": {
+      "sha256": "50914f4c416e7d89e026ded66daf4422f0dbbb0bbc2992f2d2991101b1829375",
+      "bytes": 16709
+    },
+    "tavern-kit/qq/tests/native-provider-quota-status.test.mjs": {
+      "sha256": "7ee99787bbd3caf98e271a304adf8bd8274f3e3bfb40a31b641e005155c84a18",
+      "bytes": 2512
+    },
+    "tavern-kit/qq/tests/native-qq-login.test.mjs": {
+      "sha256": "8ec6bd0bb2c8b49604aace8a3c6993599e9a7a2fa379303858a331e47b856bb9",
+      "bytes": 6516
+    },
+    "tavern-kit/qq/tests/native-qq-media-owner.test.mjs": {
+      "sha256": "fd8220b66b3fe35eeb76a669f4dfbf5bbd54ab24cbe1f6f80856e2206d726c0d",
+      "bytes": 17633
+    },
+    "tavern-kit/qq/tests/native-settings-drag.test.mjs": {
+      "sha256": "cddadfdab9d7425f174db89a9fe87a1d161cf98983e9a462b4dd7fdcc025a67f",
+      "bytes": 3513
+    },
+    "tavern-kit/qq/tests/native-settings.test.mjs": {
+      "sha256": "2aaa04b7e6039ae07a8b99a8009d79f49447609f1504e1fd43a12122fc8854e2",
+      "bytes": 6267
+    },
+    "tavern-kit/qq/tests/native-stt.browser.py": {
+      "sha256": "f10eb7f682b4f826b3db05820639d75f92f1ef9209ce590d72e70f808d14f516",
+      "bytes": 16145
+    },
+    "tavern-kit/qq/tests/native-stt.test.mjs": {
+      "sha256": "aa249a7e67ed9fc0dfea3faa56fb11389b85ba126f9a9c2a7ae734118cb90686",
+      "bytes": 5407
+    },
+    "tavern-kit/qq/tests/native-workspace-agy-memory.test.mjs": {
+      "sha256": "cf7d8871e27b01ea369ad1a6fc1de0dfba8dc454cb0c723e1b388869f300ff82",
+      "bytes": 7465
+    },
+    "tavern-kit/qq/tests/native-workspace-assistant-media.test.mjs": {
+      "sha256": "7377c01fe0c19b62740caf5d4c928ff5f5cfedcee9af14053aab4f593ed9d46e",
+      "bytes": 2985
+    },
+    "tavern-kit/qq/tests/native-workspace-candidates.browser.py": {
+      "sha256": "5f8339550915b6445607f41fb75ebb98ac093f270fc7a1582d24f4469814fbeb",
+      "bytes": 4909
+    },
+    "tavern-kit/qq/tests/native-workspace-candidates.test.mjs": {
+      "sha256": "181f36195e579b805ed02b2dc127034e623e968654f07434f01b1c6028e5822d",
+      "bytes": 10723
+    },
+    "tavern-kit/qq/tests/native-workspace-d6.test.mjs": {
+      "sha256": "51fb83e13a8c9f50182e9f8ebff5e33688ba2b4cd74cf8dfb2469309a7387c70",
+      "bytes": 13320
+    },
+    "tavern-kit/qq/tests/native-workspace-drawing-writer.browser.py": {
+      "sha256": "ae3d1cc6c6892cde8eea425d0dbcf7399652d469440856f3ca026a2173da0481",
+      "bytes": 4984
+    },
+    "tavern-kit/qq/tests/native-workspace-first-run.browser.py": {
+      "sha256": "e2f5043ca6fff93e6f5b9404fbac063bd254f3f9c854973383b10b70145eff77",
+      "bytes": 4620
+    },
+    "tavern-kit/qq/tests/native-workspace-first-run.test.mjs": {
+      "sha256": "6bd3274ce2c5aa290ae97beae9d73a7b44532ec9525325ae00f4d38b90ed4473",
+      "bytes": 4820
+    },
+    "tavern-kit/qq/tests/native-workspace-fixture.mjs": {
+      "sha256": "b88bbe2937e79f61586e9be2b0e8e361ff86351c105cbe8da2511bd891d61656",
+      "bytes": 23590
+    },
+    "tavern-kit/qq/tests/native-workspace-group-turns.browser.py": {
+      "sha256": "1fa819b12b1de3f25f06d3aa935699c3668ced1a68398751a510c0d72c0a4210",
+      "bytes": 4394
+    },
+    "tavern-kit/qq/tests/native-workspace-group-turns.test.mjs": {
+      "sha256": "24cb1eeafb4cbe68dc55864e26ea60d29056561c05d1a33e037dbeeda058d000",
+      "bytes": 5098
+    },
+    "tavern-kit/qq/tests/native-workspace-history-tools.browser.py": {
+      "sha256": "29e35bfd46b5a91661d02f83408acc8ac8eac70b80695711d708b20898e7472c",
+      "bytes": 4292
+    },
+    "tavern-kit/qq/tests/native-workspace-history-tools.test.mjs": {
+      "sha256": "30f74f9bb6d3f54dcc93bc989dcfa7179374988899aa840a4f30e08460aae04a",
+      "bytes": 7198
+    },
+    "tavern-kit/qq/tests/native-workspace-images.browser.py": {
+      "sha256": "fd2acdfb4b4dc84e5388d3ccbfbcf03c883eed08a48d7ac1c4a7710b2cf7fa9e",
+      "bytes": 5265
+    },
+    "tavern-kit/qq/tests/native-workspace-images.test.mjs": {
+      "sha256": "c0ad1c4601248eb69dffdb8c5a0a1d3157eae3391e9ecad85181d3ca629076ca",
+      "bytes": 5081
+    },
+    "tavern-kit/qq/tests/native-workspace-legacy-motion.browser.py": {
+      "sha256": "14dca48829e4e1074d57b9564fba4ee5838fbfc1337962d1085da8214216ca4a",
+      "bytes": 12217
+    },
+    "tavern-kit/qq/tests/native-workspace-library.browser.py": {
+      "sha256": "cf953fe661d827f5a29a9d05caad9ce73800e1ac1d2e56bbf5fef97722e42f59",
+      "bytes": 7758
+    },
+    "tavern-kit/qq/tests/native-workspace-library.test.mjs": {
+      "sha256": "5552650998a22d4b6d610c696047f2307ca652812ec9906b930d4bc5ae2c64e6",
+      "bytes": 5265
+    },
+    "tavern-kit/qq/tests/native-workspace-lora-fixture.mjs": {
+      "sha256": "b17b81c9ae648fb698edb385a7ed6398f4c2695fb7b26cf8aba4f52a7d7ab100",
+      "bytes": 5183
+    },
+    "tavern-kit/qq/tests/native-workspace-lora.browser.py": {
+      "sha256": "fc25909d91482acf76179a971f7c60d6f112a4046426b8dfd54d63159c88f0f1",
+      "bytes": 6469
+    },
+    "tavern-kit/qq/tests/native-workspace-material.browser.py": {
+      "sha256": "68f598be350042abc04353ba1594b56a2e28a60f030d417d27abbf422c4d3947",
+      "bytes": 11453
+    },
+    "tavern-kit/qq/tests/native-workspace-media-catalog-comparison.browser.py": {
+      "sha256": "1999323f0991fa126d7a1d87ee8e1cff5b2145de62512108c372071e91e8ad7b",
+      "bytes": 10981
+    },
+    "tavern-kit/qq/tests/native-workspace-media-trash-fixture.mjs": {
+      "sha256": "0e7e82c940c6fb381faf7f1a4a02ba395d9a3b2b79a0418248d37793b14a4566",
+      "bytes": 12499
+    },
+    "tavern-kit/qq/tests/native-workspace-media-trash.browser.py": {
+      "sha256": "9759d2c89070b4fcb2159a8c33cd3d44d895b418282da43a1cf0cbb4a75bab73",
+      "bytes": 8729
+    },
+    "tavern-kit/qq/tests/native-workspace-mutations.browser.py": {
+      "sha256": "85b10890cfaf48093ec13d84364cb7c9cc629de164ff0140e0df7bf902188837",
+      "bytes": 4093
+    },
+    "tavern-kit/qq/tests/native-workspace-persona-note.test.mjs": {
+      "sha256": "4839a27b84699750a708a15e50d0e418d92eddb6c7b4287542ab6e2fd4f7526f",
+      "bytes": 6430
+    },
+    "tavern-kit/qq/tests/native-workspace-primary-book.browser.py": {
+      "sha256": "786aca8a6d7c3fcd9225475001fe43b1f21297d00d92e48781470dfdc269dce3",
+      "bytes": 2921
+    },
+    "tavern-kit/qq/tests/native-workspace-primary-book.test.mjs": {
+      "sha256": "80fe173734787355b9004f62659105c860848271f011d7ffe16d488b141b75c0",
+      "bytes": 5374
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-fixture.mjs": {
+      "sha256": "ee74915b8d3840155bf192d7cabb9ff8b523b2e34422d1854b3f56bf10575546",
+      "bytes": 20374
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-history.browser.py": {
+      "sha256": "2a88870864b0a602c28b54736b2082c601a07d9a6c116c1763768d117037b95c",
+      "bytes": 4905
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-history.test.mjs": {
+      "sha256": "4bdb33cdcdc2a9818a43bb674f919144e5c12c9886ec7c3bc27d5d66c75ae5e0",
+      "bytes": 2884
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-media.browser.py": {
+      "sha256": "36ca7c20f51d97f17256f36ae7e802119814592f665bd37de95e252118dedf80",
+      "bytes": 7452
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-operations.browser.py": {
+      "sha256": "2677d01bf8226e949800a7fdc55f6305d1294341d81a3e304515c9b3e8a8ff29",
+      "bytes": 7579
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-policy.browser.py": {
+      "sha256": "29e6892fd630d27006d967c3f9072f4d1097d6fc49fca72c792e0aa5df639d93",
+      "bytes": 7988
+    },
+    "tavern-kit/qq/tests/native-workspace-qq-policy.test.mjs": {
+      "sha256": "fe1721a28543573cb9179e58354b78bce70b561b2c2c16b005dd55f8d374639d",
+      "bytes": 4713
+    },
+    "tavern-kit/qq/tests/native-workspace-qq.browser.py": {
+      "sha256": "e88ee3e9be341ad76369ef302cc99a305915864ea781f03373bb2bdb2eb37ae6",
+      "bytes": 5038
+    },
+    "tavern-kit/qq/tests/native-workspace-relative-note.test.mjs": {
+      "sha256": "c70a0d469a67e0854bd71014fe489a1e39ab18dc19fb59409c63b2d245dd7c3e",
+      "bytes": 8305
+    },
+    "tavern-kit/qq/tests/native-workspace-role-cards.browser.py": {
+      "sha256": "95960542229b9f68a57d1b2a7f79a42686aa078d139757aee634f1bc14f282e5",
+      "bytes": 6954
+    },
+    "tavern-kit/qq/tests/native-workspace-role-cards.test.mjs": {
+      "sha256": "a7c9e3f22d7dbd1ac908e7be6f7288fe1e93fce592945aebcbd245e5ebe44e28",
+      "bytes": 9668
+    },
+    "tavern-kit/qq/tests/native-workspace-tools-turn.test.mjs": {
+      "sha256": "8f9cfe4db0f7e56dcf7ec776e129f36c4265e59186bf38fdb53fb0f17a3cb76b",
+      "bytes": 10357
+    },
+    "tavern-kit/qq/tests/native-workspace-tools.browser.py": {
+      "sha256": "1273b423a73a1ab3a58e65d48822f64a0990266a7789ad799194d2138c1d78ef",
+      "bytes": 4476
+    },
+    "tavern-kit/qq/tests/native-workspace-turns.browser.py": {
+      "sha256": "a1f83a8772ba5a9771b2da2f89aa5db8e5052555e73ff9af93744a65065f4d84",
+      "bytes": 3603
+    },
+    "tavern-kit/qq/tests/native-workspace-turns.test.mjs": {
+      "sha256": "7319fc931c55e8d8496d9227c8be9990954d773767e86b6982f2e4c68c1316f3",
+      "bytes": 6681
+    },
+    "tavern-kit/qq/tests/native-workspace-voice-independent.browser.py": {
+      "sha256": "60e68ea7ac4b68ef32db4a11865eb64972259fe49bad7467eb96c2928bac2b9c",
+      "bytes": 14908
+    },
+    "tavern-kit/qq/tests/native-workspace-voice-independent.test.mjs": {
+      "sha256": "a08f4ba45e9a208b2f50c3db3fecb703c7ff022dbde6817e88c70bb2831d2e6c",
+      "bytes": 7158
+    },
+    "tavern-kit/qq/tests/native-workspace-voice-review-fixture.mjs": {
+      "sha256": "8bf5697a8502579553167f128c3c348e24f5c660596e3b3303153b3e04cb6c9e",
+      "bytes": 8264
+    },
+    "tavern-kit/qq/tests/native-workspace-voice.browser.py": {
+      "sha256": "8d3aba1d4c0c4e6d5419be7d22bbd4a9a7e362c2006695dbe81d17093bd6771f",
+      "bytes": 10850
+    },
+    "tavern-kit/qq/tests/native-workspace-voice.test.mjs": {
+      "sha256": "f6904e7b380a03aba8c423e62c1834a42579e334f82f6fceae2a0dbef45493a3",
+      "bytes": 12368
+    },
+    "tavern-kit/qq/tests/native-workspace-world-bindings.browser.py": {
+      "sha256": "1d1c212b36b388449aef2097a2c2e1d8b52cfb9a6c597180bfd15593af0112ef",
+      "bytes": 5093
+    },
+    "tavern-kit/qq/tests/native-workspace-world-bindings.test.mjs": {
+      "sha256": "09ff1526cca75f7e05a247209c3b074c1c3b65df97b5ed6c00af22fb4e3e3add",
+      "bytes": 8566
+    },
+    "tavern-kit/qq/tests/native-workspace-write.browser.py": {
+      "sha256": "6948bf39582c3e47f40b13ab6fa3829acc4a2a10d3c73ae241c736089c255412",
+      "bytes": 7018
+    },
+    "tavern-kit/qq/tests/native-workspace.browser.py": {
+      "sha256": "8c51c0765551845ece14b5bf8521a34920b5077cc5dc699d0f6d5bd608a7dc0e",
+      "bytes": 6703
+    },
+    "tavern-kit/qq/tests/native-world-advanced.browser.py": {
+      "sha256": "814f8befe8147447caf89f9b70b89fa49e22917870d84b703b92d6e17b105cba",
+      "bytes": 5938
+    },
+    "tavern-kit/qq/tests/native-world-global-options.browser.py": {
+      "sha256": "7881f12d534bfe27d057e202d4f853590c576ae63510408dcffd7c3d645d889e",
+      "bytes": 6564
+    },
+    "tavern-kit/qq/tests/native-world-global-options.test.mjs": {
+      "sha256": "03f9949fbaa631e859678ad4d8d6f70dcd264eca2122ed1e1a61664ad7a3e5bc",
+      "bytes": 9749
+    },
+    "tavern-kit/qq/tests/native-world-keyword-regex.test.mjs": {
+      "sha256": "34956acf01ade8580bca0cfde5d669d02a751643193733c87591508531067ef4",
+      "bytes": 3215
+    },
+    "tavern-kit/qq/tests/native-world-management-ui-fixture.mjs": {
+      "sha256": "a46c365f51b56de1d34892f7537b93b4d1b72ba9dd88fff71b0b3d4a9397cbd6",
+      "bytes": 903
+    },
+    "tavern-kit/qq/tests/native-world-management.browser.py": {
+      "sha256": "45456f2a64c45ffd12e93dea8492a433f296ec47fe4332fdaa703c6f7eac4f25",
+      "bytes": 6551
+    },
+    "tavern-kit/qq/tests/native-world-management.test.mjs": {
+      "sha256": "e9fceb51a955025f3ed278c9f3e10c2212712e2c7c196c21534644eb3ae1f031",
+      "bytes": 11966
+    },
+    "tavern-kit/qq/tests/native-worldbook-execution.test.mjs": {
+      "sha256": "aba0044d7a813ef627b8ad0ce5e16516f0cfc3b98253b1fe3578b4f140cbeaed",
+      "bytes": 9914
+    },
+    "tavern-kit/qq/tests/new-chat-command.test.mjs": {
+      "sha256": "be84646b39add8b5a6742ea01167d835a9fffe6bcd0e2292b3679d837fa4ff4b",
+      "bytes": 16007
+    },
+    "tavern-kit/qq/tests/onebot.test.mjs": {
+      "sha256": "dd5d6e0e9b3c0d2bb72672046f47a4ec0d72fa6381e14c5bfde7df1fdde89aed",
+      "bytes": 4568
+    },
+    "tavern-kit/qq/tests/p09-media-pipeline.test.mjs": {
+      "sha256": "248180ee210ca13993be3b96224b00cf13ef98555cebb04c424fdfa02d1ffc7a",
+      "bytes": 4356
+    },
+    "tavern-kit/qq/tests/qq-agent-execute.test.mjs": {
+      "sha256": "3f201fdf3103a60d6aa6ca09445207b10411d4372a52ca61ff055b7c8bf9de16",
+      "bytes": 5542
+    },
+    "tavern-kit/qq/tests/queue.test.mjs": {
+      "sha256": "70442a2ba7461f4ebabf422cb74987ae8b89e9d317c91cea6c5ad2c019110771",
+      "bytes": 13228
+    },
+    "tavern-kit/qq/tests/quota-reference-file.test.mjs": {
+      "sha256": "20f51c56f128edca5f1ecd6862e54e6159a3fcc7077a8d0ceefe8f9f9a32ad35",
+      "bytes": 2167
+    },
+    "tavern-kit/qq/tests/reconnection.test.mjs": {
+      "sha256": "529b6741c5466bd7c1b67bc8569ef7051dd7603d27bec0f3988dd688998c0bc7",
+      "bytes": 12796
+    },
+    "tavern-kit/qq/tests/recovery-quota.test.mjs": {
+      "sha256": "4d4de1b02631d9ee376319ca191166441ef135be9ff94f7e9baa73123a502e6c",
+      "bytes": 4812
+    },
+    "tavern-kit/qq/tests/reply-restart.test.mjs": {
+      "sha256": "157d108deadc454695c6d9e7482dd80e8aac99cdf406ea195d4c0319826032aa",
+      "bytes": 31331
+    },
+    "tavern-kit/qq/tests/rework-d1-d9.test.mjs": {
+      "sha256": "86e3f97848861ba9e6c01a64d2964dc6e5bab21431c34b82b5f50bc0d4bd507f",
+      "bytes": 64402
+    },
+    "tavern-kit/qq/tests/rework2-horizontal.test.mjs": {
+      "sha256": "ae4fabfa2923f5a89b15a683ef329d96216fc9aabbbf6e76befc14159476fcc1",
+      "bytes": 48057
+    },
+    "tavern-kit/qq/tests/role-vault-s0-roots.test.mjs": {
+      "sha256": "a8a06877339d79a131838b48c7f7546e72fdc35c60fde56053a66ce7831d4eaa",
+      "bytes": 11667
+    },
+    "tavern-kit/qq/tests/role-vault.test.mjs": {
+      "sha256": "7968ee828925d1e9bab821040b289d994489f4da5d4abf439e20f7a222f50d50",
+      "bytes": 11489
+    },
+    "tavern-kit/qq/tests/role-world-bindings.test.mjs": {
+      "sha256": "be7b5ee308343b34ae9eb0dee99ebb8cc174d24d243f2f393f30fc83e5b8840c",
+      "bytes": 6857
+    },
+    "tavern-kit/qq/tests/round4-experience.test.mjs": {
+      "sha256": "2d0728b6785e9d6106368cb1dd1d63b8f93af9b24bcfff2e6d115aa434c3f766",
+      "bytes": 18684
+    },
+    "tavern-kit/qq/tests/round5-features.test.mjs": {
+      "sha256": "a29237cd1381c7123e9c4ee400922e6373aee3111f3aedea6f6d47f921f1f6e9",
+      "bytes": 38478
+    },
+    "tavern-kit/qq/tests/s0-world-history-http.test.mjs": {
+      "sha256": "d1ee3385d1442df2dfed2d01a7b6413b6b52285188e035e5abdbfb1091f3dd15",
+      "bytes": 5209
+    },
+    "tavern-kit/qq/tests/search-flow.test.mjs": {
+      "sha256": "8444a62d9cd3920bbaebc870b1f1c9da505c1a7893a4404f58bf565857d3b4b4",
+      "bytes": 5251
+    },
+    "tavern-kit/qq/tests/search-routing.test.mjs": {
+      "sha256": "9d6920a707bfe0b3dd2fa607072d7ad5ad21144ad8700832d06830786cf5004c",
+      "bytes": 9509
+    },
+    "tavern-kit/qq/tests/search.test.mjs": {
+      "sha256": "e85afc48d85f495833b9a6df9056f241d1a4a7854f5e230dad173b1618da16ad",
+      "bytes": 7386
+    },
+    "tavern-kit/qq/tests/session-a2-http.test.mjs": {
+      "sha256": "e082521604b238cf67a8f2f684d6fbc922bf0b038707520219cd91817e6b2b52",
+      "bytes": 7167
+    },
+    "tavern-kit/qq/tests/session-a2.test.mjs": {
+      "sha256": "870b08529037a88972f429abd93032a07247f46f282ab9a0d5ce07c836fc7fae",
+      "bytes": 7991
+    },
+    "tavern-kit/qq/tests/session-conflict-view.test.mjs": {
+      "sha256": "310db6ee14d378783a4b6108e70ed8242538f6aaba9ebb8d299e120f542b69c1",
+      "bytes": 3113
+    },
+    "tavern-kit/qq/tests/session-legacy-group.test.mjs": {
+      "sha256": "cc6cb605b1daadf07eeb7e3126550a74dfce106e06b682bbacfff31ab4d2cb77",
+      "bytes": 3788
+    },
+    "tavern-kit/qq/tests/session-legacy-http.test.mjs": {
+      "sha256": "07d1dc195771cc90ea394feaa3ce8101b8da0593a01bb431fcf00573d400ea1f",
+      "bytes": 4393
+    },
+    "tavern-kit/qq/tests/session-revision.test.mjs": {
+      "sha256": "445ba5385b83dfa77f0a1f4741bec15ce4fe3f23cfd393b685e4f9d6ede7759c",
+      "bytes": 8461
+    },
+    "tavern-kit/qq/tests/synthetic-gateway-offline.test.mjs": {
+      "sha256": "bac5dbb3c9ae02f800746971ab08e11e76f7c3dcff7785955265f13c46ac3d7d",
+      "bytes": 2348
+    },
+    "tavern-kit/qq/tests/task-client.test.mjs": {
+      "sha256": "e43857b448d2e0508b35ee5bf9459016f69c18cf927b445f9d34fc7a611bf553",
+      "bytes": 2793
+    },
+    "tavern-kit/qq/tests/tasks.test.mjs": {
+      "sha256": "0f0e3cdbc760e5145eedf58c7d6104601afed1ac9bcf87daca33c4b261c804a4",
+      "bytes": 12075
+    },
+    "tavern-kit/qq/tests/test-loopback-ports.mjs": {
+      "sha256": "0c4c18bca403ae8ea86586176cd19b073ec3949899ff49203e7f500d20fa41c8",
+      "bytes": 2279
+    },
+    "tavern-kit/qq/tests/test-loopback-ports.test.mjs": {
+      "sha256": "da69b06b71f756070556e72433c641dc214fcdbd3a476848bd63596a8eec4d33",
+      "bytes": 3285
+    },
+    "tavern-kit/qq/tests/voice-requests.test.mjs": {
+      "sha256": "11c389e5170f993b9fefa3ea0df0cca6d6667d6ae38f82686a10f1ef2190a163",
+      "bytes": 2057
+    },
+    "tavern-kit/qq/tests/workspace.test.mjs": {
+      "sha256": "cd2130320ce041ac2d5d4058985af6ff9e48ebf89a312b3495d24cf43b82878f",
+      "bytes": 4799
+    },
+    "tavern-kit/qq/tests/worldbook-browser-fixture.mjs": {
+      "sha256": "be2d55366d796ef6ba9580f8143c8c186986955ffb720e44a922d1cac39811ee",
+      "bytes": 7651
+    },
+    "tavern-kit/qq/tests/worldbook-keyword-codec.test.mjs": {
+      "sha256": "7aae944eff76b3ad10f1a22437a98246d4b67b2f0c2f58f0c534e0c4eb03884c",
+      "bytes": 698
+    },
+    "tavern-kit/qq/tests/worldbook-repository-d2.test.mjs": {
+      "sha256": "76d62cd86aa3e0fcce1bb1248da770015fcca5c8cb41b65439626b2c48f698f9",
+      "bytes": 20063
+    },
+    "tavern-kit/qq/worker-scope.mjs": {
+      "sha256": "0a6778e4efa96f090fdca0cf579a2a11038aedbb8f07d913274dadb2f590335c",
+      "bytes": 2089
+    },
+    "tavern-kit/release-manifest.mjs": {
+      "sha256": "49ea16c7cb32a0ff63a9267f92a9f9653f8e4489c3c873a035ffede482d997ba",
+      "bytes": 30939
+    },
+    "tavern-kit/search/broker.mjs": {
+      "sha256": "cc3a71df09b05a5d3f84877c53f6fd1ecf849aaf32c2c83a363eb8c63a97a88e",
+      "bytes": 6665
+    },
+    "tavern-kit/search/chrome-extension/background.js": {
+      "sha256": "012ced5bb7daae97363b98c32f33b2375dea45a72eff6bc9f79dcf573d4b6f14",
+      "bytes": 7712
+    },
+    "tavern-kit/search/chrome-extension/google-reader.js": {
+      "sha256": "7897b8b8a1f4c0feec62dddc58cb54bdd48c59b28cf7bf7af9b745a88d08f247",
+      "bytes": 1421
+    },
+    "tavern-kit/search/chrome-extension/manifest.json": {
+      "sha256": "5579778e64fb0c0c20d53ae925b44102b28645fe0c8eb80ab449ea18fc03c24c",
+      "bytes": 956
+    },
+    "tavern-kit/search/chrome-extension/popup.css": {
+      "sha256": "3b5d75ee2d1fa6c877776e2b8cf6f65f53bae2cc93bd9e830819d44257fce187",
+      "bytes": 1015
+    },
+    "tavern-kit/search/chrome-extension/popup.html": {
+      "sha256": "1bd15cbd0286664f112ee1672b112ccafa07fa835daa8f321a0947f99d0202a6",
+      "bytes": 786
+    },
+    "tavern-kit/search/chrome-extension/popup.js": {
+      "sha256": "e28fd6fddaf0abeed338d63b587b72eea62311c59d4ae7cddd537a2ed7734090",
+      "bytes": 2095
+    },
+    "tavern-kit/search/chrome-extension/reference-reader.js": {
+      "sha256": "215ecbb24849984e5059aaf371edcab081255ee96f20e6adbdbf1c0095a46270",
+      "bytes": 4772
+    },
+    "tavern-kit/search/chrome-extension/site-grants.js": {
+      "sha256": "0680b93aafe076310a1dd3656c36c98c9ec92adcb9706c5538f7941d8f761f54",
+      "bytes": 515
+    },
+    "tavern-kit/search/exa.mjs": {
+      "sha256": "d4f8e0ea3dbf431a61c97d469da76acf4e7a65a9c1baf66d5ff89caa22344211",
+      "bytes": 8650
+    },
+    "tavern-kit/search/results.mjs": {
+      "sha256": "8639bfd3af1dab3cce8f307e645753390330ff2d7e8ef4c844d9c1aeb5393795",
+      "bytes": 663
+    },
+    "tavern-kit/search/router.mjs": {
+      "sha256": "e3394cdc5f6af980df12c454ee4e5ad5061c40577f030474522b2347686354d2",
+      "bytes": 3303
+    },
+    "tavern-kit/stage-release.mjs": {
+      "sha256": "8446bb2d1749cb47531680178e5baf85b683d7aae78bb5c15459d6594d68f1e1",
+      "bytes": 3309
+    },
+    "tavern-kit/tasks/hub.mjs": {
+      "sha256": "113c24d893764a40855cb1ae074d33102fc220cdff42c8f54c7c9ba37d6b1b2f",
+      "bytes": 23602
+    },
+    "tavern-kit/tasks/service.mjs": {
+      "sha256": "df92fa5104448c396058fc4fa06ca7e2c9cc9e7109b44cdefc876c298e69c733",
+      "bytes": 7128
+    },
+    "tavern-kit/verify.mjs": {
+      "sha256": "5af68486bdfc8d42e94cf21206f822768e2e695f576af34eb97f32718fe829e7",
+      "bytes": 10272
+    },
+    "tavern-kit/voice/download_models.py": {
+      "sha256": "846673a750fc2ddd9008fe2939cb14125814a6541f706c1d1460603cfd9e8b45",
+      "bytes": 2017
+    },
+    "tavern-kit/voice/engine-client.mjs": {
+      "sha256": "51694bf61cf216acb18a8aa1c5723f9546066d5f960911b44c736b7d05fc10bd",
+      "bytes": 2505
+    },
+    "tavern-kit/voice/gpt_sovits.py": {
+      "sha256": "c8bc083c3564415fe1450e333191caac59e68b5fb33aa928d0381742cd18f0c6",
+      "bytes": 1362
+    },
+    "tavern-kit/voice/managed_voice_backend.py": {
+      "sha256": "bfa86d17400bf79a1b4d04886f027c5fcf937641cd7bcdb2d4a46c8fbcc7caf8",
+      "bytes": 8058
+    },
+    "tavern-kit/voice/managed_voice_entry.py": {
+      "sha256": "d754722d7bd8dcc73d4f955251bcd604da2b03c66c0d96b1754a7f16b47a9a63",
+      "bytes": 26943
+    },
+    "tavern-kit/voice/profile.json": {
+      "sha256": "082d328f0ae05da188373def6f4fdaacfa10be77ce64d42491705fdbce74fcf9",
+      "bytes": 433
+    },
+    "tavern-kit/voice/profile.mjs": {
+      "sha256": "92495e5c4b2077312eb06bcbca7c6d2dc45d972faa89dd55c5080c4c9de462b8",
+      "bytes": 1246
+    },
+    "tavern-kit/voice/profile.public.fixture.json": {
+      "sha256": "082d328f0ae05da188373def6f4fdaacfa10be77ce64d42491705fdbce74fcf9",
+      "bytes": 433
+    },
+    "tavern-kit/voice/reference.example.json": {
+      "sha256": "43644ebcc7bc72870d98e5152b211582b6a897098c7ab19383c23399f6bf95aa",
+      "bytes": 147
+    },
+    "tavern-kit/voice/requirements.lock.txt": {
+      "sha256": "020bfa2b7738ea468f0c1ad812d57ff8f10ce15e91e42bf8e53e5f4ecfc07bc6",
+      "bytes": 2156
+    },
+    "tavern-kit/voice/server.py": {
+      "sha256": "a7a9a8e934691516150bf0d0934f495270ca052a70289c089b1784f71919f746",
+      "bytes": 13213
+    },
+    "tavern-kit/workspace/bm25.mjs": {
+      "sha256": "b5e55de7ff7b4690979dd5561634cea4c6f2fb80a2dcb62e31611d70c9e6da3b",
+      "bytes": 2329
+    },
+    "tavern-kit/workspace/character-presets.mjs": {
+      "sha256": "b266d4cdb4b771d71d03e72d6618356959865aef147f1e43745ba0fb0ed8df22",
+      "bytes": 393
+    },
+    "tavern-kit/workspace/cleanup.mjs": {
+      "sha256": "2e40844cdac6327ecc1d8f0157d51869085cd73c2df895014a95c48bebc6a0fa",
+      "bytes": 7412
+    },
+    "tavern-kit/workspace/local-docs.mjs": {
+      "sha256": "c34c4d51dfc5d717bb669b84909a43fa596b07f7f5b547f4370571d490d02686",
+      "bytes": 9961
+    },
+    "tavern-kit/workspace/media-query.mjs": {
+      "sha256": "ec18206bc29a59687faadd214a9bd875f559a8978f813fce161a0451781aafba",
+      "bytes": 2112
+    },
+    "tavern-kit/workspace/media-retention.mjs": {
+      "sha256": "0479b2392089fbbfce10be41fb44575ad7fcaa56b7d7f67260e467241a1a7c59",
+      "bytes": 4350
+    },
+    "tavern-kit/workspace/media-scan-core.mjs": {
+      "sha256": "a6027e36535cc38eb40c83b7a9387a45878a7d9912d2277431664ecf949aa57f",
+      "bytes": 7956
+    },
+    "tavern-kit/workspace/media-scan-worker.mjs": {
+      "sha256": "93e280bdf179d87d97526d889fc4fa74b9dbfaf5feed6dc5a053e84bb55db823",
+      "bytes": 2280
+    },
+    "tavern-kit/workspace/models.mjs": {
+      "sha256": "70500ce2d3c21b1ba058809bbbd27169960c5e52d95a737af38124865b83cf25",
+      "bytes": 55715
+    },
+    "tavern-kit/workspace/native-bridge-storage.mjs": {
+      "sha256": "fae2b8b2c536227780aed0cc59ea771c94d41de6b23b0514bbb802f49f20af0e",
+      "bytes": 3213
+    },
+    "tavern-kit/workspace/native-media-trash.mjs": {
+      "sha256": "352bf84a2ef6b12c1b06f46442fdf4a234b69605c3379b6b3949a12a46dbac46",
+      "bytes": 27552
+    },
+    "tavern-kit/workspace/native-memory-docs.mjs": {
+      "sha256": "91488ff5955f3e1e2f3868c7e9dfbb90a296669fe77a9fbd429a511ef37d067d",
+      "bytes": 20897
+    },
+    "tavern-kit/workspace/service.mjs": {
+      "sha256": "10f44c22cd495e47757b98834b7e0871e33010ca965ae32aee3f1f9068c88123",
+      "bytes": 31297
+    },
+    "tavern-kit/workspace/store.mjs": {
+      "sha256": "4cbd8185e9a3dfbd4529c9e5a5440ce256ced5fd06334116313e3e0791eaa67f",
+      "bytes": 19118
+    },
+    "tavern-neko.ico": {
+      "sha256": "2e5b956f689242cb5a1100f6eed3e2850e99ce79c56a41170b6920ce1a471b5f",
+      "bytes": 165273
+    },
+    "tools/acquire-torch-cpu-inert.py": {
+      "sha256": "7d7571db2ca0bb973f157d1165a970a34511a5d001e80c1d6d91565f7756446d",
+      "bytes": 6025
+    },
+    "tools/acquire-voice-components.ps1": {
+      "sha256": "0fb2140313385ab1ef60b2d2129a27b8efe67f9f0a1b60058e7a75bd3e936918",
+      "bytes": 3873
+    },
+    "tools/check-storage.ps1": {
+      "sha256": "7c2d30e3b18693780c2da09e8246fbb01f19ec44805a1c37b0b340d5ae58a6c7",
+      "bytes": 973
+    },
+    "tools/cleanup-fixture.mjs": {
+      "sha256": "941c38115f68db7c640ec337004943536be9fb6dcba24f1442fdb6bf473fdfb4",
+      "bytes": 2136
+    },
+    "tools/d12-bounded-verify.ps1": {
+      "sha256": "acdf9a8f05bb1aa4006be2b0bbb750e8834f741bada64ff218e2bdcc9bcd19dc",
+      "bytes": 3425
+    },
+    "tools/d12-ci-host-smoke.ps1": {
+      "sha256": "618fef9206e3bd3b69721d7dafa6e139f5cec0b79deb64feb1c84968220a598c",
+      "bytes": 3063
+    },
+    "tools/d12-clean-snapshot.mjs": {
+      "sha256": "310b0d44783e76ec161f8466b5a7be9ea0883e20ba9f764168e07ac091fd763d",
+      "bytes": 8910
+    },
+    "tools/d12-default-config.mjs": {
+      "sha256": "4504fb6c23ab6999b118c47f5fa511c6ce7905dbcd6ae7255c18fc0cf25a6ed9",
+      "bytes": 929
+    },
+    "tools/d12-frozen-adapter.test.mjs": {
+      "sha256": "29e9d84c59a136ab572b1dc445f50365f73d27be30ab77bf5f0f709b06085fdc",
+      "bytes": 1175
+    },
+    "tools/d12-host-inputs.mjs": {
+      "sha256": "fec6ef2cfbc19602d3b26ce265eeeb2da0b35a01f0f977e56ef15fc962904d5d",
+      "bytes": 3132
+    },
+    "tools/d12-initialize-portable.ps1": {
+      "sha256": "e0f3beddea0bdc2a14c62e1cba465a1fd4e3054707b8e2456e9dcd9411b1429f",
+      "bytes": 1539
+    },
+    "tools/d12-native-privacy.mjs": {
+      "sha256": "dee9576ce32d114cd5d177273bc0f8c92af5a0b5541f209323645f7be4c5491d",
+      "bytes": 2379
+    },
+    "tools/d12-native-privacy.test.mjs": {
+      "sha256": "609071ea4d4913ecd968e802eae8733f27ad68d6c2202c575c956ea35f692b10",
+      "bytes": 1454
+    },
+    "tools/d12-package.ps1": {
+      "sha256": "33090cda0b5f19901e33c4c2b2c447be647f23627debffeedec19bbb68a71abc",
+      "bytes": 3825
+    },
+    "tools/d12-pe-diff.mjs": {
+      "sha256": "e699e7d3d00ae74667604cd15e97ab5b5d943c652eb7e3c82a7c0dfbbc2675de",
+      "bytes": 1625
+    },
+    "tools/d12-provenance.mjs": {
+      "sha256": "ef773c718a1813e5892f10eb13def7d7aae92a359f8032657c1552eb35b3ad48",
+      "bytes": 2389
+    },
+    "tools/d12-publisher.ps1": {
+      "sha256": "970834f64786db6d6f68e095042f3ed57a9eb0d511a6ed777637117cc84429e7",
+      "bytes": 5250
+    },
+    "tools/d12-qualification.mjs": {
+      "sha256": "9dda01bba687669a7fd36ad06e10f977d11946c870b72d3eb9d281237bd5a09f",
+      "bytes": 3990
+    },
+    "tools/d12-qualified-recovery.test.mjs": {
+      "sha256": "b1f3b666e015b453389e2b69d716d00ba38b93f0cb9665e5c1adc0ddd8fef408",
+      "bytes": 1496
+    },
+    "tools/d12-receipt.mjs": {
+      "sha256": "bb963571f7d5c491946438124d8c123a2e3a8d1733ff578de3bed353a5495a85",
+      "bytes": 4152
+    },
+    "tools/d12-rehearsal.ps1": {
+      "sha256": "247d36a990c9a7c9512a61214748245f8a353ca21c114e97a8c96b9e8d9fab8a",
+      "bytes": 6236
+    },
+    "tools/d12-release.test.mjs": {
+      "sha256": "ba33c1ec264283f24d0cc51b9a7e7ce72dd61ab2f339742754eb9bb52e4f7e79",
+      "bytes": 4214
+    },
+    "tools/d12-slot.test.mjs": {
+      "sha256": "f7e3e4caac20689a444e78a9daea56aa861b940b1c0440035fd3a56a68c210d6",
+      "bytes": 4349
+    },
+    "tools/d12-st-inputs.mjs": {
+      "sha256": "0d5f05cfe19108ba47eba638dac8fc32290e3b41d62492baf803084d2a9c614e",
+      "bytes": 9904
+    },
+    "tools/d12-st-text.mjs": {
+      "sha256": "34c12e2188590d9d788256b78393ca24d183126ed06041e6eed11a068dddc664",
+      "bytes": 3074
+    },
+    "tools/d12-test-media.mjs": {
+      "sha256": "251c6a5fa61c1582e67831afd9e869304b431f7b18becf5decdb4271e6d983e4",
+      "bytes": 3766
+    },
+    "tools/d12-text.test.mjs": {
+      "sha256": "00fce5bed7115fbcd452ad95cf486801b8dc04310c3601f3ba7e720c1610fc82",
+      "bytes": 1849
+    },
+    "tools/d12-zone-diagnostic.ps1": {
+      "sha256": "0449828c3173dfa13df705d7f6e3f0fab65ed194accabd0248a47950433d2347",
+      "bytes": 1963
+    },
+    "tools/d6-native-cold.mjs": {
+      "sha256": "26bc4e1839da10da105a0bde61bad528a354190401d631c79c99b689e40adaed",
+      "bytes": 4496
+    },
+    "tools/d6-native-package.ps1": {
+      "sha256": "90268ab7dbbd6025b3a5d751950b21564fbe330728c9e0405f2831dba5880fe8",
+      "bytes": 5264
+    },
+    "tools/d6-native-projection.mjs": {
+      "sha256": "eb1cbbb15253c627870d9ea0d4136873e20916dcb6b3ead577c8650cd6b4c323",
+      "bytes": 10059
+    },
+    "tools/d6-native-projection.test.mjs": {
+      "sha256": "176fbaedd63da71d40cc7917922e8e0b8849539afdb3d50e7213c8a4829ebb68",
+      "bytes": 3808
+    },
+    "tools/d6-runtime-closure.mjs": {
+      "sha256": "074141ef88cb5c5361bfae3520ea84cde6aff7e7a5294f4b802fa2ff3a54b884",
+      "bytes": 3323
+    },
+    "tools/d6-runtime-closure.test.mjs": {
+      "sha256": "1c670f1a61801cc0146546fae6fc6dc872113a1fd391ef3686f5f4a66187cf37",
+      "bytes": 1754
+    },
+    "tools/desktop-visible-proof.py": {
+      "sha256": "d8ff08f7d18cc8505a9fd643c56d7a1e5ddf5def5f56a6b48e1f6b782ce4aa52",
+      "bytes": 4834
+    },
+    "tools/handoff.mjs": {
+      "sha256": "60d6a366940a0b5480624ce04dce928a2b55b7b3f92dd274bb89888342f294c0",
+      "bytes": 3402
+    },
+    "tools/handoff.test.mjs": {
+      "sha256": "725df857a5ae694eabe23c2fd06093af9448ff215dcab9cbd78d880cc5e5892c",
+      "bytes": 2395
+    },
+    "tools/isolated-service-paths.test.mjs": {
+      "sha256": "af9b6ca23fa5af3222f6db11619456062ea824e6755f980616a49612b1ca23bf",
+      "bytes": 3437
+    },
+    "tools/managed-data-paths.test.mjs": {
+      "sha256": "73d05f19023ab4223048e1d3d83712b0cd3fed9da67abdf13a75460e3be9d9b5",
+      "bytes": 3341
+    },
+    "tools/managed-web-settings.test.mjs": {
+      "sha256": "94c172de73a68fd21ad39b326c320f9f79502eb70ae76170ebb17f8da7f7cc53",
+      "bytes": 2375
+    },
+    "tools/measure-managed-storage.py": {
+      "sha256": "2cf987c7c86248ac137910b97ee5a50cea51faddbbe1bef68f31ead78ace7658",
+      "bytes": 4151
+    },
+    "tools/plan-install-boundaries.mjs": {
+      "sha256": "d1b433aab4ea0edbf2525967b17d8dbf8859eaed58ede7307750f7060aef421c",
+      "bytes": 7626
+    },
+    "tools/plan-install-boundaries.test.mjs": {
+      "sha256": "e70c1d56c3a7443347381fd499d5ac85f0590d378bd21f9c4837e1b6f069e059",
+      "bytes": 1672
+    },
+    "tools/prepare-dev-layout.ps1": {
+      "sha256": "dd7ea42f4f7c49630d6507c4237e909c910ead061e8803902ec070ff7e97b1dc",
+      "bytes": 2381
+    },
+    "tools/prepare-qa-only.mjs": {
+      "sha256": "01a1c24844f20b67eacf46275f08375d227925ce4b342e4066e02057c1f77f0b",
+      "bytes": 4348
+    },
+    "tools/prepare-session-qa.mjs": {
+      "sha256": "991b9b88b40719261c032b626cc72515dd24bf43b56655b889da3d304d2d80d5",
+      "bytes": 2683
+    },
+    "tools/profile-without-st.test.mjs": {
+      "sha256": "55c99fadc4745739a803cf8d4c0a3f95359e30b3456cc585c0bad12b26f84d31",
+      "bytes": 1914
+    },
+    "tools/programs-b-cloud-recovery.test.mjs": {
+      "sha256": "9cdea542f547aa496b75953de4540d8988fa92a4ad6d3b046744d47b021ee172",
+      "bytes": 7811
+    },
+    "tools/programs-b-cold-import.mjs": {
+      "sha256": "f288433ff1f0195877088fd14c07a277c06c55f4377d4ec0895748574d54db0e",
+      "bytes": 3492
+    },
+    "tools/programs-b-review-input.mjs": {
+      "sha256": "c417f97ebfe19a262e5fe89a4088127cd60204bf4e92a87bf8e34cf14fe42d8d",
+      "bytes": 3834
+    },
+    "tools/programs-b-source-envelope.mjs": {
+      "sha256": "69dbe84a073ea18c64b85dbe6d53ae6c7ede040722a4189fdac9814f456c3016",
+      "bytes": 3927
+    },
+    "tools/programs-b.test.mjs": {
+      "sha256": "ab0fead13e77c1d8cfac87d20ce8446f80013205422c18cdc1266752ed9c477b",
+      "bytes": 28290
+    },
+    "tools/qa-actor-lifecycle-compat.mjs": {
+      "sha256": "33cab25897c7af7aaa608c1b2eca5b66ead1ed2adbf3a86f0deeeb3a2ef3c823",
+      "bytes": 10600
+    },
+    "tools/qa-d11a2-group-ui.py": {
+      "sha256": "6b3aa20c36af9432a90ac1f3e0fe6cb231fb8cfb00a663ce5078dc7b509277e0",
+      "bytes": 8312
+    },
+    "tools/qa-d11a2-ui.py": {
+      "sha256": "0218e18edbe9445f274b4a9f2bda7d734b5946f4ba1a1b09d4ed48be947458a9",
+      "bytes": 12759
+    },
+    "tools/qa-d11c-ui.py": {
+      "sha256": "44fc34dac36dda8e1ecb53dc4aeb6e1dba3437f2c13cfac9412094b1454dd559",
+      "bytes": 12791
+    },
+    "tools/qa-event-resume.mjs": {
+      "sha256": "e18c3ac88cc2c4df513f76de179138abc43924256654829445c0e96711f9cde2",
+      "bytes": 4100
+    },
+    "tools/qa-event-resume.py": {
+      "sha256": "e901ff7332696a97fd9047a5d35547013f255f9a4938d3fffed1eed6f0c8c2f0",
+      "bytes": 2211
+    },
+    "tools/qa-f2-fresh-preflight.py": {
+      "sha256": "9ff4608003a02e459271178b603ede4080b0cea50dd82284091a20ec31b2a592",
+      "bytes": 2994
+    },
+    "tools/qa-f2-managed-slices.py": {
+      "sha256": "8eec82e5364a2d0ee2229fadd9f1ce28bb9089d3cbc519a4b731fb40fd691249",
+      "bytes": 7794
+    },
+    "tools/qa-history-component.py": {
+      "sha256": "aacf59ecc1759609149b94251e9971a0fe92190394e1d05f18523bca858f8f3c",
+      "bytes": 4444
+    },
+    "tools/qa-history-conflict-component.py": {
+      "sha256": "052183e49b1ff7d09529656cd2ad28f2835b390e1974c602b689b0cb8df4191f",
+      "bytes": 5880
+    },
+    "tools/qa-history-window.py": {
+      "sha256": "eee84a133b87883e8a463f013c2daeba7c6d567a9482266ff71d1bfda6ba826b",
+      "bytes": 6220
+    },
+    "tools/qa-managed-desktop.ps1": {
+      "sha256": "2ca14c70178cf1227051eae383932611297e70caa73f35f7ad94b941258343bf",
+      "bytes": 12625
+    },
+    "tools/qa-native-bookmarks-ui.py": {
+      "sha256": "2baea81c32e65fd15e8a334d57a06a0d2366a5e8244e801b6ccd5a605b1c0f98",
+      "bytes": 17531
+    },
+    "tools/qa-native-history-recovery-ui.py": {
+      "sha256": "93fa8f4c8ac0a1331fcb2c6170465a181dcfa1e9b30df8878a0605c1683ec4e7",
+      "bytes": 6889
+    },
+    "tools/qa-native-managed-ui.py": {
+      "sha256": "362c04db2f6f6529c03aeae4abba8fc2bf80211de55846aebfd93baf41902486",
+      "bytes": 6634
+    },
+    "tools/qa-native-memory-docs-ui.py": {
+      "sha256": "68f403785ada75bcb06913eb6d1ee3235e28c467df9ca6f29e49966257d333ca",
+      "bytes": 11909
+    },
+    "tools/qa-p01-native-card.py": {
+      "sha256": "b8034bfb9a9c7886ed2a042af37159bd880530f782de2eab7cdae8845b10f292",
+      "bytes": 4170
+    },
+    "tools/qa-p04-native-standalone.py": {
+      "sha256": "fecd02079cc732375643b7371f6fb64e8430f115ac0f07282f0c70efd7d83b3f",
+      "bytes": 24146
+    },
+    "tools/qa-seed-s0-business-fixture.ps1": {
+      "sha256": "7631f02388f0f296803bd9628b48c20df344d728d8b22e0670cc24dd634aa1cc",
+      "bytes": 3774
+    },
+    "tools/qa-source-equivalence.mjs": {
+      "sha256": "a75697e2256ff15f2307a91f7cabe30ea028f5a54953ef9bf0aaebd49415754a",
+      "bytes": 3163
+    },
+    "tools/qa_d11c_extended.py": {
+      "sha256": "3fb682760f7446a29b8b99f0106b64dc023db9f9933d1561a1b8ddf0e02e26d8",
+      "bytes": 7807
+    },
+    "tools/qa_managed_fixture.py": {
+      "sha256": "3c114a51ca4445dc0f441b1209766138ad0e19bcf152f144c806aea5d7aeeff6",
+      "bytes": 4272
+    },
+    "tools/recovery-public-eligibility.mjs": {
+      "sha256": "339a810cb97f035f1fd45e9ca32da36f246895ac6b1dfd0774fbd58ce26e8035",
+      "bytes": 6778
+    },
+    "tools/recovery-public-eligibility.test.mjs": {
+      "sha256": "8c61bb7499a825dce9a627386ff708e7b86421294662c12ff04b39b2115f4e1d",
+      "bytes": 2198
+    },
+    "tools/recovery-public-tree.mjs": {
+      "sha256": "a8ed8528792e4d172be567da57b12ab604205080dab51cb6b34aee6beefcd286",
+      "bytes": 5593
+    },
+    "tools/recovery-public-tree.test.mjs": {
+      "sha256": "38504f968ff7c9ae896e22a5954a82ff4ceeacc74edd47892beb27c834499218",
+      "bytes": 3103
+    },
+    "tools/resolve-voice-wheel-sources.py": {
+      "sha256": "d12156301cc7ef8a996cf2124b7f7d7f77c90977859782f516000de6d167f947",
+      "bytes": 5209
+    },
+    "tools/stage-managed-voice-overlay.py": {
+      "sha256": "7cbfbeb27c0d33ec6085e886b0e13c9cd964292d0c7113c0640851fe296e609c",
+      "bytes": 7762
+    },
+    "tools/stage-media-host-components.py": {
+      "sha256": "864d83f26b980beb0946106e836fac61400c6964cf8af932a3c792e9a7fc12b7",
+      "bytes": 9216
+    },
+    "tools/stage-voice-components.py": {
+      "sha256": "6ba937d66c6c5d5af8217e5dea4c50f6762eab4ccd86259561a5a61bc9deb8f7",
+      "bytes": 12906
+    },
+    "tools/storage-layout.test.mjs": {
+      "sha256": "763be41bccfe7a3a19e5c4fa18f1ff868dd8a5a820f468bfd90550e3308fef7c",
+      "bytes": 5462
+    },
+    "tools/storage-repair.test.mjs": {
+      "sha256": "319f7849e0fa6925963b990756f235c71f4375ab40b684a5bd01b8a3a218170d",
+      "bytes": 3517
+    },
+    "tools/storage-runtime-check.mjs": {
+      "sha256": "ca49e1a0e5f55e58599b45dac57ce7fe6678d69ef1078a9a75927ccfd686068e",
+      "bytes": 7093
+    },
+    "tools/summarize-qa-evidence.mjs": {
+      "sha256": "d10d64875f2bdd4d891816f4e7030972e17a285c028108d833852e1b7415a5a2",
+      "bytes": 4235
+    },
+    "tools/sync-frozen-lore.mjs": {
+      "sha256": "a8864a669973052d076050d44a96d7392b04290ee8fe704945df0bf9f8a67f9d",
+      "bytes": 3048
+    },
+    "tools/test-managed-comfy-entry.py": {
+      "sha256": "6b29bfad76bf89089f6970c2213f4816b3879401369c60fbe825b458aa0f1698",
+      "bytes": 8636
+    },
+    "tools/test-managed-voice-entry.py": {
+      "sha256": "a92e5287c6f0ef3c9bfd5c8603f7c1ebdf16b8789e1e800bb5431d08d8249fcb",
+      "bytes": 9617
+    },
+    "tools/test-repair-shortcut-target.ps1": {
+      "sha256": "5f872fec1fec5fda07b1f8ba4decbac706ffea75776135adcdc734baabcc9008",
+      "bytes": 2333
+    },
+    "tools/verify-bridge-without-st.mjs": {
+      "sha256": "3659fe520357dd22b724498f512d9a5c66440ffd9fe78ca4e953c602683c2eb1",
+      "bytes": 19426
+    },
+    "tools/verify-bridge-without-st.test.mjs": {
+      "sha256": "806d6bc98f36399ac2d4a55688b3ca289e71dc03515d2ae3b728db829ccbe31d",
+      "bytes": 1729
+    },
+    "tools/verify-external-runtime-source.mjs": {
+      "sha256": "aeab57085ed297f1317142861cb4774bed0ae2dccc9ad2f1699c144ee9255be1",
+      "bytes": 3264
+    },
+    "tools/verify-external-runtime-source.test.mjs": {
+      "sha256": "20f9917d4a0d49ed0830e7b669f71e52d1d3edfc47e126863471168f84331d68",
+      "bytes": 1651
+    },
+    "tools/verify-installed-storage.ps1": {
+      "sha256": "8df257cef7a691ff90a712ffcb2c450cf7854b73aa139fe9c98d3c23b5a01b95",
+      "bytes": 9432
+    },
+    "tools/verify-model-runtime.mjs": {
+      "sha256": "0ef25ed309ec94c69b9fe77bc4ff0a2a367d741d04724046329364adac875a97",
+      "bytes": 1132
+    },
+    "tools/verify-voice-source-only-packages.py": {
+      "sha256": "0bcab5a5ef396a02f20b8a3c815d43fec64cc72c37b2f455be1b5db55beac7e6",
+      "bytes": 3989
+    },
+    "tools/verify-voice-wheel-payloads.py": {
+      "sha256": "d243d63c5c69b5784b748051a870ac90a8663d36fd0aeeba43b175dd00c4455d",
+      "bytes": 4207
+    },
+    "tools/vision-contract.test.mjs": {
+      "sha256": "47d20190009e8547d6e8ce4019f26c023fc7bba3a38d539d68040f7ab837b02e",
+      "bytes": 1290
+    },
+    "tools/watch-qa-launch-warning.ps1": {
+      "sha256": "7ff2207d071bcc9c35ae92941d1eff728467fe0e0bce28bb93989490f14337ad",
+      "bytes": 2051
+    }
+  },
+  "desktopFiles": [
+    "desktop-app/splash/index.html",
+    "desktop-app/src-tauri/Cargo.lock",
+    "desktop-app/src-tauri/Cargo.toml",
+    "desktop-app/src-tauri/app.manifest",
+    "desktop-app/src-tauri/build.rs",
+    "desktop-app/src-tauri/capabilities/default.json",
+    "desktop-app/src-tauri/gen/schemas/acl-manifests.json",
+    "desktop-app/src-tauri/gen/schemas/capabilities.json",
+    "desktop-app/src-tauri/gen/schemas/desktop-schema.json",
+    "desktop-app/src-tauri/gen/schemas/windows-schema.json",
+    "desktop-app/src-tauri/icons/128x128.png",
+    "desktop-app/src-tauri/icons/128x128@2x.png",
+    "desktop-app/src-tauri/icons/32x32.png",
+    "desktop-app/src-tauri/icons/icon.ico",
+    "desktop-app/src-tauri/icons/icon.png",
+    "desktop-app/src-tauri/permissions/autogenerated/continue_chat_only.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/ensure_service.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/get_boot_status.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/get_boot_telemetry.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/get_desktop_prefs.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/get_runtime_endpoints.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/open_external.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/open_logs_dir.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/retry_boot.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/set_close_to_tray.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/window_close_to_tray.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/window_is_maximized.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/window_minimize.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/window_ready_handshake.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/window_start_dragging.toml",
+    "desktop-app/src-tauri/permissions/autogenerated/window_toggle_maximize.toml",
+    "desktop-app/src-tauri/src/job.rs",
+    "desktop-app/src-tauri/src/lib.rs",
+    "desktop-app/src-tauri/src/local_http.rs",
+    "desktop-app/src-tauri/src/main.rs",
+    "desktop-app/src-tauri/src/managed_install.rs",
+    "desktop-app/src-tauri/src/mandatory_integrity.rs",
+    "desktop-app/src-tauri/src/services.rs",
+    "desktop-app/src-tauri/src/tray.rs",
+    "desktop-app/src-tauri/tauri.conf.json"
+  ],
+  "graphDigest": "cbf3351ad3fe34593a85d916d56a68155f986012ee9a0799d8b11fea3d6b934b",
+  "graphFiles": 319,
+  "graphRoutes": 83,
+  "distributionFiles": 2855,
+  "rustArchiveBytes": 75111201
+}
