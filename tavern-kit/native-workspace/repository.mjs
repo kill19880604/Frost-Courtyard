@@ -5,7 +5,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {importCard} from '../characters/card.mjs';
 import {openHistoryWindow,readHistoryWindow} from '../core/history-window.mjs';
-import {readPersonas} from '../core/persona-profile.mjs';
+import {readPersonas,resolveScopedPersona,resolveExplicitGroupPersona} from '../core/persona-profile.mjs';
 import {createWorldbookRepository} from '../core/worldbook-repository.mjs';
 import {resolveS0RoleDataDirectories} from '../core/s0-role-data-roots.mjs';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +13,7 @@ import {readNativeSelection} from './native-settings.mjs';
 import {createChatDrafts} from './chat-drafts.mjs';
 import {createLibraryActions} from './library-actions.mjs';
 import {createNativeSessionWrites} from './session-writes.mjs';
+import {createNativeFirstRun,nativeLocalePreference} from './native-first-run.mjs';
 
 const equal=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
 const fail=(status,code,message)=>{throw Object.assign(Error(message),{status,code});};
@@ -55,7 +56,7 @@ function stableBytes(file,max){
     }finally{fs.closeSync(fd);}
 }
 const value=(data,key,max=100000)=>typeof data?.[key]==='string'?data[key].slice(0,max):'';
-export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLink=null,qqLink=null,providerAdminLink=null,drawingWriter=null}={}){
+export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLink=null,mediaTrashLink=null,maintenanceLink=null,voiceProfileLink=null,memoryDocsLink=null,presetLink=null,qqLink=null,providerAdminLink=null,drawingWriter=null,drawingReferenceLink=null}={}){
     if(paths?.managed!==true||!(paths.managedProfile==='synthetic'||paths.managedProfile==='production'&&paths.desktopTopology==='native-no-st')||!plainDir(paths.storageRoot)||
         !equal(path.resolve(paths.webDataDir),path.join(paths.storageRoot,'Data','Settings','Web',account))||!plainDir(paths.webDataDir))
         fail(403,'native-profile-unverified','本切片只允许经过既有安装合同校验的账号；不回退其他资料。');
@@ -63,16 +64,16 @@ export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLi
     const resolved=resolveS0RoleDataDirectories(logical,{storageRoot:paths.storageRoot,channel:'Web',kinds:['characters','chats']});
     const roles=resolved.characters,chats=resolved.chats;
     const worldsDirectory=()=>resolveS0RoleDataDirectories(logical,{storageRoot:paths.storageRoot,channel:'Web',kinds:['worlds']}).worlds;
-    function settings(){
+    function settings({allowFirstRun=false}={}){
         const {file}=regular(paths.webDataDir,'settings.json','.json',16*1024*1024);
-        let data;try{data=JSON.parse(stableBytes(file,16*1024*1024).toString('utf8'));}catch(e){if(e.status)throw e;fail(422,'profile-settings-invalid','现有账号设置不能安全读取。');}
-        if(!data||typeof data!=='object'||Array.isArray(data)||data.firstRun===true||typeof data.username!=='string'||!data.username.trim())
+        let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(stableBytes(file,16*1024*1024)));}catch(e){if(e.status)throw e;fail(422,'profile-settings-invalid','现有账号设置不能安全读取。');}
+        if(!data||typeof data!=='object'||Array.isArray(data)||!(allowFirstRun&&data.firstRun===true)&&(data.firstRun===true||typeof data.username!=='string'||!data.username.trim()))
             fail(409,'profile-uninitialized','当前资料尚未完成原版首启；此只读模式不创建账户。');
         return {file,data};
     }
     function catalog(){
         return boundedRows(ordinaryFileList(roles,'.png')).map(e=>{let label=path.parse(e.name).name;
-          if(/^role-(?:imported|restored)-[a-f0-9-]+\.png$/i.test(e.name))try{label=value(roleCard(e.name).data,'name',256)||label;}catch{/* A broken card remains discoverable by filename. */}
+          if(/^role-(?:created|imported|restored)-[a-f0-9-]+\.png$/i.test(e.name))try{label=value(roleCard(e.name).data,'name',256)||label;}catch{/* A broken card remains discoverable by filename. */}
           return {id:e.name,label};}).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN'));
     }
     function roleCard(roleId){
@@ -111,10 +112,12 @@ export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLi
         if(end!==undefined&&!revision)fail(400,'history-revision-required','翻页必须使用原预览版本。');
         return {roleId,historyId,...await (revision===undefined?openHistoryWindow(file,{limit}):readHistoryWindow(file,{revision,end,limit}))};
     }
-    function person(){
+    function person(context=null){
         const {file,data}=settings();
         const avatars=originalDirectory(paths,'User Avatars','Data/Characters/Web/User Avatars',{optional:true});
         if(!avatars)fail(404,'persona-missing','原头像目录不存在。');
+        if(context?.target?.type==='group')return resolveExplicitGroupPersona({file,avatarsDir:avatars,account,target:context.target,selection:context.selection});
+        if(context)return resolveScopedPersona({file,avatarsDir:avatars,account,...context});
         const snapshot=readPersonas({file,avatarsDir:avatars,account,input:{version:1,account}});
         const selected=snapshot.items.find(e=>e.id===data.user_avatar);
         if(!selected)fail(404,'persona-missing','原活动人设不可读取。');
@@ -137,18 +140,22 @@ export function createNativeReadonlyRepository(paths,{writeEnabled=false,mediaLi
             }
         }}):null;
     const draftStore=writeEnabled?createChatDrafts({profileRoot:paths.webDataDir,historyFile}):null;
+    const onboarding=writeEnabled?createNativeFirstRun({account,settingsFile:()=>regular(paths.webDataDir,'settings.json','.json',16*1024*1024).file,
+        avatarDir:()=>originalDirectory(paths,'User Avatars','Data/Characters/Web/User Avatars')}):null;
     const trusted=writeEnabled?{
         dataRoot:paths.webDataDir,storageRoot:paths.storageRoot,roleDir:roles,worldDir:worldsDirectory,
         roleData:roleId=>roleCard(roleId),settings:()=>settings().data,historyFile,
     }:null;
-    const library=writeEnabled?createLibraryActions({paths,mediaLink,qqLink,providerAdminLink,drawingWriter,catalog,historyList,actorDirectory:actorHistoryDirectory,historyFile,
+    const library=writeEnabled?createLibraryActions({paths,mediaLink,mediaTrashLink,maintenanceLink,voiceProfileLink,memoryDocsLink,presetLink,qqLink,providerAdminLink,drawingWriter,drawingReferenceLink,catalog,historyList,actorDirectory:actorHistoryDirectory,historyFile,
         resolveDirs:(kinds)=>resolveS0RoleDataDirectories(logical,{storageRoot:paths.storageRoot,channel:'Web',...(kinds?{kinds}:{})}),
         settingsFile:()=>regular(paths.webDataDir,'settings.json','.json',16*1024*1024).file,
         avatarDir:()=>originalDirectory(paths,'User Avatars','Data/Characters/Web/User Avatars'),
         defaultAvatar:fileURLToPath(new URL('../../extensions/courtyard-workspace/neko-emblem.png',import.meta.url)),
     }):null;
     return {
-        bootstrap(){const {data}=settings();return {account,providerTheme:readNativeSelection(data).theme,synthetic:paths.managedProfile==='synthetic',username:data.username.slice(0,256),roles:catalog(),readonly:!writeEnabled,groupWriteSupported:writeEnabled?'metadata-history':false};},
-        role,historyList,historyWindow,person,worldbook,writes,trusted,library,draftStore,production:paths.managedProfile==='production',
+        bootstrap(){const {data}=settings({allowFirstRun:!!onboarding});
+            if(data.firstRun===true){const first=onboarding?.read();if(!first)fail(409,'profile-changed','首次设置资料发生变化，请重新读取。');return {account,synthetic:paths.managedProfile==='synthetic',readonly:false,roles:[],onboarding:first};}
+            const selection=readNativeSelection(data);return {account,providerTheme:selection.theme,portraitMotion:selection.portraitMotion,appearance:selection.appearance,synthetic:paths.managedProfile==='synthetic',username:data.username.slice(0,256),roles:catalog(),readonly:!writeEnabled,groupWriteSupported:writeEnabled?'metadata-history':false,...(nativeLocalePreference(data)!==null?{language:nativeLocalePreference(data)}:{})};},
+        role,historyList,historyWindow,person,worldbook,writes,trusted,library,draftStore,onboarding,production:paths.managedProfile==='production',
     };
 }

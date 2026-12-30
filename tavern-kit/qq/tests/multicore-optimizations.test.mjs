@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -633,7 +634,7 @@ test('P1 #4/#7/#8 thumbnails: HTTP missing-original & abort, shared subscriber l
   app.use((req, _res, next) => { req.user = { directories: dirs }; next(); });
   app.use('/thumb', thumbs.publicRouter);
   const server = http.createServer(app);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await bindFixtureLoopback(server);
   const port = server.address().port;
   const baseUrl = `http://127.0.0.1:${port}/thumb`;
   const sha = buf => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);

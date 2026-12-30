@@ -24,6 +24,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "cheerio": "1.0.0-rc.12",
     "image-size": "2.0.2",
+    "pngjs": "7.0.0",
     "tiktoken": "1.0.22",
     "ws": "8.21.3",
     "zod": "4.6.7"

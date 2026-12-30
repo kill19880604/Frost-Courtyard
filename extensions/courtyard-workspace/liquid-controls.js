@@ -411,8 +411,11 @@ function bindSegments(host, engine, signal, watch) {
     signal.addEventListener('abort', () => { changes.disconnect(); resize?.disconnect(); if (isConfig) host.removeAttribute('data-native-scroll'); seat?.remove(); aim?.b.removeAttribute('data-drag-over'); stop(); });
 }
 
-export function setupLiquidControls() {
+export function setupLiquidControls({ buttonSelector = buttons, segmentSelector = segments, markerSelector = markers, dynamicHostSelectors = ['#cw-main-stage', '#cw-inspector', '#cw-qq-page', '#rm_api_block', '#sheld'], nativeControls = false } = {}) {
+    // The renderer has no authority over native actions. Native callers opt into
+    // their own DOM scopes and deliberately leave segment gestures to their owner.
     const body = document.body;
+    const buttons = buttonSelector, segments = segmentSelector, markers = markerSelector;
     let current, lifetime, refreshSeq = 0, lastEnabled = null, pendingInit = false;
     const refresh = async () => {
         const enabled = !quiet.matches && !body.matches('.no-blur,.reduced-motion');
@@ -625,6 +628,7 @@ export function setupLiquidControls() {
                     continue;
                 }
                 const parent = r.target instanceof Element ? r.target : null;
+                if (nativeControls && [...r.removedNodes].some(node => node instanceof Element && (node.matches(buttons) || node.querySelector?.(buttons)))) scheduleDynamicMount(false);
                 if (parent?.closest?.('[hidden], [inert]')) continue;
                 for (const node of r.addedNodes) {
                     if (!(node instanceof Element)) continue;
@@ -637,7 +641,7 @@ export function setupLiquidControls() {
             }
         });
         function observeDynamicHosts() {
-            for (const sel of ['#cw-main-stage', '#cw-inspector', '#cw-qq-page', '#rm_api_block', '#sheld']) {
+            for (const sel of dynamicHostSelectors) {
                 const el = document.querySelector(sel);
                 if (el && !dynamicHosts.has(el)) {
                     dynamicObs.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'inert'] });

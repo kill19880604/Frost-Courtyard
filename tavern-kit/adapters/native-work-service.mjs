@@ -1,6 +1,6 @@
 // Work uses only the canonical Bridge's already-authorized local gateway.
 // The local key and credential revision never cross into the Web process.
-import http from 'node:http';import {once} from 'node:events';import {randomBytes} from 'node:crypto';
+import http from 'node:http';import {randomBytes} from 'node:crypto';import {bindLocalLoopback} from './local-loopback-listener.mjs';
 import {createChatCompletionsProvider} from './openai-compatible-provider.mjs';
 import {createFrozenOpenAIBudget} from './frozen-openai-budget.mjs';
 import {createPortableNativeBudget} from './native-turn-profile.mjs';
@@ -39,7 +39,7 @@ export function createSyntheticWorkHost(){
    if(tools.has('tavern_plan')&&!receipts.length)return call('tavern_plan',{steps:requested,goal:'合成工具计划'},0);
    const step=requested[receipts.length-1];if(step==='search')return call('tavern_search',{query:'合成公开资料',url:null,requiresLogin:false},1);if(step==='image')return call('tavern_image',{prompt:'synthetic tile',mode:'preview',width:512,height:512,seed:1},2);if(step==='speech')return call('tavern_speech',{text:'合成语音工具',mode:'preview',speed:1},3);
    res.end(frame({content:'合成 Work 对话确认（无真实账号）。'})+frame({},'stop')+'data: [DONE]\n\n');
-  }catch{if(!res.headersSent)res.writeHead(503);res.end();}});server.listen(0,'127.0.0.1');await once(server,'listening');
+  }catch{if(!res.headersSent)res.writeHead(503);res.end();}});await bindLocalLoopback(server);
  })();}
  async function getService(){await ready();return createNativeWorkService({resolveBinding:async()=>({baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',localKey:key,proof,credentialRevision:revision})});}
  return {getService,close(){closed=true;server?.closeAllConnections();server?.close();}};

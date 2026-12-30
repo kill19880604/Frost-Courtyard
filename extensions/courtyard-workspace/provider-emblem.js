@@ -412,8 +412,6 @@ function getSharedEngine() {
         schedule();
     });
 
-    initGL();
-
     function isStaticOnly() {
         return !optics || reducedQuery.matches || document.body.classList.contains('reduced-motion') || document.body.classList.contains('no-blur');
     }
@@ -439,9 +437,15 @@ function getSharedEngine() {
         const key = typeof orb.getProvider === 'function' ? orb.getProvider() : (document.body.dataset.cwProvider || 'openai');
         const provider = PROVIDERS[key] || PROVIDERS.openai;
         if (!gl || !prog || !optics || contextLost) {
+            if (orb.canvas.dataset.cwOptics !== 'fallback') orb.canvas.dataset.cwOptics = 'fallback';
+            const reason = contextLost ? 'context-lost' : !gl ? 'no-webgl' : !prog ? 'shader-link' : 'optical-map';
+            if (orb.canvas.dataset.cwOpticsFallback !== reason) orb.canvas.dataset.cwOpticsFallback = reason;
             drawFallback2D(orb.ctx, size, provider);
             return;
         }
+        const mode = staticFrame ? 'metal-static' : 'metal-live';
+        if (orb.canvas.dataset.cwOptics !== mode) orb.canvas.dataset.cwOptics = mode;
+        if (orb.canvas.hasAttribute('data-cw-optics-fallback')) delete orb.canvas.dataset.cwOpticsFallback;
         const tilt = staticFrame ? { x: 0, y: 0, vx: 0, vy: 0, spin: 0 } : orb.tilt;
         if (lastClearedSize !== size) {
             gl.viewport(0, glCanvas.height - size, size, size);
@@ -667,6 +671,11 @@ function getSharedEngine() {
         document.removeEventListener('cw:agy-state', schedule);
     }, { once: true });
 
+    // Some software/inbox GL drivers complete the shader synchronously. Linking
+    // calls schedule(), so initialize only after the animation state, pointer
+    // state and observers above exist. Otherwise the caught TDZ error silently
+    // discards the valid program after it has already requested the optics map.
+    initGL();
     sharedEngine = {
         register({ canvas, host, getProvider, isVisible, isBusy, phaseOffset = 0 }) {
             const ctx = canvas?.getContext('2d');

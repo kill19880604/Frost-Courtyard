@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -180,7 +181,9 @@ test('U3: passive /api/models/overview returns chatProviders, 5 drawing groups w
   assert.ok(!JSON.stringify(ov).includes('sk-1234567890abcdef'), 'raw DeepSeek API key must never leak');
   assert.equal(ov.external.search.exaConfigured, true);
 
-  const mmJs = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/model-manager.js'), 'utf8');
+  const wrapperJs = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/model-manager.js'), 'utf8');
+  assert.match(wrapperJs, /\.\/model-manager-panel\.js/);
+  const mmJs = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/model-manager-panel.js'), 'utf8');
   assert.match(mmJs, /对话模型来源/);
   assert.match(mmJs, /联网搜索/);
   assert.match(mmJs, /详情与依赖/);
@@ -385,7 +388,7 @@ test('U4 + U3 live HTTP integration: /api/diagnostics/check is strictly read-onl
 
   let ensureCount = 0;
   const srv = startQQServer({
-    port: 0,
+    port: await reserveFixturePort(),
     webPort: 8000,
     runtime: {
       base: dir,

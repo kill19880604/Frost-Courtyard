@@ -1,3 +1,4 @@
+import {bindFixtureLoopback,reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -96,7 +97,7 @@ test('gateway keeps admission identity across streamed body; a later account doe
   const admitted=deferred();let calls=0;
   const quota={assertAllowed(){admitted.resolve()},refresh:async()=>{},snapshot:()=>({}),recordRuntimeQuotaError(){}};
   store.api=async()=>{calls++;return new Response('')};
-  const {server,adminToken}=await createGateway({store,quota,port:0});t.after(()=>new Promise(r=>server.close(r)));
+  const {server,adminToken}=await createGateway({store,quota,port:await reserveFixturePort()});t.after(()=>new Promise(r=>server.close(r)));
   const u='http://127.0.0.1:'+server.address().port;
   const result=deferred();const req=http.request(u+'/v1/chat/completions',{method:'POST',headers:{authorization:'Bearer fixture-key'}},res=>{res.resume();result.resolve(res.statusCode)});req.on('error',result.reject);
   req.write('{"model":"mock",');await admitted.promise;
@@ -115,7 +116,7 @@ test('actual sync route cannot overwrite a damaged credential file, even with a 
   const dest=tmp(t), source=path.join(dest,'profile');fs.mkdirSync(source);fs.writeFileSync(path.join(dest,'.gateway-admin.token'),'fixture');
   const file=path.join(source,'secrets.json'),bad='{"previous":';fs.writeFileSync(file,bad);
   const gw=http.createServer((_req,res)=>{res.setHeader('content-type','application/json');res.end(JSON.stringify({localKey:'fixture-new',baseUrl:'http://127.0.0.1/v1',data:[]}));});
-  await new Promise(r=>gw.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>gw.close(r)));
+  await bindFixtureLoopback(gw);t.after(()=>new Promise(r=>gw.close(r)));
   const route=createModelsAndProvidersRoutes({source,dataDir:dest,root:dest,gatewayUrl:'http://127.0.0.1:'+gw.address().port,json(){}});
   const sync=()=>route.handle({method:'POST'},{},new URL('http://127.0.0.1/api/codex/sync-sillytavern'),{});
   await assert.rejects(sync(),{code:'CONFIG_INVALID'});assert.equal(fs.readFileSync(file,'utf8'),bad);

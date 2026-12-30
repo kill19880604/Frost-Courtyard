@@ -7,13 +7,13 @@ export class FirstRunError extends Error {
     constructor(status, code) { super(code); this.status = status; }
 }
 
-export function commitFirstRun({ file, account, input, write }) {
+export function commitFirstRun({ file, account, input, write, read = readFileSync }) {
     if (!account) throw new FirstRunError(401, 'profile-unavailable');
     if (input?.version !== 1 || typeof input.avatarId !== 'string' || !input.avatarId) {
         throw new FirstRunError(400, 'invalid-request');
     }
     if (input.account !== account) throw new FirstRunError(409, 'profile-changed');
-    const settings = JSON.parse(readFileSync(file, 'utf8'));
+    const settings = JSON.parse(read(file, 'utf8'));
     if (!object(settings)) throw new FirstRunError(409, 'unreadable-profile');
     if (settings.user_avatar !== input.avatarId) throw new FirstRunError(409, 'profile-changed');
     // A lost response or two windows must never generate another write. Re-read the current

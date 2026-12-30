@@ -50,9 +50,15 @@ async function captureProfile(profile,args,{owned=false}={}){
   if(args.kind==='group')require(profile.qqGroupApproved===true&&profile.includeQQChannelHint===true&&profile.userName==='群成员','QQ 群聊必须明确授权同群成员格式与共享记忆边界。','scope_mismatch');
  }
  const groupWeb=scope.channel==='web'&&args.kind==='group';
+ const groupPersona=profile.webGroupPersona;
+ if(groupPersona!==undefined)require(groupWeb&&owned&&groupPersona&&Object.keys(groupPersona).length===5&&Object.keys(groupPersona).every(k=>['accountId','groupId','avatarId','name','description'].includes(k))&&groupPersona.accountId===scope.accountId&&groupPersona.groupId===scope.actorId.slice(6)&&typeof groupPersona.avatarId==='string'&&groupPersona.avatarId.length<=255&&groupPersona.avatarId.length>0&&!/[/\\:\x00-\x1f]/.test(groupPersona.avatarId)&&typeof groupPersona.name==='string'&&groupPersona.name.trim()&&groupPersona.name.length<=128&&typeof groupPersona.description==='string'&&groupPersona.description.length<=100000,'人设仅允许当前网页群明确绑定的独立名称与描述。','scope_mismatch');
  if(groupWeb){require(owned&&profile.webGroupApproved===true&&profile.userName==='群聊用户'&&/^group:[a-zA-Z0-9_-]{1,118}$/.test(scope.actorId||'')&&typeof profile.groupName==='string'&&profile.groupName.trim()&&profile.groupName.length<=256&&Array.isArray(profile.groupNames)&&profile.groupNames.length>0&&profile.groupNames.length<=128&&profile.groupNames.every(x=>typeof x==='string'&&x.length>0&&x.length<=256)&&!profile.persona&&!profile.allowOwnerMemory&&!args.allowOwnerMemory&&profile.memoryPolicy?.webGroupId===scope.actorId.slice(6),'网页多人角色群缺少实际群成员、会话与共享记忆授权。','scope_mismatch');}
  else require(!(scope.channel==='web'&&scope.actorId?.startsWith('group:')),'网页多人角色群不得使用独聊模板。','scope_mismatch');
  require(!(profile.memory||[]).length,'记忆必须来自已绑定 WorkspaceStore，不接受调用者提供的裸文本。');
+ const privateWeb=owned&&scope.channel==='web'&&!groupWeb;
+ if(profile.citationReference!==undefined)require(owned&&scope.channel==='web'&&typeof profile.citationReference==='string'&&profile.citationReference.trim()&&profile.citationReference.length<=6000,'资料引用须是当前网页本轮明确授权的受限正文。','scope_mismatch');
+ require(privateWeb||(!profile.personaDepth&&!profile.personaScanDescription&&!profile.authorNoteScan&&!profile.authorNote?.personaContent&&!profile.authorNote?.relativeMain),'人设/作者注不能越过网页独聊身份。','scope_mismatch');
+ if(profile.personaDepth)require(privateWeb&&typeof profile.personaDepth.content==='string'&&boundedInteger(profile.personaDepth.depth)&&profile.personaDepth.depth<=9999&&['system','user','assistant'].includes(profile.personaDepth.role),'人设聊天深度格式无效。');
  const allowOwner=scope.channel==='web'&&args.allowOwnerMemory===true&&profile.allowOwnerMemory===true;
  require(!args.allowOwnerMemory||allowOwner&&profile.memoryPolicy?.includeOwner===true,'本轮 owner 记忆授权未核验。','scope_mismatch');
  const resolveRoots=()=>resolveS0RoleDataDirectories({root:profile.dataRoot,characters:profile.roleDir,worlds:profile.worldDir,...(profile.chatDir?{chats:profile.chatDir}:{})},{storageRoot:profile.storageRoot,channel:scope.channel==='qq'?'QQ':'Web',kinds:['characters','worlds',...(profile.chatDir?['chats']:[])]});
@@ -66,7 +72,8 @@ async function captureProfile(profile,args,{owned=false}={}){
  const embeddedData=embedded?convertCharacterBook(structuredClone(embedded)):null;
  const repository=embedded?{readGroup(names){const m=physicalBooks.readGroup(names.filter(n=>n!==virtualName));if(names.includes(virtualName))m.set(virtualName,{revision:card.revision,data:embeddedData});return m;}}:physicalBooks;
  require(!bindings.primary || bindings.primary===(card.raw.extensions?.world||''),'绑定世界书与真实角色卡修订不一致。','scope_mismatch');
- if(scope.channel==='qq'||groupWeb)require(!(bindings.global||[]).length && !bindings.persona,'群或QQ不能自动继承主人/个人全局世界书。','scope_mismatch');
+ if(scope.channel==='qq')require(!(bindings.global||[]).length&&!bindings.persona,'QQ不能自动继承网页账号全局世界书或私人设定。','scope_mismatch');
+ if(groupWeb)require(!bindings.persona&&(!(bindings.global||[]).length||profile.webGroupGlobalApproved===true),'网页群仅可使用宿主当前网页账号显式全局绑定，禁止个人设定。','scope_mismatch');
  const ownedBindings=roots.chats?readRoleAuxBindings(roots,profile.roleFile):null;
  const boundBooks={...bindings,...(ownedBindings?{additional:ownedBindings.additional}:{}),primary:card.raw.extensions?.world||(embedded?virtualName:'')}, worlds=loadBoundWorldbookEntries(repository,boundBooks);
  require(Object.values(worlds.revisions).every(x=>typeof x==='string'&&x.length>0&&x!=='missing'),'绑定世界书未找到或缺少修订，不能静默丢失。');
@@ -78,16 +85,25 @@ async function captureProfile(profile,args,{owned=false}={}){
  if(capturedMemory.tokens)require(profile.memoryBudgetIncluded===true,'模板例子预算必须已扣除当前已核验固定记忆。');
  const effective={...args,scope,character:card.character,images:imageParts,persona:{name:profile.userName,...(scope.channel==='web'&&profile.persona?{scope,description:text(profile.persona.description)}:{})},allowOwnerMemory:allowOwner};
  const qqHint=scope.channel==='qq'&&profile.includeQQChannelHint===true?(args.kind==='group'?'当前来自 QQ 群。昵称和 QQ 号区分发言者，本群共享记忆，不混淆成员经历；只回应本次被提及的内容。':'当前来自 QQ 私聊。使用本角色与本会话的记忆。'):'';
- const groupHint=groupWeb?'当前网页群聊：'+JSON.stringify(profile.groupName)+'；已核验成员名称：'+JSON.stringify(profile.groupNames)+'；本轮仅以选定成员 '+JSON.stringify(card.character.name)+' 的身份回复。保留历史中的各发言者，不替其他成员发言。群聊共享记忆独立于角色私聊。':'';
+ const groupHint=groupWeb?'当前网页群聊：'+JSON.stringify(profile.groupName)+'；已核验成员名称：'+JSON.stringify(profile.groupNames)+'；本轮仅以选定成员 '+JSON.stringify(card.character.name)+' 的身份回复。保留历史中的各发言者，不替其他成员发言。群聊共享记忆独立于角色私聊。'+(groupPersona?'\n本群明确选定的用户人设：'+JSON.stringify(groupPersona.name)+'；其仅供本群的描述：'+JSON.stringify(groupPersona.description):''):'';
  const depth=owned&&card.raw.extensions?.depth_prompt;
  if(depth?.prompt)require(typeof depth.prompt==='string'&&boundedInteger(depth.depth)&&depth.depth<=10000&&['system','assistant','user'].includes(depth.role??'system'),'角色深度指令格式无效。');
+ // Scope-selected avatar ID (not its possibly duplicated visible display name)
+ // matches the original ST filename-stem character filter; tags retain their
+ // exact authenticated tag_map IDs supplied by the owning host.
+ const characterFilename=String(scope.roleId||profile.roleFile).replace(/\.[^/.]+$/,'');
+ const characterTags=profile.characterTags??[];
+ require(Array.isArray(characterTags)&&characterTags.length<=4096&&characterTags.every(x=>typeof x==='string'&&x.length>0&&x.length<=256&&!x.includes('\0')),'角色标签未取得当前账号的有效映射。');
+ const generationTrigger=profile.generationTrigger??'normal';
+ require(['normal','regenerate','swipe','continue','impersonate','quiet'].includes(generationTrigger),'世界书生成触发类型未经宿主确认。');
+ const loreSources={characterDescription:card.character.description,characterPersonality:card.character.personality,scenario:card.character.scenario,characterDepthPrompt:text(card.raw.extensions?.depth_prompt?.prompt),creatorNotes:text(card.raw.creator_notes),trigger:generationTrigger,...(privateWeb&&profile.personaScanDescription?{personaDescription:profile.personaScanDescription}:{})};
  const trusted={...(depth?.prompt?{characterDepth:{scope,depth:depth.depth,role:depth.role??'system',content:depth.prompt}}:{}),...(owned&&card.raw.post_history_instructions?{postHistoryInstructions:text(card.raw.post_history_instructions)}:{}),character:card.character,persona:effective.persona,systemPrompt:[text(profile.systemPrompt),qqHint,groupHint].filter(Boolean).join('\n\n'),...(profile.systemTemplate!=null?{systemTemplate:text(profile.systemTemplate)}:{}),
   countTokens:profile.countTokens,countMessageTokens:profile.countMessageTokens,countExampleTokens:profile.countExampleTokens,tokenBudget:profile.tokenBudget,
   ...(profile.loreBudget!=null?{loreBudget:profile.loreBudget}:{}),worldInfos:worlds.entries,memory:capturedMemory.items,
-  ...(owned&&Array.isArray(profile.loreScanHistory)?{loreScanHistory:profile.loreScanHistory}:{}),
-  frozenLoreScanner:evaluateFrozenWorldInfo,frozenLoreProfile:{maxContext:profile.tokenBudget-capturedMemory.tokens,options:profile.loreOptions||{},characterFilename:scope.roleId,characterTags:profile.characterTags||[],globalScanData:{characterDescription:card.character.description,characterPersonality:card.character.personality,scenario:card.character.scenario},...(owned&&profile.loreClock?.persistWithTurn===true?{scopedTimers:loadNativeLoreState(profile.loreClock.prior,scope,{group:args.kind==='group'})}:{}),...(owned&&profile.loreClock?.requestId?{rng:nativeLoreRng(scope,profile.loreClock.requestId)}:profile.rng?{rng:profile.rng}:{})},
+  ...(owned&&Array.isArray(profile.loreScanHistory)?{loreScanHistory:profile.loreScanHistory}:{}),...(owned&&scope.channel==='web'&&Array.isArray(profile.loreScanTexts)?{nativeLoreScanTexts:profile.loreScanTexts}:{}),
+  ...(owned?{nativeNamedOutlets:true}:{}),frozenLoreScanner:evaluateFrozenWorldInfo,frozenLoreProfile:{maxContext:profile.tokenBudget-capturedMemory.tokens,options:profile.loreOptions||{},characterFilename,characterTags:[...characterTags],globalScanData:loreSources,...(privateWeb&&profile.authorNoteScan?{extensionScanTexts:[profile.authorNoteScan]}:{}),...(owned&&profile.loreClock?.persistWithTurn===true?{scopedTimers:loadNativeLoreState(profile.loreClock.prior,scope,{group:args.kind==='group'})}:{}),...(owned&&profile.loreClock?.requestId?{rng:nativeLoreRng(scope,profile.loreClock.requestId)}:profile.rng?{rng:profile.rng}:{})},
   frozenExamplesProfile:{scope,version:1,format:'st-1.19-openai',dialogueMarkerEnabled:profile.dialogueMarkerEnabled===true,characterExamples:text(card.raw.mes_example),newChatSeparator:text(profile.newChatSeparator),isGroup:groupWeb,groupNames:groupWeb?profile.groupNames:[],availableExampleTokens:profile.availableExampleTokens},
-  ...(profile.authorNote?{authorNote:{...profile.authorNote,scope}}:{})};
+  ...(profile.citationReference?{citationReference:{scope,content:profile.citationReference}}:{}),...(profile.personaDepth?{personaDepth:{...profile.personaDepth,scope}}:{}),...(profile.authorNote?{authorNote:{...profile.authorNote,scope}}:{})};
  const assertCurrent=()=>{profile.assertCurrent();capturedMemory.assertCurrent();const newRoots=resolveRoots();require(same(newRoots.characters,roots.characters)&&same(newRoots.worlds,roots.worlds),'当前资料根在冷对照期间发生变化。','scope_mismatch');card.assertUnchanged();if(ownedBindings)require(same(newRoots.chats,roots.chats)&&readRoleAuxBindings(newRoots,profile.roleFile).revision===ownedBindings.revision,'角色附加世界书在生成期间变化。','scope_mismatch');const again=loadBoundWorldbookEntries(repository,boundBooks);require(isDeepStrictEqual(again.revisions,worlds.revisions),'世界书在冷对照期间发生变化。');};
  return {effective,trusted,evidence:{roleRevision:card.revision,worldRevisions:worlds.revisions,...(ownedBindings?{auxBindingRevision:ownedBindings.revision}:{}),memoryRevisions:capturedMemory.revisions},assertCurrent};
 }
@@ -114,6 +130,6 @@ export async function compileOwnedNativeTurn(profile,args){
  assertCurrent();
  const built=await compilePromptPlan({...effective,...trusted});
  assertCurrent();
- return {messages:built.messages,currentMessageIndex:built.currentMessageIndex,character:effective.character,loreState:built.loreState,promptRoute:'frost-native-v1',sourceEvidence:evidence,
+ return {messages:built.messages,currentMessageIndex:built.currentMessageIndex,character:effective.character,loreState:built.loreState,...(built.loreOverflow?{loreOverflow:true}:{}),promptRoute:'frost-native-v1',sourceEvidence:evidence,
   budget:{tokens:built.tokens,limit:built.tokenBudget,unit:profile.budgetUnit||'host-defined'},assertCurrent};
 }

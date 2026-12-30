@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -64,7 +65,7 @@ test('health and select work during stalled quota warmup, coalescing refresh and
       requests.push(this.data.active);
       return this.data.active === 'A' ? a.promise : b.promise;
     } };
-  const { server, quota, adminToken } = await createGateway({ store, directory, port: 0 });
+  const { server, quota, adminToken } = await createGateway({ store, directory, port: await reserveFixturePort() });
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + server.address().port;
   const admin = route => fetch(base + '/admin/' + route, { method: 'POST', headers: { 'x-admin-token': adminToken }, body: '{"clientId":"B"}' });

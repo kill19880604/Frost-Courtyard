@@ -1,3 +1,4 @@
+import {bindFixtureLoopback,reserveFixturePort} from './test-loopback-ports.mjs';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -357,8 +358,7 @@ test('R4 + R2: unified QQ dispatch applies latest effective binding config and h
     const data = action === 'get_login_info' ? { user_id: '10001' } : { message_id: String(outgoing.length) };
     socket.send(JSON.stringify({ echo, status: 'ok', data }));
   }));
-  mock.listen(0, '127.0.0.1');
-  await once(mock, 'listening');
+  await bindFixtureLoopback(mock);
 
   const acpCalls = [];
   let failNextAcpCompact = false;
@@ -420,7 +420,7 @@ test('R4 + R2: unified QQ dispatch applies latest effective binding config and h
   let coordinator, url;
   const start = async () => {
     coordinator = startQQServer({
-      runtime, port: 0,
+      runtime, port: await reserveFixturePort(),
       backend: { mode: 'local', onebotUrl: `ws://127.0.0.1:${mock.address().port}/` },
       workspaceFile: path.join(base, 'workspace.json'),
       oneBotOptions: { retryMs: 20, timeoutMs: 700 },

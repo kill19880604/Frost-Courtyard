@@ -14,11 +14,11 @@ globalThis.fetch=stop;globalThis.WebSocket=stop;net.Socket.prototype.connect=sto
 if(fs.existsSync(path.join(root,'SillyTavern')))throw Error('Not a native-only program');
 for(const name of ['native-workspace/server','qq/server','gateway/server','drawing/references','drawing/reference-sources','adapters/frozen-openai-budget'])await import(toURL('tavern-kit/'+name+'.mjs'));
 const require=createRequire(toURL('tavern-kit/package.json'));
-const {imageSize}=require('image-size'),size=imageSize(fs.readFileSync(path.join(root,'extensions/courtyard-workspace/neko-emblem.png')));
+const {imageSize}=require('image-size'),{PNG}=require('pngjs'),image=fs.readFileSync(path.join(root,'extensions/courtyard-workspace/neko-emblem.png')),size=imageSize(image),decoded=PNG.sync.read(image);
 const parsed=require('cheerio').load('<article><h1>frost-cold-fixture</h1></article>')('article h1').text();
 const codec=require('tiktoken').get_encoding('o200k_base');let tokens;try{tokens=codec.encode('霜庭离线验证').length;}finally{codec.free();}
-if(!(size.width>0&&size.height>0&&tokens>0&&parsed==='frost-cold-fixture'))throw Error('Cold decoder/parser/WASM semantic test failed');
-console.log('FROST_NATIVE_COLD:'+JSON.stringify({modules:6,image:size,parser:parsed,tokens,stPresent:false}));
+if(!(size.width>0&&size.height>0&&decoded.width===size.width&&decoded.height===size.height&&decoded.data.length===decoded.width*decoded.height*4&&tokens>0&&parsed==='frost-cold-fixture'))throw Error('Cold decoder/parser/WASM semantic test failed');
+console.log('FROST_NATIVE_COLD:'+JSON.stringify({modules:6,image:size,decodedPng:{width:decoded.width,height:decoded.height,rgbaBytes:decoded.data.length},parser:parsed,tokens,stPresent:false}));
 `;
 export function coldNative(target,{node=process.execPath}={}){
  const root=fs.realpathSync.native(target),blocked=['SillyTavern','node_modules','extensions/courtyard-workspace/index.js','extensions/courtyard-workspace/qq-worker.js'];

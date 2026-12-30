@@ -1,4 +1,6 @@
 import {mountConnectionAdmin} from './connection-admin-panel.js';
+import {showNativeProvider,setNativePortraitMotion} from './native-material.js';
+import {applyNativeAppearance,mountNativeAppearanceControls} from './native-appearance.js';
 // Five real account pages. No legacy DOM, UI-only dummy values, implicit network calls, or automatic saves.
 const e=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const b=(label,fn)=>{const n=e('button',label);n.type='button';n.onclick=fn;return n;};
@@ -16,7 +18,7 @@ export async function showNativeSettings(ctx){
  const {host,api,say,alive,lock,openPage}=ctx;
  let state=await api('settings-read'),tab='connection',dirty=false,busy=false,disposed=false,clearDrag=()=>{};
  if(!alive())return;const setDirty=v=>{dirty=v;lock(dirty||busy);};
- const apply=()=>{if(themes[state.theme])document.body.dataset.cwProvider=state.theme;};
+ const apply=()=>{if(themes[state.theme])showNativeProvider(state.theme);setNativePortraitMotion(state.portraitMotion);applyNativeAppearance(state.appearance);};
  const controls=()=>{for(const n of host.querySelectorAll('[role=tab]')){n.disabled=busy||dirty;n.tabIndex=n.dataset.settingTab===tab?0:-1;}};
  async function select(key){if(busy||dirty||!alive())return;tab=key;render();host.querySelector('[aria-selected="true"]')?.focus();}
  function render(){
@@ -32,7 +34,7 @@ export async function showNativeSettings(ctx){
   pane.append(e('h2',names[tab]));
   if(tab==='worlds'||tab==='persona'){pane.append(e('p',tab==='worlds'?'搜索、编辑世界书，管理角色绑定。':'查看与编辑本账号已有的人设和身份。'),b('打开'+names[tab],()=>openPage(tab)));return;}
   const form=e('form'),v={};form.autocomplete='off';pane.append(form);
-  let sampling=false;
+  let sampling=false,appearance=null;
   if(tab==='connection'){
    pane.insertBefore(e('p','此处选择下次对话使用的现有连接与模型。保存不会登录、试发消息或产生费用。'),form);
    v.source=field(form,'source','连接',state.source,'text',[['','选择连接'],['work','ChatGPT Work（本机受管网关）'],['custom','已配置的兼容 API'],['deepseek','DeepSeek API'],['agy','Antigravity ACP']]);
@@ -47,7 +49,7 @@ export async function showNativeSettings(ctx){
    v.context=field(form,'context','上下文长度（token）',state.context,'number');v.context.required=true;v.context.min='65';v.context.max='2000000';v.context.step='1';
    v.output=field(form,'output','预留输出（token）',state.output,'number');v.output.required=true;v.output.min='1';v.output.step='1';
    sampling=state.supportsSampling;
-   if(sampling){v.temperature=field(form,'temperature','温度 (0–2)',state.temperature,'number');v.topP=field(form,'topP','Top P (0–1)',state.topP,'number');}
+   if(sampling){v.temperature=field(form,'temperature','温度 (0–2)',state.temperature,'number');v.topP=field(form,'topP','Top P (0–1)',state.topP,'number');v.temperature.min='0';v.temperature.max='2';v.temperature.dataset.cwRange='温度';v.temperature.dataset.cwRangeStep='.01';v.topP.min='0';v.topP.max='1';v.topP.dataset.cwRange='Top P';v.topP.dataset.cwRangeStep='.01';}
    form.append(e('p',sampling?'已填写的采样值随下一次 DeepSeek 请求发送。':'当前连接自行管理采样，本页只更改本机编排的输入／输出预算。'));
    form.append(e('h3','当前账号的对话工具'));
    v.webSearch=field(form,'webSearch','联网搜索',state.tools?.webSearch?'true':'false','text',[['false','关闭'],['true','允许受管安全搜索']]);
@@ -59,8 +61,10 @@ export async function showNativeSettings(ctx){
   }else{
    v.systemPrompt=field(form,'systemPrompt','系统提示词',state.systemPrompt,'textarea');
    v.systemTemplate=field(form,'systemTemplate','上下文模板（空白使用默认拼接）',state.systemTemplate,'textarea');
-   form.append(e('p','可用占位符：{{character}}、{{persona}}、{{system}}、{{user}}、{{char}}。不执行脚本或条件语句。旧版高级指令模板不会被改写。'));
+   form.append(e('p','可用占位符：{{character}}、{{persona}}、{{system}}、{{user}}、{{char}}、{{outlet::世界书出口名称}}。不执行脚本或条件语句。旧版高级指令模板不会被改写。'));
    v.exampleSeparator=field(form,'exampleSeparator','角色示例起始标记',state.exampleSeparator,'textarea');
+   v.portraitMotion=field(form,'portraitMotion','厂商立绘轻微动效',state.portraitMotion?'true':'false','text',[['false','关闭（保持静止）'],['true','启用']]);
+   appearance=mountNativeAppearanceControls(form,state.appearance);
   }
   if(tab==='connection'){
     const admin=e('div');pane.append(admin);
@@ -72,10 +76,13 @@ export async function showNativeSettings(ctx){
   actions.append(submit,cancel);form.append(actions,status);
   form.oninput=()=>{setDirty(true);controls();const admin=pane.querySelector(':scope > div:last-child');if(tab==='connection'&&admin)admin.inert=true;status.textContent='尚未保存；离开前请保存或放弃草稿。';};
   form.onsubmit=async ev=>{ev.preventDefault();if(busy||!alive())return;const patch={};
-   for(const [key,n] of Object.entries(v)){if(n.type==='number'){if(n.value===''){if(n.required){say('请填写数值。',true);return;}continue;}patch[key]=Number(n.value);}else patch[key]=key==='webSearch'?n.value==='true':n.value;}
+   for(const [key,n] of Object.entries(v)){if(n.type==='number'){if(n.value===''){if(n.required){say('请填写数值。',true);return;}continue;}patch[key]=Number(n.value);}else if(key==='portraitMotion'){if((n.value==='true')!==state.portraitMotion)patch[key]=n.value==='true';}else patch[key]=key==='webSearch'?n.value==='true':n.value;}
+   if(tab==='format'){for(const key of ['systemPrompt','systemTemplate','exampleSeparator'])if(patch[key]===(state[key]??''))delete patch[key];}
+   if(appearance){try{const changes=appearance.patch();if(Object.keys(changes).length)patch.appearance=changes;}catch(error){say(error.message,true);return;}}
+   if(!Object.keys(patch).length){setDirty(false);controls();say('没有需要保存的修改。');return;}
    busy=true;lock(true);form.inert=true;controls();try{const next=await api('settings-save',{revision:state.revision,section:tab,patch});if(!alive())return;
     state=next;busy=false;setDirty(false);render();say('已保存'+names[tab]+'；下次打开仍使用此版本。');
    }catch(error){if(alive()){status.textContent=error.message||'未保存，草稿仍在。';say(status.textContent,true);}}finally{busy=false;if(alive()){form.inert=false;lock(dirty);controls();}}};
  }
- render();return ()=>{disposed=true;clearDrag();};
+ render();return ()=>{disposed=true;clearDrag();applyNativeAppearance(state.appearance);};
 }

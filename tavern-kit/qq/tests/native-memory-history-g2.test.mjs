@@ -64,6 +64,15 @@ test('S0 QQ current and historical data attachment has exact scope/metadata; gen
  // Removal/retention never redownloads or promotes a missing attachment to complete.
  fs.unlinkSync(x.file);assert.throws(()=>buildNativeQQHistory({...opts,rows,job:{id:'current',kind:'group'},allowHistoryImages:true}),/附件路径/);
 });
+test('explicit saved legacy QQ association preserves original images and new-image history without changing model scope',t=>{
+ const x=attachment(t),scope=direct,alias=group.conversationId,job={id:'current',kind:'private',binding:{id:direct.conversationId,account:direct.accountId,character:direct.roleId,legacyHistoryId:alias}};
+ const folder=path.join(x.storage,'Library','Images','QQ','qq-incoming',direct.accountId,direct.conversationId),name='b'.repeat(36)+'.png';fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,name),png);
+ const current={...x.item,url:'/user/images/qq-incoming/'+direct.accountId+'/'+direct.conversationId+'/'+name},rows=[{role:'user',jobId:'past',text:'原先已关联图与新图',imageCount:2,inputMedia:[x.item,current],mediaStatus:{expected:2,missing:0}},{role:'user',jobId:'current',text:'继续'}];
+ const opts={scope,rows,job,allowHistoryImages:true,dataRoot:x.dataRoot,storageRoot:x.storage};assert.equal(buildNativeQQHistory(opts).history[0].content.filter(x=>x.type==='image_url').length,2);
+ assert.throws(()=>buildNativeQQHistory({...opts,job:{...job,binding:{...job.binding,legacyHistoryId:undefined}}}),/附件来源/);
+ assert.throws(()=>buildNativeQQHistory({...opts,job:{...job,binding:{...job.binding,account:'10002'}}}),/旧历史关联/);
+ assert.throws(()=>buildNativeQQHistory({...opts,allowHistoryImages:false}),/视觉合同/);
+});
 test('history from another QQ binding or a historical media route without capability stays closed',t=>{
  const x=attachment(t),opts={scope:direct,dataRoot:x.dataRoot,storageRoot:x.storage};
  assert.throws(()=>readScopedNativeQQImages({...opts,items:[x.item],expected:1}),/附件/);

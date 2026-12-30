@@ -3,10 +3,7 @@ import { drawingVision } from './connection-state.js';
 import { completeDrawing } from './drawing-model.js';
 import { CHAT_IMAGE_BYTES, CHAT_IMAGE_COUNT } from '/scripts/vision-input.js';
 import { BRIDGE, bridge, bridgeHeaders, withBridgeToken } from './bridge-client.js';
-
-const sites = { pixiv: 'Pixiv', danbooru: 'Danbooru', safebooru: 'Safebooru', artstation: 'ArtStation', local: '本地图' };
-const tagSites = ['danbooru', 'safebooru'];
-const fields = [['character', '角色标签'], ['artist', '画师标签'], ['outfit', '服装标签'], ['pose', '姿势标签']];
+import {referenceSiteLabels as sites,referenceTagSiteIds as tagSites,referenceTagFields as fields,referenceFilterMarkup} from './drawing-reference-manual.js';
 const explicitOffline = /(?:不要|请勿|不用|无需|禁止|别)(?:再)?\s*(?:联网|上网|搜索|查资料)|\b(?:do not|don't) (?:search|browse)\b/i;
 const endpoints = '/api/drawing/references/';
 const referenceLimit = Math.min(6, CHAT_IMAGE_COUNT || 6);
@@ -65,12 +62,7 @@ export function setupDrawingReferences({ panel, button, brief, changed }) {
             <ol class="cw-drawing-ref-picked" aria-label="已选识图参考图" hidden></ol>
             <details class="cw-drawing-ref-search" hidden>
                 <summary>查找参考图</summary>
-                <label>角色、作品或作品链接<input type="text" class="cw-drawing-ref-query" maxlength="240" placeholder="输入角色名、作品名、英文名或粘贴图站链接"></label>
-                <div class="cw-drawing-ref-sites" role="group" aria-label="参考图网站">${Object.entries(sites).filter(([key]) => key !== 'local').map(([key, name]) =>
-                    '<label class="cw-check"><input type="checkbox" value="' + key + '" checked><span class="cw-check-mark" aria-hidden="true"></span>' + name + '</label>').join('')}</div>
-                <details class="cw-drawing-ref-tags"><summary>Danbooru / Safebooru 交叉标签</summary>
-                    <div>${fields.map(([key, label]) => '<label>' + label + '<input type="text" data-tag="' + key + '" maxlength="95"></label>').join('')}</div>
-                </details>
+                ${referenceFilterMarkup({maxLength:240})}
                 <div class="cw-drawing-discussion-actions cw-drawing-ref-search-actions"></div>
                 <p class="cw-drawing-ref-search-status" role="status" hidden></p>
                 <div class="cw-drawing-ref-results" aria-label="参考图搜索结果"></div>

@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';
 import http from 'node:http';import {once} from 'node:events';import {spawn} from 'node:child_process';import readline from 'node:readline';import {fileURLToPath} from 'node:url';import {randomBytes} from 'node:crypto';
 import {nativeQQLogin} from '../native-qq-login.mjs';import {createNativeQQBackplane,createNativeQQLink} from '../../adapters/native-qq-link.mjs';
@@ -27,7 +28,7 @@ test('protected bridge link sends only the explicit scoped open-control action; 
   if(req.headers['x-frost-native-backend']!==grant.token||req.headers['x-frost-native-run']!==grant.runId){res.writeHead(403);res.end();return;}
   res.setHeader('content-type','application/json');res.end(JSON.stringify({appIdentity:'frost-native-bridge',protocol:1,runId:grant.runId,synthetic:false}));return;}
   if(!await qq.handle(req,res)){res.writeHead(404);res.end();}
- });server.listen(0,'127.0.0.1');await once(server,'listening');
+ });await bindFixtureLoopback(server);
  t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
  const port=server.address().port,link=createNativeQQLink({grant,port,synthetic:false});
  const state=await link.loginState(owner);assert.equal(state.canOpenControl,true);assert.equal(state.controlUrl,'');assert.equal(calls,1);

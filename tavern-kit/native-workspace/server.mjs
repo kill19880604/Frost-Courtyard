@@ -7,6 +7,7 @@ import {takeNativeBackendGrant,createNativeAcpLink} from '../adapters/native-acp
 import {resolveTavernPaths} from '../config/paths.mjs';
 import {libraryRoutes,nativeCap} from './library-actions.mjs';
 import {createNativeReadonlyRepository} from './repository.mjs';
+import {createNativeStt} from './native-stt.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const assetsRoot=path.join(root,'extensions','courtyard-workspace');
@@ -17,6 +18,23 @@ const assets=new Map([
     ['/native/qq-panel.js',['native-workspace/qq-panel.js','text/javascript; charset=utf-8']],
     ['/native/media-panel.js',['native-workspace/media-panel.js','text/javascript; charset=utf-8']],
     ['/native/tools.css',['native-workspace/tools.css','text/css; charset=utf-8']],
+    ['/native/k2-panel.js',['native-workspace/k2-panel.js','text/javascript; charset=utf-8']],
+    ['/native/k2-panel.css',['native-workspace/k2-panel.css','text/css; charset=utf-8']],
+    ['/native/drawing-k2-view.js',['drawing-k2-view.js','text/javascript; charset=utf-8']],
+    ['/native/lora-management-panel.js',['native-workspace/lora-management-panel.js','text/javascript; charset=utf-8']],
+    ['/native/lora-management.css',['native-workspace/lora-management.css','text/css; charset=utf-8']],
+    ['/native/drawing-lora-panel-core.js',['drawing-lora-panel-core.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-read-state.js',['drawing-read-state.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-catalog.js',['drawing-catalog.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-motifs.js',['drawing-motifs.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-conflicts.js',['drawing-conflicts.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-migration.js',['drawing-migration.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-preferences.js',['drawing-preferences.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-review-panel.js',['native-workspace/drawing-review-panel.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-discussion-panel.js',['native-workspace/drawing-discussion-panel.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-reference-manual.js',['drawing-reference-manual.js','text/javascript; charset=utf-8']],
+    ['/native/drawing-reference.css',['native-workspace/drawing-reference.css','text/css; charset=utf-8']],
+    ['/native/drawing-archive-panel.js',['native-workspace/drawing-archive-panel.js','text/javascript; charset=utf-8']],
     ['/native/tools-panel.js',['native-workspace/tools-panel.js','text/javascript; charset=utf-8']],
     ['/native/settings.css',['native-workspace/settings.css','text/css; charset=utf-8']],
     ['/native/history-panel.js',['native-workspace/history-panel.js','text/javascript; charset=utf-8']],
@@ -25,6 +43,50 @@ const assets=new Map([
     ['/native/settings-tab-drag.js',['native-workspace/settings-tab-drag.js','text/javascript; charset=utf-8']],
     ['/native/library-panel.js',['native-workspace/library-panel.js','text/javascript; charset=utf-8']],
     ['/native/style.css',['native-workspace/style.css','text/css; charset=utf-8']],
+    ['/native/native-material.js',['native-workspace/native-material.js','text/javascript; charset=utf-8']],
+    ['/native/native-material.css',['native-workspace/native-material.css','text/css; charset=utf-8']],
+    ['/native/native-appearance.js',['native-workspace/native-appearance.js','text/javascript; charset=utf-8']],
+    ['/native/native-appearance.css',['native-workspace/native-appearance.css','text/css; charset=utf-8']],
+    ['/native/native-commands.js',['native-workspace/native-commands.js','text/javascript; charset=utf-8']],
+    ['/native/command-palette.js',['command-palette.js','text/javascript; charset=utf-8']],
+    ['/native/conversation-commands.js',['conversation-commands.js','text/javascript; charset=utf-8']],
+    ['/native/native-conversation-command.js',['native-conversation-command.js','text/javascript; charset=utf-8']],
+    ['/native/chat-header-panel.js',['native-workspace/chat-header-panel.js','text/javascript; charset=utf-8']],
+    ['/native/model-catalog.js',['model-catalog.js','text/javascript; charset=utf-8']],
+    ['/native/command-filter.js',['command-filter.js','text/javascript; charset=utf-8']],
+    ['/native/layers.js',['layers.js','text/javascript; charset=utf-8']],
+    ['/native/motion.js',['motion.js','text/javascript; charset=utf-8']],
+    ['/native/native-surface-motion.js',['native-workspace/native-surface-motion.js','text/javascript; charset=utf-8']],
+    ['/native/native-surface-motion.css',['native-workspace/native-surface-motion.css','text/css; charset=utf-8']],
+    ['/native/glass-optics.js',['glass-optics.js','text/javascript; charset=utf-8']],
+    ['/native/glass-optics-worker.js',['glass-optics-worker.js','text/javascript; charset=utf-8']],
+    ['/native/liquid-controls.js',['liquid-controls.js','text/javascript; charset=utf-8']],
+    ['/native/vendor/liquid-glass.js',['vendor/liquid-glass.js','text/javascript; charset=utf-8']],
+    ['/native/provider-emblem.js',['provider-emblem.js','text/javascript; charset=utf-8']],
+    ['/native/emblem-motion.js',['emblem-motion.js','text/javascript; charset=utf-8']],
+    ['/native/emblem-optics.webp',['emblem-optics.webp','image/webp']],
+    ['/native/worldbook-keywords.js',['worldbook-keywords.js','text/javascript; charset=utf-8']],
+    ['/native/world-binding-panel.js',['native-workspace/world-binding-panel.js','text/javascript; charset=utf-8']],
+    ['/native/world-management-panel.js',['native-workspace/world-management-panel.js','text/javascript; charset=utf-8']],
+    ['/native/first-run.js',['first-run.js','text/javascript; charset=utf-8']],
+    ['/native/first-run.css',['native-workspace/first-run.css','text/css; charset=utf-8']],
+    ['/native/voice-panel.js',['native-workspace/voice-panel.js','text/javascript; charset=utf-8']],
+    ['/native/native-speech-input.js',['native-workspace/native-speech-input.js','text/javascript; charset=utf-8']],
+    ['/native/native-speech-capture-worklet.js',['native-workspace/native-speech-capture-worklet.js','text/javascript; charset=utf-8']],
+    ['/native/voice-panel.css',['native-workspace/voice-panel.css','text/css; charset=utf-8']],
+    ['/native/speech-input.js',['speech-input.js','text/javascript; charset=utf-8']],
+    ['/native/voice-requests.js',['voice-requests.js','text/javascript; charset=utf-8']],
+    ['/native/request-intent.js',['request-intent.js','text/javascript; charset=utf-8']],
+    ['/native/comparison-panel.js',['native-workspace/comparison-panel.js','text/javascript; charset=utf-8']],
+    ['/native/memory-docs-panel.js',['native-workspace/memory-docs-panel.js','text/javascript; charset=utf-8']],
+    ['/native/maintenance-panel.js',['native-workspace/maintenance-panel.js','text/javascript; charset=utf-8']],
+    ['/native/maintenance-panel.css',['native-workspace/maintenance-panel.css','text/css; charset=utf-8']],
+    ['/native/task-runtime-panel.js',['task-runtime-panel.js','text/javascript; charset=utf-8']],
+    ['/native/model-manager-panel.js',['model-manager-panel.js','text/javascript; charset=utf-8']],
+    ['/native/space-cleanup-panel.js',['space-cleanup-panel.js','text/javascript; charset=utf-8']],
+    ['/native/diagnostics-render.js',['diagnostics-render.js','text/javascript; charset=utf-8']],
+    ['/native/list-rows.js',['list-rows.js','text/javascript; charset=utf-8']],
+    ['/native/presets-panel.js',['native-workspace/presets-panel.js','text/javascript; charset=utf-8']],
     ['/native/icons.js',['icons.js','text/javascript; charset=utf-8']],
     ['/native/modal.js',['modal.js','text/javascript; charset=utf-8']],
     ['/native/desktop-shell.js',['desktop-shell.js','text/javascript; charset=utf-8']],
@@ -53,7 +115,7 @@ async function bodyOf(req,max=16384){
     catch{error(400,'invalid-json','请求格式无效。');}
 }
 function cookie(req,name){return String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)??'';}
-export function createNativeWorkspaceServer({repository,bootToken,probeToken,shutdownToken,runId,assetDirectory=assetsRoot,onShutdown=()=>{},fixtureTurns=null,ownedTurns=null}){
+export function createNativeWorkspaceServer({repository,bootToken,probeToken,shutdownToken,runId,assetDirectory=assetsRoot,onShutdown=()=>{},fixtureTurns=null,ownedTurns=null,speechInput=createNativeStt()}){
     if(!repository||!secretFormat.test(bootToken)||!secretFormat.test(probeToken)||!secretFormat.test(shutdownToken)||new Set([bootToken,probeToken,shutdownToken]).size!==3)
         throw Error('Native workspace launch credentials invalid.');
     const turnDriver=ownedTurns??fixtureTurns;
@@ -84,17 +146,24 @@ export function createNativeWorkspaceServer({repository,bootToken,probeToken,shu
             if(!name.startsWith('/native-api/')||req.method!=='POST')error(404,'route-unavailable','此只读模式不提供该入口或写操作。');
             if(req.headers.origin!==origin||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')
                 error(403,'origin-denied','拒绝其他来源。');
-            const short=name.slice('/native-api/'.length),libraryAction=Object.hasOwn(libraryRoutes,short);
+            const short=name.slice('/native-api/'.length),libraryAction=Object.hasOwn(libraryRoutes,short),speechAction=['voice-input-status','voice-input-transcribe'].includes(short);
+            if(speechAction&&(!repository.writes||!session?.bootstrapped||!equal(cookie(req,'frost_native'),session.cookie)||!equal(req.headers['x-frost-native-session'],session.proof)))error(401,'session-denied','需要本次已初始化的窗口授权。');
             if(libraryAction){
                 if(!repository.library)error(404,'route-unavailable','只读模式不提供资料管理入口。');
                 if(!session?.bootstrapped||!equal(cookie(req,'frost_native'),session.cookie)||!equal(req.headers['x-frost-native-session'],session.proof))error(401,'session-denied','需要本次已初始化的窗口授权。');
             }
             if(short==='turn-start'&&(!repository.writes||!session?.bootstrapped||!equal(cookie(req,'frost_native'),session.cookie)||!equal(req.headers['x-frost-native-session'],session.proof)))error(401,'session-denied','需要本次已初始化的窗口授权。');
-            const body=await bodyOf(req,short==='turn-start'?18*1024*1024:libraryAction?nativeCap(short):repository.writes?1024*1024:16384);
+            const body=await bodyOf(req,short==='voice-input-transcribe'?1400000:short==='turn-start'?18*1024*1024:libraryAction?nativeCap(short):repository.writes?1024*1024:16384);
             // Body account is a compare guard. Repository was fixed before HTTP startup.
             if(body.version!==1||body.account!=='default-user')error(403,'account-denied','此窗口只允许固定的合成账号。');
+            if(speechAction){
+                const fields=short==='voice-input-status'?[]:['audio'];if(Object.keys(body).some(k=>!['version','account',...fields].includes(k)))error(400,'unexpected-request-field','语音识别包含未知参数。');
+                const ctl=new AbortController();res.once('close',()=>{if(!res.writableEnded)ctl.abort();});
+                const data=short==='voice-input-status'?await speechInput.status():await speechInput.recognize(body.audio,ctl.signal);
+                return reply(res,200,{version:1,account:'default-user',data});
+            }
             const schema={
-                '/native-api/session':['ticket'],'/native-api/bootstrap':[],'/native-api/role':['roleId'],
+                '/native-api/session':['ticket'],'/native-api/bootstrap':[],'/native-api/first-run-save':['avatarId','revision','name','language'],'/native-api/role':['roleId'],
                 '/native-api/history-list':['roleId'],'/native-api/history-window':['roleId','historyId','revision','end','limit'],
                 '/native-api/persona':[],'/native-api/worldbook':['roleId'],
                 '/native-api/chat-create':['roleId','operationId','createdAt'],
@@ -102,11 +171,13 @@ export function createNativeWorkspaceServer({repository,bootToken,probeToken,shu
                 '/native-api/message-save':['roleId','historyId','editToken','text','saveAs','operationId'],
                 '/native-api/message-cancel':['roleId','historyId','editToken'],
                 '/native-api/draft-get':['roleId','historyId'],'/native-api/draft-put':['roleId','historyId','text','operationId','revision'],
-                '/native-api/turn-start':['groupId','groupRevision','roleId','historyId','revision','requestId','userText','createdAt','images'],'/native-api/turn-cancel':['groupId','roleId','historyId','requestId'],
+                '/native-api/connection-check':['settingsRevision','confirmed'],
+                '/native-api/turn-start':['groupId','groupRevision','roleId','historyId','revision','requestId','userText','createdAt','images','regenerateLine','citationToken','turnPresetId','turnPresetRevision','personaSelection'],'/native-api/turn-cancel':['groupId','roleId','historyId','requestId'],
             };
             if(libraryAction){
                 if(Object.keys(body).some(k=>!['version','account',...libraryRoutes[short]].includes(k)))error(400,'unexpected-request-field','操作包含未知参数。');
-                const data=await repository.library(short,body);
+                const ctl=short.startsWith('tools-reference-')?new AbortController():null;if(ctl)res.once('close',()=>{if(!res.writableEnded)ctl.abort();});
+                const data=await repository.library(short,body,ctl?.signal);
                 if(short==='media-bytes'||short==='history-media-bytes'){
                     res.setHeader('Content-Type',data.mime);res.setHeader('Content-Length',data.bytes.length);return res.end(data.bytes);
                 }
@@ -125,7 +196,10 @@ export function createNativeWorkspaceServer({repository,bootToken,probeToken,shu
             if(!session||!equal(cookie(req,'frost_native'),session.cookie)||!equal(req.headers['x-frost-native-session'],session.proof))
                 error(401,'session-denied','启动会话已失效，请重新启动合成候选。');
             if(Object.hasOwn(schema,name)&&['/native-api/chat-create','/native-api/message-edit','/native-api/message-save','/native-api/message-cancel','/native-api/draft-get','/native-api/draft-put'].includes(name)&&!repository.writes)error(404,'route-unavailable','只读候选不会写入原位资料。');
-            if(name!=='/native-api/bootstrap'&&!session.bootstrapped)error(409,'profile-not-ready','当前原位账号尚未通过启动资料校验。');
+            if(name==='/native-api/first-run-save'){
+                if(!repository.onboarding||!session.onboarding)error(409,'profile-not-ready','当前窗口没有待首次设置的原位身份。');
+                if(body.avatarId!==session.onboarding.avatarId||body.revision!==session.onboarding.revision)error(409,'profile-changed','首次设置资料发生变化，请重新读取。');
+            }else if(name!=='/native-api/bootstrap'&&!session.bootstrapped)error(409,'profile-not-ready','当前原位账号尚未通过启动资料校验。');
             const roleId=()=>requireText(body.roleId,'角色');
             const historyId=()=>requireText(body.historyId,'历史');
             let data;
@@ -133,7 +207,9 @@ export function createNativeWorkspaceServer({repository,bootToken,probeToken,shu
                 if(!turnDriver)error(404,'generation-disabled','本机没有配置可用的模型服务。');
                 if(body.images!==undefined&&!ownedTurns)error(422,'native-images-disabled','仅自有已验证模型通道支持当前图片输入。');
                 if(body.groupId!==undefined&&!ownedTurns)error(404,'native-group-disabled','仅自有运行通道支持群角色生成。');
-                const input={...(body.groupId!==undefined?{groupId:body.groupId,groupRevision:body.groupRevision}:{}),roleId:roleId(),historyId:historyId(),revision:body.revision,requestId:requireText(body.requestId,'请求'),userText:body.userText,createdAt:body.createdAt,...(body.images!==undefined?{images:body.images}:{})};
+                if(body.regenerateLine!==undefined&&!ownedTurns)error(422,'native-regenerate-disabled','仅自有实际模型通道支持重生成。');
+                if(!ownedTurns&&(body.citationToken!==undefined||body.turnPresetId!==undefined||body.turnPresetRevision!==undefined||body.personaSelection!==undefined))error(422,'native-scope-disabled','当前通道不能应用核验的资料或预设。');
+                const input={...(body.groupId!==undefined?{groupId:body.groupId,groupRevision:body.groupRevision}:{}),roleId:roleId(),historyId:historyId(),revision:body.revision,requestId:requireText(body.requestId,'请求'),userText:body.userText,createdAt:body.createdAt,...(body.images!==undefined?{images:body.images}:{}),...(body.regenerateLine!==undefined?{regenerateLine:body.regenerateLine}:{}),...(body.citationToken!==undefined?{citationToken:body.citationToken}:{}),...(body.turnPresetId!==undefined?{turnPresetId:body.turnPresetId}:{}),...(body.turnPresetRevision!==undefined?{turnPresetRevision:body.turnPresetRevision}:{}),...(body.personaSelection!==undefined?{personaSelection:body.personaSelection}:{})};
                 res.statusCode=200;res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');res.flushHeaders();
                 const emit=event=>{if(!res.destroyed)res.write(JSON.stringify(event)+'\n');};
                 res.once('close',()=>{if(!res.writableEnded)turnDriver.cancel(input);});
@@ -143,9 +219,11 @@ export function createNativeWorkspaceServer({repository,bootToken,probeToken,shu
                 return;
             }
             switch(name){
+                case '/native-api/connection-check':if(!ownedTurns?.checkConnection||!repository.writes)error(404,'connection-disabled','当前宿主未提供已批准的连接检查。');data=await ownedTurns.checkConnection(body);break;
                 case '/native-api/draft-get':data=repository.draftStore.get(body);break;
                 case '/native-api/draft-put':data=repository.draftStore.save(body);break;
-                case '/native-api/bootstrap':data={...repository.bootstrap(),fixtureGenerationEnabled:!!fixtureTurns,ownedGenerationEnabled:!!ownedTurns?.available};session.bootstrapped=true;break;
+                case '/native-api/bootstrap':data={...repository.bootstrap(),fixtureGenerationEnabled:!!fixtureTurns,ownedGenerationEnabled:!!ownedTurns?.available};session.onboarding=data.onboarding?{avatarId:data.onboarding.avatarId,revision:data.onboarding.revision}:null;session.bootstrapped=!data.onboarding;break;
+                case '/native-api/first-run-save':data=repository.onboarding.save(body);break;
                 case '/native-api/role':data=repository.role(roleId());break;
                 case '/native-api/history-list':data=repository.historyList(roleId());break;
                 case '/native-api/history-window':data=await repository.historyWindow(roleId(),historyId(),{revision:body.revision,end:body.end,limit:body.limit});break;
@@ -166,7 +244,7 @@ export function createNativeWorkspaceServer({repository,bootToken,probeToken,shu
             return reply(res,status,{error:e.code??'native-read-failed',message:status===500?'原资料读取失败，未写入任何资料。':e.message});
         }
     });
-    server.requestTimeout=30000;server.headersTimeout=10000;return server;
+    server.requestTimeout=30000;server.headersTimeout=10000;server.once('close',()=>speechInput.close());return server;
 }
 export async function startManagedNativeWorkspace(env=process.env){
     const grant=takeNativeBackendGrant(env);
@@ -178,17 +256,23 @@ export async function startManagedNativeWorkspace(env=process.env){
     if(!synthetic&&[env.FROST_NATIVE_FIXTURE_PROVIDER_PORT,env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT].some(v=>v!==undefined))throw Error('Synthetic transport cannot run with a production profile.');
     if(grant&&!normal)throw Error('The native backend grant cannot be used for an older slot.');
     const mediaLink=grant?(await import('../adapters/native-media-link.mjs')).createNativeMediaLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const mediaTrashLink=grant?(await import('../adapters/native-media-trash-link.mjs')).createNativeMediaTrashLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const maintenanceLink=grant?(await import('../adapters/native-maintenance-link.mjs')).createNativeMaintenanceLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const voiceProfileLink=grant?(await import('../adapters/native-voice-profile-link.mjs')).createNativeVoiceProfileLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const memoryDocsLink=grant?(await import('../adapters/native-memory-docs-link.mjs')).createNativeMemoryDocsLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const presetLink=grant?(await import('../adapters/native-preset-link.mjs')).createNativePresetLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
     const qqLink=grant?(await import('../adapters/native-qq-link.mjs')).createNativeQQLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
     const providerAdminLink=grant?(await import('../adapters/native-provider-admin-link.mjs')).createNativeProviderAdminLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
+    const drawingReferenceLink=grant?(await import('../adapters/native-drawing-reference-link.mjs')).createNativeDrawingReferenceLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
     let fixtureTurns=null,ownedTurns=null;
-    const repository=createNativeReadonlyRepository(paths,{mediaLink,qqLink,providerAdminLink,drawingWriter:()=>ownedTurns?.available?ownedTurns.drawingWriter:null,writeEnabled:normal||synthetic&&env.FROST_NATIVE_WRITE==='1'});
+    const repository=createNativeReadonlyRepository(paths,{mediaLink,mediaTrashLink,maintenanceLink,voiceProfileLink,memoryDocsLink,presetLink,qqLink,providerAdminLink,drawingReferenceLink,drawingWriter:()=>ownedTurns?.available?ownedTurns.drawingWriter:null,writeEnabled:normal||synthetic&&env.FROST_NATIVE_WRITE==='1'});
     const acp=grant?createNativeAcpLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
     const toolsLink=grant?(await import('../adapters/native-web-tool-link.mjs')).createNativeWebToolLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic}):null;
     const work=grant?createNativeAcpLink({grant,port:Number(env.TAVERN_BRIDGE_PORT),synthetic,source:'work'}):null;
     if(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined||normal&&env.FROST_NATIVE_FIXTURE_PROVIDER_PORT===undefined){
         if(!repository.writes||env.FROST_NATIVE_FIXTURE_PROVIDER_PORT!==undefined)throw Error('Select only one explicitly scoped chat provider.');
         const {createOwnedNativeTurns}=await import('./owned-turns.mjs');
-        ownedTurns=createOwnedNativeTurns(repository,{synthetic,acp,work,toolsLink,loopbackPort:env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined?Number(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT):null});
+        ownedTurns=createOwnedNativeTurns(repository,{synthetic,acp,work,toolsLink,memoryDocsLink,presetLink,loopbackPort:env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT!==undefined?Number(env.FROST_NATIVE_OWNED_TEST_PROVIDER_PORT):null});
     }else if(env.FROST_NATIVE_FIXTURE_PROVIDER_PORT!==undefined){
         if(!repository.writes)throw Error('Fixture generation requires the explicit synthetic write mode.');
         const {createNativeFixtureTurns}=await import('./fixture-turns.mjs');
@@ -196,7 +280,8 @@ export async function startManagedNativeWorkspace(env=process.env){
     }
     const port=Number(env.TAVERN_WEB_PORT);
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Native workspace port invalid.');
-    const server=createNativeWorkspaceServer({repository,bootToken:env.FROST_NATIVE_BOOT_TOKEN,probeToken:env.FROST_NATIVE_PROBE_TOKEN,shutdownToken:env.TAVERN_SHUTDOWN_TOKEN,runId:env.TAVERN_RUN_ID,onShutdown:()=>process.exit(0),fixtureTurns,ownedTurns});
+    const speechInput=createNativeStt({enabled:normal&&!synthetic||synthetic&&env.FROST_NATIVE_STT_FIXTURE==='windows-system-synthetic'});
+    const server=createNativeWorkspaceServer({repository,bootToken:env.FROST_NATIVE_BOOT_TOKEN,probeToken:env.FROST_NATIVE_PROBE_TOKEN,shutdownToken:env.TAVERN_SHUTDOWN_TOKEN,runId:env.TAVERN_RUN_ID,onShutdown:()=>process.exit(0),fixtureTurns,ownedTurns,speechInput});
     server.listen(port,'127.0.0.1',()=>console.log('Frost native readonly workspace ready.'));
     return server;
 }

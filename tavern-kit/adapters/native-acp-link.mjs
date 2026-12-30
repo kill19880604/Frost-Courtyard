@@ -42,7 +42,7 @@ export function createNativeAcpBackplane({grant,synthetic,getService,readSelecte
  const purge=()=>{for(const t of tickets.values())if(t.expires<now())stop(t);};
  function assertSelection(t){
   t.controller.signal.throwIfAborted();t.account.signal.throwIfAborted();
-  const c=readSelected(t.scope);checkPreset(c,t.modelId,t.effort,source);
+  const c=readSelected(t.selectionScope??t.scope,t.presetId);checkPreset(c,t.modelId,t.effort,source);
   if(c.revision!==t.revision)throw fail('生成期间所选连接或资料修订已变化。');
  }
  async function handle(req,res){
@@ -56,14 +56,14 @@ export function createNativeAcpBackplane({grant,synthetic,getService,readSelecte
    if(req.headers['x-frost-native-run']!==grant.runId)throw fail('启动代次不匹配。',409);
    const op=route.slice(base.length),b=await bodyOf(req,op==='stream'?20*1024*1024:6144);
    if(op==='admit'){
-    if(!exact(b,['scope','modelId','effort']))throw fail('非法后台准入参数。',400);
-    const scope=webScope(b.scope),effort=b.effort||'auto',pres=readSelected(scope);checkPreset(pres,b.modelId,effort,source);
+    if(!exact(b,['scope','modelId','effort','presetId','selectionScope'])||b.presetId!==undefined&&!okId(b.presetId))throw fail('非法后台准入参数。',400);
+    const scope=webScope(b.scope),selectionScope=b.selectionScope===undefined?undefined:webScope(b.selectionScope);if(selectionScope&&(scope.actorId!=='drawing-writer'||selectionScope.actorId==='drawing-writer'))throw fail('写词和聊天资料范围未分离。',403);const effort=b.effort||'auto',pres=readSelected(selectionScope??scope,b.presetId);checkPreset(pres,b.modelId,effort,source);
     const svc=await getService();if(!svc?.runNativeTurn||!svc.quota?.captureAccount)throw fail('本机没有通过核验的 ACP 引擎或合成对端。',503);
     const account=await svc.quota.captureAccount();
     if(!account?.signal||account.generation==null)throw fail('AGY 未提供可固定的当前账号，未调用。',503);account.signal.throwIfAborted();
     if(tickets.size>=32)throw fail('后台并发准入已满。',429);
     const ticket=randomBytes(32).toString('hex');
-    tickets.set(ticket,{ticket,scope,modelId:b.modelId,effort,revision:pres.revision,outputLimit:pres.output,account,svc,expires:now()+60_000,used:false,controller:new AbortController()});
+    tickets.set(ticket,{ticket,scope,selectionScope,modelId:b.modelId,effort,presetId:b.presetId,revision:pres.revision,outputLimit:pres.output,account,svc,expires:now()+60_000,used:false,controller:new AbortController()});
     json(res,200,{ticket,generation:account.generation,runId:grant.runId});return true;
    }
    if(!b||typeof b.ticket!=='string'||!/^[a-f0-9]{64}$/.test(b.ticket))throw fail('无效后台会话。',403);
@@ -82,7 +82,7 @@ export function createNativeAcpBackplane({grant,synthetic,getService,readSelecte
    try{
     res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.flushHeaders();
     const s=t.scope,kind=webKind(s),keys=nativeAgyKeys(s,kind);let total=0;let toolPort;
-    if(b.toolTicket!==undefined){if(!secure(b.toolTicket,b.toolTicket)||typeof resolveToolPort!=='function'||source==='agy'&&synthetic)throw fail('当前模型没有已验证工具合同。',422);toolPort=resolveToolPort(b.toolTicket,s,b.requestId);if(!toolPort)throw fail('本轮工具端口未授权。',403);toolPort.assertScope(s);}
+    if(b.toolTicket!==undefined){if(s.actorId==='drawing-writer'||!secure(b.toolTicket,b.toolTicket)||typeof resolveToolPort!=='function'||source==='agy'&&synthetic)throw fail('当前模型没有已验证工具合同。',422);toolPort=resolveToolPort(b.toolTicket,s,b.requestId);if(!toolPort)throw fail('本轮工具端口未授权。',403);toolPort.assertScope(s);}
     if(b.webSearch===true&&!toolPort)throw fail('本轮未授权公开检索。',403);
     const result=await t.svc.runNativeTurn({turnScope:s,nativeFormat:'frost-native-v1',currentMessageIndex:b.currentMessageIndex,messages:b.messages,
      scope:keys.diskScope,sessionKey:keys.sessionKey,modelId:t.modelId,effort:t.effort,channel:'web',kind,
@@ -116,7 +116,7 @@ export function createNativeAcpLink({grant,port,synthetic,fetcher=fetch,source='
    const lease=leases.get(a.accountRef),scope=webScope(a.scope);
    if(!lease||!isDeepStrictEqual(scope,lease.scope)||a.modelId!==lease.modelId)throw fail('网页会话未获本机 ACP 授权。',403);
    lease.assertCurrent();await verify(a.signal);
-   const effort=a.effort||'auto',receipt=await (await send('admit',{scope,modelId:a.modelId,effort},a.signal)).json();
+   const effort=a.effort||'auto',receipt=await (await send('admit',{scope,modelId:a.modelId,effort,...(lease.presetId?{presetId:lease.presetId}:{}),...(lease.selectionScope?{selectionScope:lease.selectionScope}:{})},a.signal)).json();
    if(!secure(receipt.ticket,receipt.ticket)||receipt.runId!==grant.runId||receipt.generation==null)throw fail('本轮 ACP 准入回执无效。');
    lease.ticket=receipt.ticket;
    const check=()=>{a.signal?.throwIfAborted();if(!leases.has(a.accountRef))throw fail('网页会话已释放。');lease.assertCurrent();};
@@ -141,9 +141,9 @@ export function createNativeAcpLink({grant,port,synthetic,fetcher=fetch,source='
   },
   async *generate(turn){const a=await provider.admit(turn);yield* a.generate(turn);}
  });
- return {get:key=>key===id?provider:null,allocate({scope,source,modelId,assertCurrent=()=>{}}){
-  if((source==='agy'?'agy-native':source==='work'?'work-native':null)!==id||!text(modelId,256)||leases.size>=32)throw fail('未批准这次模型请求或并发已满。');
-  const ref=randomBytes(32).toString('hex'),l={scope:webScope(scope),modelId,assertCurrent};assertCurrent();leases.set(ref,l);
+ return {get:key=>key===id?provider:null,allocate({scope,source,modelId,presetId,selectionScope,assertCurrent=()=>{}}){
+  if((source==='agy'?'agy-native':source==='work'?'work-native':null)!==id||!text(modelId,256)||presetId!==undefined&&!okId(presetId)||leases.size>=32)throw fail('未批准这次模型请求或并发已满。');
+  const ref=randomBytes(32).toString('hex'),l={scope:webScope(scope),modelId,presetId,...(selectionScope!==undefined?{selectionScope:webScope(selectionScope)}:{}),assertCurrent};if(l.selectionScope&&(l.scope.actorId!=='drawing-writer'||l.selectionScope.actorId==='drawing-writer'))throw fail('写词模型选择范围无效。',403);assertCurrent();leases.set(ref,l);
   return {providerId:id,accountRef:ref,release(){leases.delete(ref);if(l.ticket)void send('release',{ticket:l.ticket},AbortSignal.timeout(2000)).then(r=>r.body?.cancel()).catch(()=>{});}};
  }};
 }

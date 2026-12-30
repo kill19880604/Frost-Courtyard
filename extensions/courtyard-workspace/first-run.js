@@ -43,7 +43,7 @@ dialog#cw-first-run::backdrop { background:#e3e4eda8; }
 /** save(name) confirms a durable profile; setLanguage shares the host's existing preference.
  * With an ambiguous prior commit, reload re-reads the authoritative profile instead of releasing stale app state. */
 export function openFirstRun({ initialName = '', locked = false, languages = [], language = '',
-    save, setLanguage, reload, doc = document }) {
+    save, setLanguage, reload, doc = document, externalStyles = false, languageLabel = null }) {
     if (active.has(doc)) return active.get(doc);
     if (!doc.body || typeof save !== 'function') throw new Error('First-run view unavailable');
     const dialog = doc.createElement('dialog');
@@ -52,13 +52,14 @@ export function openFirstRun({ initialName = '', locked = false, languages = [],
     dialog.setAttribute('aria-labelledby', 'cw-first-run-title');
     dialog.setAttribute('aria-describedby', 'cw-first-run-hint');
     // This is constant markup. Account names, language labels and errors are assigned as text/properties only.
-    dialog.innerHTML = markup;
+    dialog.innerHTML = externalStyles ? markup.replace(/<style>[\s\S]*?<\/style>/, '') : markup;
     const form = dialog.querySelector('form');
     const input = form.elements.namedItem('name');
     const select = form.elements.namedItem('language');
     const submit = form.querySelector('[type=submit]');
     const refresh = form.querySelector('[data-reload]');
     const status = form.querySelector('[role=status]');
+    if (languageLabel) select.parentElement.firstChild.textContent = languageLabel;
     input.value = initialName;
     if (locked) {
         input.readOnly = true;
@@ -114,7 +115,7 @@ export function openFirstRun({ initialName = '', locked = false, languages = [],
         busy = true; submit.disabled = true; input.readOnly = true; select.disabled = true; refresh.hidden = true;
         say('正在保存称呼…');
         try {
-            const result = await save(name);
+            const result = await save(name, nextLanguage);
             saved = true; needReload = Boolean(result?.reloadRequired);
         } catch (error) {
             busy = false; submit.disabled = false; input.readOnly = locked; select.disabled = false; refresh.hidden = false;

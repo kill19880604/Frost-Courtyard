@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,7 +17,7 @@ test('P04 native child HTTP: solo and group creation, stale parent/index, same-n
     const app=express();app.use(express.json(),(req,res,next)=>{req.user={directories,profile:{handle:'fixture'}};next();});
     app.use('/chats',(await import('../../../SillyTavern/src/endpoints/chats.js')).router);
     app.use('/groups',(await import('../../../SillyTavern/src/endpoints/groups.js')).router);
-    const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+    const server=http.createServer(app);await bindFixtureLoopback(server);
     t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(root,{recursive:true,force:true});});
     const post=(route,body)=>fetch('http://127.0.0.1:'+server.address().port+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
 

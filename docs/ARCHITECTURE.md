@@ -1,5 +1,28 @@
 # 霜庭酒馆 · 系统架构、设计规范与维护手册
 
+## F11 原生运行器候选（2026-12-30，未正式签收）
+
+实际分发拓扑为 `native-no-st`：Tauri/WebView2 宿主管理霜庭原生 Node Web、Bridge、授权的 Work/ACP 网关及可独立批准的媒体服务；不启动 ST Web 或独立 ST QQ Worker。QQ 使用同一原位会话合同和外部 OneBot v11 连接器。浏览器仅可调用当前本机启动会话的明确同源接口，跨进程服务通过宿主授予的启动代次与窄 backplane 管理。
+
+```mermaid
+flowchart TD
+  Host["Frost Courtyard · Tauri/WebView2"] --> Web["Native Web（同源会话）"]
+  Host --> Bridge["本机协调器 / 任务与状态所有者"]
+  Host --> GW["已授权 Work / ACP / 连接模块"]
+  Host --> Media["已核验 Comfy / Voice；不批准即禁用"]
+  Web --> Bridge
+  Bridge --> QQ["外部 OneBot v11"]
+  Web --> Data["原位角色 / 历史 / 世界书（固定账号与CAS）"]
+  Bridge --> Data
+```
+
+B 程序使用普通 Known Folder Programs 下独立版本槽，与可写 Data/Library/Models/Source 分开。禁止从用户可写资料目录加载执行代码，不通过关闭防护或为未知依赖解除安全标记解决 Windows 启动问题。冻结程序、原位仓、媒体注册/任务与通信适配器各有单一状态所有者。源码图、锁依赖、版本清单、双构建、独立普通桌面、GitHub 清洁恢复及删除冗余程序各有签收门；合成、真实授权、正式上线不得混计。
+
+**本机端口是跨运行器的明确合同。** Windows 的自动客户端端口范围可由系统或用户调整，不能假定 bind(127.0.0.1:0) 一定返回浏览器允许的 HTTP 端口。实际开发机的旧合成业务请求在 HTTP 处理之前被 Node Fetch 拒绝为 bad port；同一台机器的独立 Node 与 Edge 试验也证实：真实监听的受限端口无法被正常浏览器/Fetch访问，合法高端口同样服务可正常返回。原生宿主、Supervisor 和本机合成 Work/ACP 统一从 IANA 动态/私有范围 49152–65535 显式选择真实空闲的 IPv4 环回监听；有限选择/占用重试，保留原来逐次启动证明、归属 PID、令牌与交接验证。历史兼容的有效默认端口及明确合法覆盖不变，已知 HTTP 受限覆盖在启动前明确拒绝。程序不修改 Windows 动态端口范围、不关闭浏览器端口防护、不授权外部服务；未知未来浏览器规则不能仅凭静态表假定兼容。测试专用 Web/HTTP/跨子进程夹具显式调用同等级安全选择器，不用全局网络 monkeypatch、不增大任意超时、不删除旧业务断言；刻意测试原始 TCP 归属和拒绝边界的用例仍按其真实协议运行。参考：[Fetch §2.9](https://fetch.spec.whatwg.org/#port-blocking)、[Chromium 端口约束](https://chromium.googlesource.com/chromium/src/+/master/net/base/port_util.cc)、[IANA](https://www.iana.org/assignments/service-names-port-numbers)、[Winsock bind](https://learn.microsoft.com/windows/win32/api/winsock2/nf-winsock2-bind)。
+用户要求的旧行为优先复用原代码：首次启动、新聊天、命令板、材质动效、四主题、固定 ST 1.19 合法提示/世界书/格式兼容、旧 Frost 绘图画幅/模式/K2 组装/LoRA/诊断、语音交互和 QQ 队列/绑定。新写入层负责原字节版本、明确作用域、失败保留和可恢复操作。K2 本机素材及私有音色不随公开仓发布。Windows 中文 STT 使用经实际 Authenticode 核验的本机系统组件和明示 PCM 采集，用户可在送出前编辑；真实麦克风、GPU、外部模型、QQ 外发和第三方媒体实际执行须独立许可和验收。开发态合成验收不代表这些真实门通过。
+
+以下 F9、F8、F7、D1/D2 和 ST 拓扑均为历史实施记录，非 F11 的生产拓扑或可用性声明。
+
 **F9（待完整冻结）：** 受管语音和绘图采用已批准的独立入口与引擎闭包，保护源码与可写资料分离。原模型目录、LoRA、合成输入/素材输出/状态和回执固定由宿主核准，不信任浏览器提供的路径、插件或下载；未核准真实引擎明确禁用。公开源码投影仅使用固定中性音色fixture，真正原位私配置不进入分发。历史S0回滚源码另公开QA、官方ST固定源/合法依赖和授权资产，原用户数据、历史私PE不上传；旧完整功能尚未放行。
 
 **F8（开发）：** 原生图片、Agent 工具、独立绘图写词与 LoRA 统一使用本窗账号/业务 scope 和设置版本。明确用户选图传已批准模型；不将未经确认的模型结果或素材写入 JSONL。LoRA 只读固定数据根的安全普通相对模型权重、检查 tensor header 和模型族，原选择未核验不自动删除。写词任务持久化单次标记、明确应用和取消，不自动外部检索或替代模型。QQ 原位历史及原绑定保留，外部组件登录控制页仅明确操作核准。F7 已真实双云与双本机四清单一致，B F6 正常 QA 已实际 stage-qa，未正式启用；详 [当前接续台账](acceptance-resume-1229/README.md)。
@@ -62,7 +85,7 @@
 
 ---
 
-## 一、运行拓扑与端口约定
+## 一、历史 ST 兼容运行拓扑与端口约定
 
 所有服务仅监听本机 `127.0.0.1`，均支持 `TAVERN_*_PORT` 环境变量覆盖与 `TAVERN_DATA_DIR` / `TAVERN_WEB_DATA_DIR` 数据隔离（统一入口：`tavern-kit/config/endpoints.mjs`、`tavern-kit/config/paths.mjs`）。
 

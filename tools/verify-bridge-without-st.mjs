@@ -14,7 +14,7 @@ import {analyzeProjectDependencies} from '../tavern-kit/release-manifest.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const frosted=/^(?:tavern-kit|extensions\/courtyard-workspace)\//;
 const privatePath=/(?:^|\/)(?:data|logs|store|qq-runtime|browser-profile|node_modules|target|data-old|\.git|references)(?:\/|$)|(?:^|\/)(?:credentials|secrets|runtime|settings|backend|reference)\.(?:json|wav)$|(?:^|\/)(?:\.env(?:\..*)?|.*\.(?:token|p12|pfx|ckpt|key|pem|safetensors))$/i;
-const directExpected=['@modelcontextprotocol/node','@modelcontextprotocol/server','cheerio','image-size','tiktoken','ws','zod'];
+const directExpected=['@modelcontextprotocol/node','@modelcontextprotocol/server','cheerio','image-size','pngjs','tiktoken','ws','zod'];
 const relHash=buffer=>createHash('sha256').update(buffer).digest('hex');
 const samePath=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase();
 function under(base,n){

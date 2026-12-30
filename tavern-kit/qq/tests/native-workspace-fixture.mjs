@@ -1,7 +1,7 @@
+import {bindFixtureLoopback,reserveFixturePort} from './test-loopback-ports.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
 import {randomBytes,createHash} from 'node:crypto';
@@ -9,6 +9,7 @@ import {crc32,deflateSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import readline from 'node:readline';
 import {withSessionLock} from '../../core/session-repository.mjs';
+import {seedNativeK2} from './native-k2-fixture.mjs';
 const source=fileURLToPath(new URL('../../../',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const tok=()=>randomBytes(32).toString('hex');
@@ -20,7 +21,7 @@ function png(data){
 }
 function copy(root,n){const dst=path.join(root,n);fs.mkdirSync(path.dirname(dst),{recursive:true});fs.copyFileSync(path.join(source,n),dst);}
 function makeLink(target,link){fs.mkdirSync(target,{recursive:true});fs.symlinkSync(target,link,process.platform==='win32'?'junction':'dir');}
-export function createFixture({write=false,owned=false}={}){
+export function createFixture({write=false,owned=false,worldAdvanced=false,firstRun=false,k2=false,stt=false}={}){
     const base=fs.mkdtempSync(path.join(os.tmpdir(),'cw-native-synthetic-'));
     const program=path.join(base,'Programs','Frost Courtyard QA','versions','native-fixture'),storage=path.join(base,'storage');
     fs.mkdirSync(program,{recursive:true});fs.mkdirSync(storage);
@@ -31,7 +32,25 @@ export function createFixture({write=false,owned=false}={}){
     if(write)runtime.push('tavern-kit/native-workspace/fixture-turns.mjs','tavern-kit/adapters/native-prompt-boundary.mjs','tavern-kit/core/prompt-compiler.mjs','tavern-kit/core/conversation.mjs','tavern-kit/core/contracts.mjs','tavern-kit/core/chat-provider.mjs','tavern-kit/adapters/openai-compatible-provider.mjs','tavern-kit/adapters/tool-stream.mjs','tavern-kit/adapters/frozen-lore-1_19/index.mjs','tavern-kit/adapters/frozen-lore-1_19/scan.mjs','tavern-kit/adapters/dialogue-examples.mjs','tavern-kit/core/worldbook-bindings.mjs');
     // Follow only explicit relative source imports from the curated runtime roots (no real Data, external packages or ST).
     runtime.push('extensions/courtyard-workspace/native-workspace/chat-image-panel.js','extensions/courtyard-workspace/native-workspace/connection-admin-panel.js','extensions/courtyard-workspace/native-workspace/qq-panel.js','extensions/courtyard-workspace/native-workspace/tools-panel.js','extensions/courtyard-workspace/native-workspace/tools.css','extensions/courtyard-workspace/native-workspace/history-panel.js','extensions/courtyard-workspace/native-workspace/settings-panel.js','extensions/courtyard-workspace/native-workspace/settings-tab-drag.js','extensions/courtyard-workspace/native-workspace/settings.css');
+    runtime.push('extensions/courtyard-workspace/native-workspace/native-material.js','extensions/courtyard-workspace/native-workspace/native-material.css','extensions/courtyard-workspace/liquid-controls.js','extensions/courtyard-workspace/provider-emblem.js','extensions/courtyard-workspace/emblem-motion.js','extensions/courtyard-workspace/emblem-optics.webp','extensions/courtyard-workspace/vendor/liquid-glass.js','extensions/courtyard-workspace/worldbook-keywords.js','extensions/courtyard-workspace/native-workspace/world-binding-panel.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/native-commands.js','extensions/courtyard-workspace/command-palette.js','extensions/courtyard-workspace/command-filter.js','extensions/courtyard-workspace/layers.js','extensions/courtyard-workspace/motion.js','extensions/courtyard-workspace/native-workspace/native-surface-motion.js','extensions/courtyard-workspace/native-workspace/native-surface-motion.css','extensions/courtyard-workspace/glass-optics.js','extensions/courtyard-workspace/glass-optics-worker.js');
     for(const name of ['openai','gemini','deepseek','claude'])runtime.push('extensions/courtyard-workspace/portraits/'+name+'.webp');
+    runtime.push('extensions/courtyard-workspace/native-workspace/presets-panel.js');
+    runtime.push('extensions/courtyard-workspace/conversation-commands.js','extensions/courtyard-workspace/native-conversation-command.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/chat-header-panel.js','extensions/courtyard-workspace/model-catalog.js');
+    if(owned)runtime.push('extensions/courtyard-workspace/native-chat-drawing-command.js','extensions/courtyard-workspace/image-requests.js','extensions/courtyard-workspace/media-profiles.js','extensions/courtyard-workspace/drawing-catalog.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/world-management-panel.js','extensions/courtyard-workspace/first-run.js','extensions/courtyard-workspace/native-workspace/first-run.css');
+    runtime.push('extensions/courtyard-workspace/native-workspace/native-appearance.js','extensions/courtyard-workspace/native-workspace/native-appearance.css');
+    runtime.push('extensions/courtyard-workspace/native-workspace/k2-panel.js','extensions/courtyard-workspace/native-workspace/k2-panel.css','extensions/courtyard-workspace/drawing-k2-view.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/lora-management-panel.js','extensions/courtyard-workspace/native-workspace/lora-management.css','extensions/courtyard-workspace/drawing-lora-panel-core.js','extensions/courtyard-workspace/drawing-read-state.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/drawing-archive-panel.js');
+    runtime.push('extensions/courtyard-workspace/drawing-catalog.js','extensions/courtyard-workspace/drawing-motifs.js','extensions/courtyard-workspace/drawing-conflicts.js','extensions/courtyard-workspace/drawing-migration.js');
+    runtime.push('extensions/courtyard-workspace/drawing-preferences.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/drawing-review-panel.js','extensions/courtyard-workspace/native-workspace/drawing-discussion-panel.js');
+    runtime.push('extensions/courtyard-workspace/drawing-reference-manual.js');
+    runtime.push('extensions/courtyard-workspace/native-workspace/drawing-reference.css');
+    runtime.push(...['speech-input.js','voice-requests.js','request-intent.js','native-workspace/voice-panel.js','native-workspace/voice-panel.css','native-workspace/comparison-panel.js','native-workspace/memory-docs-panel.js','native-workspace/maintenance-panel.js','native-workspace/maintenance-panel.css','task-runtime-panel.js','model-manager-panel.js','space-cleanup-panel.js','diagnostics-render.js','list-rows.js'].map(n=>'extensions/courtyard-workspace/'+n));
+    runtime.push('extensions/courtyard-workspace/native-workspace/native-speech-input.js','extensions/courtyard-workspace/native-workspace/native-speech-capture-worklet.js');
     const closure=new Set(runtime);for(const n of closure){
        if(!/^(?:tavern-kit|extensions\/courtyard-workspace)\//.test(n)||n.includes('..'))throw Error('fixture runtime outside source');
        copy(program,n);
@@ -46,10 +65,13 @@ export function createFixture({write=false,owned=false}={}){
        for(const leaf of ['package.json','dist/index.mjs'])copy(program,'tavern-kit/node_modules/image-size/'+leaf);
        const zod='tavern-kit/node_modules/zod';fs.cpSync(path.join(source,zod),path.join(program,zod),{recursive:true,errorOnExist:true,force:false});
     }
+    const pngjs='tavern-kit/node_modules/pngjs';fs.cpSync(path.join(source,pngjs),path.join(program,pngjs),{recursive:true,errorOnExist:true,force:false});
     const web=path.join(storage,'Data','Settings','Web','default-user');fs.mkdirSync(web,{recursive:true});
     const roles=path.join(storage,'Data','Characters','Web','characters'),chats=path.join(storage,'Data','Conversations','Web','chats'),worlds=path.join(storage,'Data','Memories','Web','worlds'),avatars=path.join(storage,'Data','Characters','Web','User Avatars');
     for(const [target,name] of [[roles,'characters'],[chats,'chats'],[worlds,'worlds'],[avatars,'User Avatars']])makeLink(target,path.join(web,name));
     const data={username:'合成主人',user_avatar:'fixture.png',firstRun:false,power_user:{personas:{'fixture.png':'合成主人'},persona_descriptions:{'fixture.png':{description:'真实原位合成人设',title:'我的标题',position:0,depth:2,role:0,lorebook:'',connections:[]}}}};
+    if(firstRun){data.firstRun=true;data.username='';data.power_user.personas={};data.onboardingFixtureUnknown={retained:true};}
+    if(worldAdvanced){data.tags=[{id:'tag-fixture',name:'合成标签'}];data.tag_map={'actor-a.png':['tag-fixture']};}
     if(owned)data.oai_settings={chat_completion_source:'custom',custom_model:'gpt-6.2-sol',openai_max_context:8192,openai_max_tokens:512,reasoning_effort:'high'};
     fs.writeFileSync(path.join(web,'settings.json'),JSON.stringify(data,null,2));
     fs.writeFileSync(path.join(roles,'actor-a.png'),png({name:'同名角色',description:'角色 A 原位描述',personality:'克制',scenario:'合成场景',first_mes:'合成开场 A',alternate_greetings:['第二开场'],extensions:{world:'A 世界书'},character_book:{entries:[{id:0,keys:['fixture'],content:'原嵌入'}]}}));
@@ -81,10 +103,11 @@ export function createFixture({write=false,owned=false}={}){
         fs.writeFileSync(path.join(groups,'group-fixture.json'),JSON.stringify({id:'group-fixture',name:'群',members:['actor-a.png'],chats:['group-fixture'],chat_id:'group-fixture'}));
         files.push(path.join(roles,'native-fixture.png'),path.join(worlds,'Lore.json'),groupFile,path.join(groups,'group-fixture.json'));
     }
+    if(k2)files.push(...seedNativeK2(storage).paths);
     const snapshot=()=>Object.fromEntries(files.map((f,i)=>[String(i),hash(fs.readFileSync(f))]));
-    return {base,program,storage,web,roles,chats,worlds,files,snapshot,write,owned,groupFile,cleanup:()=>{const checked=path.resolve(base);if(!checked.startsWith(path.resolve(os.tmpdir())+path.sep)||!path.basename(checked).startsWith('cw-native-synthetic-'))throw Error('fixture cleanup guard');fs.rmSync(checked,{recursive:true,force:true});}};
+    return {base,program,storage,web,roles,chats,worlds,files,snapshot,write,owned,stt,groupFile,cleanup:()=>{const checked=path.resolve(base);if(!checked.startsWith(path.resolve(os.tmpdir())+path.sep)||!path.basename(checked).startsWith('cw-native-synthetic-'))throw Error('fixture cleanup guard');fs.rmSync(checked,{recursive:true,force:true});}};
 }
-async function freePort(){const server=net.createServer();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;}
+const freePort=reserveFixturePort;
 async function fixtureProvider(){
     const requests=[];
     const frame=(delta={},finish_reason=null)=>'data: '+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+'\n\n';
@@ -93,6 +116,11 @@ async function fixtureProvider(){
         let input='';for await(const chunk of req)input+=chunk;const body=JSON.parse(input);requests.push(body);
         const last=body.messages.at(-1).content,text=typeof last==='string'?last:last.filter(x=>x.type==='text').map(x=>x.text).join(' ');res.setHeader('Content-Type','text/event-stream');
         
+        if(typeof body.messages[0]?.content==='string'&&body.messages[0].content.includes('霜庭绘图工作台的画面顾问')){
+            const report='本机合成建议：保留角色站位，使用一盏柔和侧光。'+(text.includes('第二轮')?'第二轮补充：冷色窗光。':'')+'\n【画面方案】安静图书馆内的合成人物，柔和侧窗光，前中后景层次清楚。';
+            if(text.includes('停止讨论')){res.write(frame({content:'合成'}));await new Promise(resolve=>setTimeout(resolve,1200));if(res.destroyed)return;}
+            res.end(frame({content:report})+frame({},'stop')+'data: [DONE]\n\n');return;
+        }
         let drawingRequest=null;try{const j=JSON.parse(text);if(typeof j?.画面需求==='string'&&typeof j?.当前工作流==='string')drawingRequest=j;}catch{}
         if(drawingRequest){
             const report='[REFERENCES] {"sources":[],"characters":[]}\nA quiet library at dusk, a single silver firefly illuminating a jade figurine, cool layered paper and warm reflected light.';
@@ -107,13 +135,13 @@ if(body.messages[0]?.content?.includes('会话档案整理器')){res.end(frame({
         if(res.destroyed)return;
         res.end(frame({content:'回复：'+text})+frame({},'stop')+'data: [DONE]\n\n');
     });
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    await bindFixtureLoopback(server);
     return {port:server.address().port,requests,stop:()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));}};
 }
 export async function startFixture(fixture){
     const provider=fixture.write?await fixtureProvider():null;
     const ticket=tok(),probe=tok(),shutdown=tok(),port=await freePort(),runId='fixture-'+tok().slice(0,12),origin='http://127.0.0.1:'+port;
-    const child=spawn(process.execPath,[path.join(fixture.program,'tavern-kit','native-workspace','server.mjs')],{cwd:fixture.program,env:{...process.env,FROST_NATIVE_WORKSPACE:'1',...(fixture.write?{FROST_NATIVE_WRITE:'1',[fixture.owned?'FROST_NATIVE_OWNED_TEST_PROVIDER_PORT':'FROST_NATIVE_FIXTURE_PROVIDER_PORT']:String(provider.port)}:{}),FROST_MANAGED_PROFILE:'synthetic',FROST_MANAGED_STORAGE:fixture.storage,FROST_MANAGED_INSTALL:'1',FROST_DISTRIBUTION_SHA256:'a'.repeat(64),FROST_NATIVE_BOOT_TOKEN:ticket,FROST_NATIVE_PROBE_TOKEN:probe,TAVERN_SHUTDOWN_TOKEN:shutdown,TAVERN_WEB_PORT:String(port),TAVERN_RUN_ID:runId},stdio:['ignore','pipe','pipe'],windowsHide:true});
+    const child=spawn(process.execPath,[path.join(fixture.program,'tavern-kit','native-workspace','server.mjs')],{cwd:fixture.program,env:{...process.env,FROST_NATIVE_WORKSPACE:'1',FROST_NATIVE_STT_FIXTURE:fixture.stt?'windows-system-synthetic':'',...(fixture.write?{FROST_NATIVE_WRITE:'1',[fixture.owned?'FROST_NATIVE_OWNED_TEST_PROVIDER_PORT':'FROST_NATIVE_FIXTURE_PROVIDER_PORT']:String(provider.port)}:{}),FROST_MANAGED_PROFILE:'synthetic',FROST_MANAGED_STORAGE:fixture.storage,FROST_MANAGED_INSTALL:'1',FROST_DISTRIBUTION_SHA256:'a'.repeat(64),FROST_NATIVE_BOOT_TOKEN:ticket,FROST_NATIVE_PROBE_TOKEN:probe,TAVERN_SHUTDOWN_TOKEN:shutdown,TAVERN_WEB_PORT:String(port),TAVERN_RUN_ID:runId},stdio:['ignore','pipe','pipe'],windowsHide:true});
     let stderr='';child.stderr.on('data',b=>stderr+=b);child.stdout.resume();
     const until=Date.now()+10000;let ready=false;
     while(Date.now()<until){if(child.exitCode!==null){await provider?.stop();throw Error('native child exited '+stderr);}
@@ -129,7 +157,7 @@ export async function startFixture(fixture){
     }};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-    const fixture=createFixture({write:process.argv.includes('--write')||process.argv.includes('--owned'),owned:process.argv.includes('--owned')});let service=await startFixture(fixture);
+    const fixture=createFixture({write:process.argv.includes('--write')||process.argv.includes('--owned'),owned:process.argv.includes('--owned'),worldAdvanced:process.argv.includes('--world-advanced'),firstRun:process.argv.includes('--first-run'),k2:process.argv.includes('--k2'),stt:process.argv.includes('--stt')});let service=await startFixture(fixture);
     function info(){return {origin:service.origin,ticket:service.ticket,runId:service.runId,hashes:fixture.snapshot(),providerCalls:service.providerRequests.length,withoutST:!fs.existsSync(path.join(fixture.program,'SillyTavern'))&&!fs.existsSync(path.join(fixture.program,'node_modules'))};}
     console.log(JSON.stringify(info()));
     const lines=readline.createInterface({input:process.stdin,terminal:false});

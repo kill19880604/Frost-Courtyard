@@ -1,0 +1,22 @@
+/* Exact Frost-owned first-run component CSS; externalized for native CSP. */
+dialog#cw-first-run { box-sizing:border-box; color-scheme:light; inset:0; margin:auto; padding:0; min-width:0; width:min(442px,calc(100vw - 28px)); max-width:none; height:fit-content; max-height:calc(100dvh - 24px); overflow:auto; overscroll-behavior:contain; border:1px solid #e8e3ed; border-radius:22px; color:#292b39; background:#faf9fc; box-shadow:0 18px 80px #2926423b; font:15px/1.5 "Microsoft YaHei UI",system-ui,sans-serif; text-shadow:none; text-align:start; }
+dialog#cw-first-run::backdrop { background:#e3e4eda8; }
+#cw-first-run * { box-sizing:border-box; }
+#cw-first-run form { display:grid; gap:14px; margin:0; padding:clamp(18px,4.5vh,32px); }
+#cw-first-run .cw-first-brand { display:flex; align-items:center; gap:8px; margin:0; color:#595778; font-weight:700; letter-spacing:.12em; font-size:13px; }
+#cw-first-run h1 { font-size:clamp(22px,4vh,28px); color:#2f3044; line-height:1.25; margin:0 0 5px; }
+#cw-first-run p { margin:0; }
+#cw-first-run .cw-first-note,#cw-first-run-status { color:#555767; font-size:13px; }
+#cw-first-run label { display:grid; gap:5px; color:#343546; font-weight:600; }
+#cw-first-run input,#cw-first-run select { appearance:auto; box-sizing:border-box; width:100%; min-height:40px; margin:0; padding:7px 10px; color:#292b39; background:#fff; border:1px solid #b7b4c5; border-radius:8px; font:inherit; letter-spacing:normal; text-shadow:none; }
+#cw-first-run input[readonly] { background:#efedf4; }
+#cw-first-run button { width:auto; min-height:44px; padding:7px 15px; font:inherit; font-weight:600; color:#fff; background:#545474; border:1px solid transparent; border-radius:9px; text-shadow:none; cursor:pointer; }
+#cw-first-run button[disabled] { opacity:.7; cursor:wait; }
+#cw-first-run :focus-visible { outline:2px solid #5346a1; outline-offset:2px; }
+#cw-first-run .cw-first-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+#cw-first-run button[data-reload] { color:#49465f; background:transparent; border:1px solid #b7b4c5; }
+#cw-first-run [hidden] { display:none; }
+#cw-first-run-status:not(:empty) { padding:4px 0; }
+#cw-first-run-status[data-error] { color:#8c2e37; }
+@media(max-height:480px) { #cw-first-run form { gap:8px; padding:14px 18px; } }
+@media(forced-colors:active) { #cw-first-run button { border-color:ButtonText; } }

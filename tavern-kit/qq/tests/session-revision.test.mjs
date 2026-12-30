@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,8 +39,8 @@ test('P04 read versions on registered ST routes and bridge writes', async t => {
         if (req.body.fixture) req.file={destination:dir,filename:'fixture'};
         next();
     },router);
-    const server=app.listen(0,'127.0.0.1');
-    await new Promise(r=>server.once('listening',r));
+    const server=http.createServer(app);
+    await bindFixtureLoopback(server);
     t.after(()=>{server.close();server.closeAllConnections();fs.rmSync(dir,{recursive:true,force:true});});
     const revision=r=>r.headers.get('x-frost-revision');
     const rows=mes=>[{chat_metadata:{integrity:'same',custom:1},unknown:'保留'}, {name:'A',mes,is_user:false}];

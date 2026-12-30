@@ -10,7 +10,7 @@ test('P08/D2 real coordinator health and natural close in Frost-only disposable 
  assert.equal(r.health.staleDisk,false);assert.equal(r.exitCode,0);assert.equal(r.portClosed,true);assert.equal(r.fixtureCleanup,'removed');
  for(const key of ['outboundAttempts','externalFilesystemAttempts','externalModuleAttempts','subprocessAttempts','legacyWorkerAttempts','jobs'])assert.equal(r.closed[key],0,key);
  assert.equal(r.closed.runGuardClean,true);assert.equal(r.closed.disconnectedSocketInstances,1);
- assert.deepEqual(r.packages.filter(x=>x.direct).map(x=>x.name).sort(),['@modelcontextprotocol/node','@modelcontextprotocol/server','cheerio','image-size','tiktoken','ws','zod']);
+ assert.deepEqual(r.packages.filter(x=>x.direct).map(x=>x.name).sort(),['@modelcontextprotocol/node','@modelcontextprotocol/server','cheerio','image-size','pngjs','tiktoken','ws','zod']);
 });
 test('P08/D2 removing an approved new role-card module only in the synthetic copy blocks actual coordinator import', {timeout:90000},async()=>{
  const r=await verifyBridgeWithoutST({omit:'tavern-kit/characters/card.mjs'});

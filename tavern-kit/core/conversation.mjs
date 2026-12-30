@@ -199,7 +199,7 @@ export function createConversationService({
         output,
         usage,
         compacted,
-        ...(contextPack.loreState?{loreState:contextPack.loreState}:{}),
+        ...(contextPack.loreState?{loreState:contextPack.loreState}:{}),...(contextPack.loreOverflow?{loreOverflow:true}:{}),
       };
       contextPack.assertCurrent?.();
       await persistTurn(record);

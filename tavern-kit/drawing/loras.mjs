@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID,createHash } from 'node:crypto';
 import {downloadModelScope,permittedModelURL} from './model-transfer.mjs';
-import {managedInstallation,requireManagedEngine} from '../config/managed-execution.mjs';
+import {managedInstallation,requireManagedEngine,managedEngineStatus} from '../config/managed-execution.mjs';
 import {resolveTavernPaths} from '../config/paths.mjs';
 
 const GENERIC_TAGS = new Set([
@@ -74,6 +74,20 @@ export function readSafetensorsHeader(filePath, { verifyData = false, expectedFi
   }
 }
 
+// Original sidecar text interpretation, also used by the native ordinary-file reader.
+export function parseLoraSidecarMeta(data) {
+  const triggers = [];
+  if (Array.isArray(data.trainedWords)) triggers.push(...data.trainedWords);
+  if (Array.isArray(data.triggerWords)) triggers.push(...data.triggerWords);
+  if (typeof data.trigger === 'string') triggers.push(data.trigger);
+  if (typeof data.activation_text === 'string') triggers.push(data.activation_text);
+  return {
+    baseModel: clean(data.baseModel || data.base_model || '', 80),
+    triggers: triggers.map(t => clean(t, 120)).filter(Boolean),
+    note: clean(data.description || data.notes || '', 240),
+  };
+}
+
 function readSidecarMeta(filePath) {
   const stem = filePath.slice(0, -'.safetensors'.length);
   for (const suffix of ['.civitai.info', '.json']) {
@@ -81,16 +95,7 @@ function readSidecarMeta(filePath) {
     if (!fs.existsSync(candidate)) continue;
     try {
       const data = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-      const triggers = [];
-      if (Array.isArray(data.trainedWords)) triggers.push(...data.trainedWords);
-      if (Array.isArray(data.triggerWords)) triggers.push(...data.triggerWords);
-      if (typeof data.trigger === 'string') triggers.push(data.trigger);
-      if (typeof data.activation_text === 'string') triggers.push(data.activation_text);
-      return {
-        baseModel: clean(data.baseModel || data.base_model || '', 80),
-        triggers: triggers.map(t => clean(t, 120)).filter(Boolean),
-        note: clean(data.description || data.notes || '', 240),
-      };
+      return parseLoraSidecarMeta(data);
     } catch {}
   }
   return null;
@@ -341,7 +346,7 @@ export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope
     return { full: realFull, rel: normalized };
   }
 
-  function updateMeta(body = {}) {
+  function updateMeta(body = {},{native=false}={}) {
     const { full, rel } = resolveKey(body.key || body.name);
     const current = store.overrides[rel] || {};
     const next = {
@@ -351,15 +356,15 @@ export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope
       ...(body.family !== undefined && ['moss', 'anima', 'krea2', 'unknown'].includes(body.family) && { family: body.family }),
       ...(body.trigger !== undefined && { trigger: clean(body.trigger, 200) }),
       ...(body.defaultStrength !== undefined && Number.isFinite(Number(body.defaultStrength)) && {
-        defaultStrength: Math.max(0.05, Math.min(2, Number(body.defaultStrength))),
+        defaultStrength: Math.max(native?0:0.05, Math.min(2, Number(body.defaultStrength))),
       }),
     };
     const had=Object.hasOwn(store.overrides,rel);store.overrides[rel] = next;
-    try{const row=inspectFile(full,rel);persist();return row;}
+    try{const row=native?{key:rel,name:rel.replaceAll('/',path.sep)}:inspectFile(full,rel);persist();return row;}
     catch(e){if(had)store.overrides[rel]=current;else delete store.overrides[rel];throw e;}
   }
 
-  function bindChatCharacter({ avatar, name, strength = 0.85, trigger = '' } = {}) {
+  function bindChatCharacter({ avatar, name, strength = 0.85, trigger = '' } = {},{verifiedInfo=null}={}) {
     const key = clean(avatar, 160);
     if (!key || key.includes('/') || key.includes('\\') || key.includes('..')) throw Error('角色头像标识无效。');
     if (!name) {
@@ -368,7 +373,7 @@ export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope
       return { avatar: key, binding: null };
     }
     const { full, rel } = resolveKey(name);
-    const info = inspectFile(full, rel);
+    const info = verifiedInfo??inspectFile(full, rel);
     if (info.family !== 'anima' && info.family !== 'unknown') {
       throw Error('聊天与 QQ 配图固定使用 Anima 2B 引擎，请只绑定兼容 Anima 的 LoRA。');
     }
@@ -408,7 +413,7 @@ export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope
     }
   }
 
-  async function importFromModelScope({ url, family = 'moss', alias = '', kind = 'character', trigger = '', overwrite = false, sha256 } = {}, signal) {
+  async function importFromModelScope({ url, family = 'moss', alias = '', kind = 'character', trigger = '', overwrite = false, sha256 } = {}, signal,{native=false}={}) {
     const approved=managed?requireManagedEngine('lora-download',{root,requestedExe:process.execPath,requestedCwd:root,expected:[]}):null;
     const { downloadUrl, filename } = normalizeModelScopeUrl(url);
     if(sha256!=null && !/^[a-f0-9]{64}$/i.test(sha256))throw Error('期望的 SHA-256 必须为 64 位十六进制。');
@@ -441,7 +446,7 @@ export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope
       }
       replaced=true;headerCache.clear();
       if(managed)physicalDirs(paths.storageRoot,path.dirname(dbFile));
-      result=updateMeta({key:rel,...(alias&&{alias}),...(kind&&{kind}),...(trigger&&{trigger}),...(family&&{family})});
+      if(native)refreshNativeStore();result=updateMeta({key:rel,...(alias&&{alias}),...(kind&&{kind}),...(trigger&&{trigger}),...(family&&{family})},{native});
       return {...result,importReceipt:{bytes:receipt.bytes,sha256:receipt.sha256,source:'modelscope'}};
     }catch(e){
       if(replaced){
@@ -455,5 +460,41 @@ export function createLoraCatalog({ root, storeFile, transfer=downloadModelScope
     }
   }
 
-  return { list, updateMeta, bindChatCharacter, getChatBinding, thumbFile, importFromModelScope };
+
+  // Native operations use the same canonical Bridge store, never a second store
+  // or a caller-selected directory. Read-only browse does not create folders.
+  function refreshNativeStore() {
+    if(!managed||!paths.managed||path.relative(path.resolve(paths.lorasFile),path.resolve(dbFile))!=='')throw Object.assign(Error('LoRA 原位管理尚未取得当前安装合同。'),{statusCode:503});
+    let dir=path.resolve(paths.storageRoot);
+    for(const part of ['', 'Data','Settings','Bridge']){
+      if(part)dir=path.join(dir,part);
+      const st=fs.lstatSync(dir,{throwIfNoEntry:false});
+      if(!st||!st.isDirectory()||st.isSymbolicLink()||path.relative(path.resolve(dir),fs.realpathSync.native(dir))!=='')throw Object.assign(Error('原 LoRA 配置目录不可核对。'),{statusCode:409});
+    }
+    const st=fs.lstatSync(dbFile,{bigint:true,throwIfNoEntry:false});
+    if(!st){store={version:1,overrides:{},chatBindings:{}};return 'missing';}
+    if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1n||st.size>4n*1024n*1024n||path.relative(path.resolve(dbFile),fs.realpathSync.native(dbFile))!=='')throw Object.assign(Error('原 LoRA 配置不是可核对的普通文件。'),{statusCode:409});
+    const raw=fs.readFileSync(dbFile);let d;try{d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw),(_,v)=>{if(typeof v==='number'&&(!Number.isFinite(v)||Number.isInteger(v)&&!Number.isSafeInteger(v)))throw Error();return v;});}catch{throw Object.assign(Error('原 LoRA 配置格式不能无损更新。'),{statusCode:422});}
+    const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+    if(!plain(d)||d.overrides!==undefined&&!plain(d.overrides)||d.chatBindings!==undefined&&!plain(d.chatBindings))throw Object.assign(Error('原 LoRA 配置结构不能无损更新。'),{statusCode:422});
+    store={...d,version:1,overrides:d.overrides||{},chatBindings:d.chatBindings||{}};
+    return createHash('sha256').update(raw).digest('hex');
+  }
+  let nativeManager=null,nativeProfile=null;
+  async function nativeManagement(op,b,{synthetic,signal}={}){
+    if(!nativeManager){
+      const {createNativeLoraManagement}=await import('./native-lora-management.mjs');
+      nativeProfile=synthetic;
+      nativeManager=createNativeLoraManagement({paths,synthetic,canImport:()=>!synthetic&&managedEngineStatus('lora-download',{root,verifyClosure:false}).state==='enabled',domain:{
+       readNativeState(roleId){const revision=refreshNativeStore();return {revision,overrides:structuredClone(store.overrides),binding:roleId&&Object.hasOwn(store.chatBindings,roleId)?structuredClone(store.chatBindings[roleId]):null};},
+       nativeMeta(input){refreshNativeStore();return updateMeta(input,{native:true});},
+       nativeBind(input,item){refreshNativeStore();return bindChatCharacter(input,{verifiedInfo:item?{...item,name:item.name.replaceAll('/',path.sep)}:null});},
+       nativeImport(input,s){return importFromModelScope(input,s,{native:true});}
+      }});
+    }
+    if(nativeProfile!==synthetic)throw Object.assign(Error('LoRA 后台资料身份已变化。'),{statusCode:409});
+    return nativeManager(op,b,signal);
+  }
+
+  return { list, updateMeta, bindChatCharacter, getChatBinding, thumbFile, importFromModelScope,nativeManagement };
 }

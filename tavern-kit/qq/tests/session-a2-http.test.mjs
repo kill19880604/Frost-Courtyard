@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
@@ -17,7 +19,7 @@ test('P04 HTTP: displayed revisions, stale and absent guard, archive, export, co
     app.use('/chats',(await import('../../../SillyTavern/src/endpoints/chats.js')).router);
     app.use('/groups',(await import('../../../SillyTavern/src/endpoints/groups.js')).router);
     app.use('/backups',(await import('../../../SillyTavern/src/endpoints/backups.js')).router);
-    const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(root,{recursive:true,force:true});});
+    const server=http.createServer(app);await bindFixtureLoopback(server);t.after(()=>{server.closeAllConnections();server.close();fs.rmSync(root,{recursive:true,force:true});});
     const p=(route,obj)=>fetch('http://127.0.0.1:'+server.address().port+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(obj)});
     const who={avatar_url:'Fixture.png'}, rows=x=>[{user_name:'F',chat_metadata:{vendor:'preserved'}},{name:'F',mes:x,extra:{media:[{url:'/fixture/ref.png'}]}}];
     const b=x=>rows(x).map(y=>JSON.stringify(y)).join('\r\n')+'\r\n';

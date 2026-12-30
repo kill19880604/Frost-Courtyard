@@ -20,7 +20,7 @@ async function writePng(file, bytes) {
     }
   } finally { await unlink(temporary).catch(()=>{}); }
 }
-export async function saveDrawingImage({ root, source, id, png, origin, recipe, addMedia }) {
+export async function saveDrawingImage({ root, source, id, png, origin, recipe, addMedia, resolvedPaths = null }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw Error('绘图任务编号无效。');
   const size = pngSize(png);
   if (recipe.hiresFix) {
@@ -36,7 +36,7 @@ export async function saveDrawingImage({ root, source, id, png, origin, recipe, 
   const mediaUrl = '/user/images/' + filename;
   const localOutput = { filename, subfolder: 'Drawing' };
   const parameters = { ...recipe, comfyOutput: localOutput };
-  const target = path.join(resolveTavernPaths({root}).drawingOutputDir, localOutput.subfolder, filename);
+  const target = path.join((resolvedPaths||resolveTavernPaths({root})).drawingOutputDir, localOutput.subfolder, filename);
   const attachment = path.join(source, 'user', 'images', filename);
   const family = DRAWING_ENGINES[recipe.engine]?.family;
   const title = family === 'moss' ? 'MossYume 配图' : family === 'anima-3.8b' ? 'Anima 3.8B 配图' : family === 'krea2' ? 'Krea 2 配图' : 'Anima 配图';

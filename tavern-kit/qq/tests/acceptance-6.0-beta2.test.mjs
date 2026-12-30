@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -118,7 +119,7 @@ test('6.1 On-demand service wakeup coalesces concurrent calls and validates whit
   let voiceWakeCalls = 0;
   const srv = startQQServer({
     runtime: makeFakeRuntime(tmp),
-    port: 0,
+    port: await reserveFixturePort(),
     webPort: 38910,
     backend: { mode: 'external', provider: 'llbot', transport: 'reverse', onebotUrl: 'ws://127.0.0.1:1/ws', token: 'tok' },
     oneBotOptions: { connect: false },
@@ -214,7 +215,7 @@ test('7 QQ boot matrix: clean sessions keep worker counts (0, 0, 1, 0); unknown 
       runtime: makeFakeRuntime(tmp, {
         prepareWorker: async () => { workerCalls += 1; },
       }),
-      port: 0,
+      port: await reserveFixturePort(),
       webPort: 38912,
       backend: { mode: 'external', provider: 'llbot', transport: 'reverse', onebotUrl: 'ws://127.0.0.1:1/ws', token: 'tok' },
       oneBotOptions: { connect: false },
@@ -268,7 +269,7 @@ test('7 EventBus immutable replay, byte cap, >128 eviction, duplicate seq, and S
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-sse-resync-'));
   const srv = startQQServer({
     runtime: makeFakeRuntime(tmp),
-    port: 0,
+    port: await reserveFixturePort(),
     webPort: 38914,
     backend: { mode: 'external', provider: 'llbot', transport: 'reverse', onebotUrl: 'ws://127.0.0.1:1/ws', token: 'tok' },
     oneBotOptions: { connect: false },

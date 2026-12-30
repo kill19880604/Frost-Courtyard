@@ -46,6 +46,8 @@ export function historyJournal(dir, cache, notify) {
   }
   return {
     read(file) { return pending.get(file)?.rows ?? cache.read(file); },
+    // Native scoped file verification owns disk reads; this never opens a filename.
+    peekPending(file) { return pending.get(file)?.rows ?? null; },
     write(file, rows, index = rows.length - 1) {
       const changes = { ...pending.get(file)?.changes, [index]: rows[index] };
       fs.writeFileSync(file + '.pending.tmp', JSON.stringify(changes), { flush: true });

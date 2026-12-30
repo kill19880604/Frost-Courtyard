@@ -1,0 +1,59 @@
+/* Native adaptation of the previously approved liquid-controls.css and
+   desktop.css material tokens. Static glass is the baseline, not a hover state.
+   Keep native hit areas/selection, form layout and reduced-motion fallback. */
+body.courtyard-studio.cw-native-material{
+ --cw-shadow-ink:color-mix(in srgb,var(--cw-ink) 17%,transparent);
+ --cw-glaze:linear-gradient(168deg,#ffffff82,transparent 42%,transparent 68%,#ffffff60);
+ --cw-soft-lens:linear-gradient(168deg,#ffffffc8,transparent 52%,#ffffff66),
+  linear-gradient(to bottom,color-mix(in srgb,var(--cw-tone) 15%,#ffffffc8),color-mix(in srgb,var(--cw-tone) 8%,#ffffffba));
+ --cw-soft-edge:inset 0 1.5px 1px white,inset 1px 3px 5px #1d344914,inset 0 -2px 2.5px #ffff,0 2px 6px color-mix(in srgb,var(--cw-ink) 11%,transparent);
+ --cw-clear-lens:var(--cw-glaze),linear-gradient(to bottom,color-mix(in srgb,var(--cw-tone) 40%,#f6fafc),color-mix(in srgb,var(--cw-tone) 24%,#fffe) 70%,#ffffffdc);
+ --cw-pearl:inset 0 1.5px 1px #ffff,inset 1px 3px 4px #23314224,inset 0 -2px 2.5px #fffffff8,inset -1px 0 1px #fffb,0 3px 8px var(--cw-shadow-ink);
+ --cw-native-sheet:linear-gradient(154deg,#ffffffe8 1%,#ffffffaa 44%,#fffefebc 80%,#ffffffeb),color-mix(in srgb,var(--cw-tone) 9%,#fff);
+}
+.cw-native-material :is(#courtyard-header,.cw-native-main,.cw-native-nav,.cw-native-card,dialog.cw-confirm-overlay){
+ background:var(--cw-native-sheet);box-shadow:var(--cw-pearl),0 12px 38px color-mix(in srgb,var(--cw-ink) 11%,transparent);
+}
+.cw-native-material :is(#courtyard-header,.cw-native-nav,.cw-native-main,dialog.cw-confirm-overlay,.cw-tauri-controls) button:not(.cw-danger):not([data-danger]){
+ background:var(--cw-soft-lens);box-shadow:var(--cw-soft-edge);border:1px solid color-mix(in srgb,var(--cw-tone) 40%,#fff);
+ border-radius:999px;max-width:100%;translate:none!important;scale:none!important;
+}
+.cw-native-material :is(#cw-native-main,.cw-native-nav) button:is(:hover:not(:disabled),[aria-current=page],[aria-selected=true],[aria-pressed=true]){
+ background:var(--cw-clear-lens);border-color:var(--cw-accent);
+}
+.cw-native-material :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){
+ background:linear-gradient(168deg,#ffffffd9,transparent 65%),var(--cw-surface-solid);
+ box-shadow:inset 0 2px 4px color-mix(in srgb,var(--cw-ink) 9%,transparent),0 1px 1px #fff;
+}
+/* The shared shader replaces CSS only after a successful draw. Canvas is visual;
+   every real target keeps its native hitbox, focus, text, click and drag. */
+.cw-native-material button[data-liquid]{position:relative;overflow:visible;isolation:isolate;transform:none!important;
+ background:transparent!important;border-color:transparent!important;box-shadow:none!important;}
+.cw-native-material :is(.cw-liquid-button,.cw-liquid-track){position:absolute;pointer-events:none;max-width:none;max-height:none;display:block;z-index:-1;}
+/* ResizeObserver/paint can trail layout by a frame. Keep the old shader canvas
+   within the new real hitbox plus its original 8px edge and 1px border per side.
+   No page clipping or change to a stable, correctly measured lens. */
+.cw-native-material button>.cw-liquid-button{max-width:calc(100% + 18px);}
+.cw-native-material :not([data-liquid])>.cw-liquid-button{display:none;}
+.cw-native-material button:disabled>.cw-liquid-button{opacity:.55;}
+.cw-native-material button:is([aria-current=page],[aria-selected=true],[aria-pressed=true]){
+ outline:1px solid var(--cw-accent);outline-offset:-1px;font-weight:650;}
+.cw-native-material button:focus-visible{outline:2px solid var(--cw-accent);outline-offset:3px;}
+.cw-native-material .cw-native-provider-band{display:inline-flex;align-items:center;gap:7px;min-width:0;padding:2px 10px 2px 4px;border-radius:999px;background:var(--cw-soft-lens);box-shadow:var(--cw-soft-edge);}
+.cw-native-material .cw-native-provider-name{font-weight:650;white-space:nowrap;color:var(--cw-ink);font-size:13px;}
+.cw-native-material .cw-portrait{display:block;width:39px;height:39px;flex:none;background:var(--cw-portrait) center/contain no-repeat;filter:drop-shadow(0 2px 3px var(--cw-shadow-ink));}
+.cw-native-material .cw-provider-emblem{display:inline-flex;align-items:center;justify-content:center;flex:none;pointer-events:none;position:relative;isolation:isolate;border-radius:50%;}
+.cw-native-material .cw-provider-emblem:before{content:"";position:absolute;inset:7%;z-index:-1;border-radius:inherit;box-shadow:0 2px 3px -.5px rgb(22 32 43 / 35%),0 1px 1px rgb(28 39 50 / 15%);}
+.cw-native-material .cw-provider-emblem>canvas{display:block;width:100%;height:100%;pointer-events:none;transform:translateZ(0);}
+.cw-native-material .cw-provider-emblem--pill{width:30px;height:30px;}
+@keyframes cw-native-portrait-speak{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.5px) scale(1.028)}}
+@media (prefers-reduced-motion:no-preference){
+ body.cw-native-material[data-cw-portrait-motion="speaking"]:not(.reduced-motion) .cw-native-provider-portrait{animation:cw-native-portrait-speak 1.35s ease-in-out infinite;}
+ body.cw-native-material[data-cw-portrait-motion="idle"]:not(.reduced-motion) .cw-native-provider-portrait{animation:cw-native-portrait-speak 3.8s ease-in-out infinite;}
+}
+@media(max-width:720px){.cw-native-material .cw-native-provider-band{gap:5px;padding-inline:5px;}.cw-native-material .cw-native-provider-portrait{width:32px;height:32px;}.cw-native-material .cw-native-provider-name{font-size:12px;}}
+@media (forced-colors:active){
+ .cw-native-material :is(#courtyard-header,.cw-native-main,.cw-native-nav,.cw-native-card,dialog.cw-confirm-overlay,.cw-native-provider-band){background:Canvas;box-shadow:none;border:1px solid CanvasText;}
+ .cw-native-material :is(button,input,select,textarea){background:ButtonFace!important;color:ButtonText!important;box-shadow:none!important;border:1px solid ButtonText!important;}
+ .cw-native-material button:is([aria-current=page],[aria-selected=true],[aria-pressed=true],:focus-visible){outline:2px solid Highlight;}
+}

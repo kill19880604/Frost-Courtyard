@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -28,7 +29,7 @@ async function server(t,respond){
   try{const answer=await respond(body,posts.length);if(typeof answer==='function')return answer(res);const bytes=Buffer.from(answer);res.setHeader('Content-Type','text/event-stream');const splitChinese=bytes.indexOf(Buffer.from('合'));const i=splitChinese>=0?splitChinese+1:bytes.length<4?1:Math.floor(bytes.length/2);res.write(bytes.subarray(0,i));setImmediate(()=>res.end(bytes.subarray(i)));}
   catch(error){res.writeHead(500);res.end('fixture error');}
  });
- h.listen(0,'127.0.0.1');await once(h,'listening');t.after(()=>{h.closeAllConnections();return new Promise(resolve=>h.close(resolve));});
+ await bindFixtureLoopback(h);t.after(()=>{h.closeAllConnections();return new Promise(resolve=>h.close(resolve));});
  return {posts,requestHeaders,baseUrl:'http://127.0.0.1:'+h.address().port+'/v1'};
 }
 function host(t,{scope=scopeA,search=true,hook}={}){

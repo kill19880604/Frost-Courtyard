@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -74,7 +75,7 @@ test('P04 + P10 + P11 live bridge: external QQ skips worker when unused, serves 
   };
   const srv = startQQServer({
     runtime: fakeRuntime,
-    port: 0,
+    port: await reserveFixturePort(),
     webPort: 38900,
     backend: { mode: 'external', provider: 'llbot', transport: 'reverse', onebotUrl: 'ws://127.0.0.1:1/ws', token: 'tok' },
     oneBotOptions: { connect: false },

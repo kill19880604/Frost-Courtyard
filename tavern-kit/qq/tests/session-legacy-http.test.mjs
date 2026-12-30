@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import { revisionOf } from '../../core/session-repository.mjs';
 test('legacy groups in registered HTTP routes: numeric IDs and original single-history cards open with exact original bytes',async t=>{
@@ -7,7 +9,7 @@ test('legacy groups in registered HTTP routes: numeric IDs and original single-h
  const {default:express}=await import('../../../SillyTavern/node_modules/express/index.js');const app=express();
  app.use(express.json(),(req,res,next)=>{req.user={directories:d,profile:{handle:'fixture'}};next();});
  app.use('/chats',(await import('../../../SillyTavern/src/endpoints/chats.js')).router);app.use('/groups',(await import('../../../SillyTavern/src/endpoints/groups.js')).router);
- const srv=app.listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r));
+ const srv=http.createServer(app);await bindFixtureLoopback(srv);
  t.after(()=>{srv.closeAllConnections();srv.close();fs.rmSync(root,{recursive:true,force:true});});
  const post=(route,obj)=>fetch('http://127.0.0.1:'+srv.address().port+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(obj)});
  for(const [group,file] of [[{id:91,chat_id:901,chats:[901],members:[],custom:{abc:99}},'901'],[{id:92,members:[],vendor:'legacy'},'92']]){

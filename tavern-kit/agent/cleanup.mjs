@@ -4,8 +4,8 @@ import { resolveTavernPaths } from '../config/paths.mjs';
 import { requireMediaUnretained } from '../workspace/media-retention.mjs';
 
 // Only files created by this tool runtime can be discarded by a test/session.
-export async function discardArtifacts(root, channel, store, artifacts) {
-  const paths = resolveTavernPaths({root});
+export async function discardArtifacts(root, channel, store, artifacts, isolatedPaths) {
+  const paths = isolatedPaths || resolveTavernPaths({root});
   const directory = channel === 'qq' ? paths.qqRuntimeDataDir : paths.webDataDir;
   for (const artifact of artifacts) {
     if (!/^\/user\/(images|files)\/agent-[a-f0-9-]+\.(png|wav)$/.test(artifact.url)) throw Error('非本轮工具生成文件，未清理。');

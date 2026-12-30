@@ -5,10 +5,23 @@ import {setupDesktopShell,notifyDesktopReady} from './desktop-shell.js';
 import {createChatImagePicker,renderHistoryAttachments} from './chat-image-panel.js';
 import {showNativeQQ} from './qq-panel.js';
 import {showNativeTools} from './tools-panel.js';
-import {showHistoryTools} from './history-panel.js';
+import {showHistoryTools,messageSearchPanel,candidateControls,attachHistoryParent} from './history-panel.js';
+import {createNativeNewChatAction} from './native-conversation-command.js';
+import {mountNativeChatModel} from './chat-header-panel.js';
 import {showNativeSettings} from './settings-panel.js';
 import {mountMediaLibrary} from './media-panel.js';
-import {showPersonaEditor,showWorldEditor,showCardWorkbench,showRoleVault,showAuxiliaryBooks,showStoredCardEditor,showPrimaryBook} from './library-panel.js';
+import {mountWorldBindingPanel} from './world-binding-panel.js';
+import {setupNativeMaterial,showNativeProvider,setNativePortraitMotion} from './native-material.js';
+import {setupNativeCommands} from './native-commands.js';
+import {setupNativeSurfaceMotion} from './native-surface-motion.js';
+import {createNativeVoiceUI} from './voice-panel.js';
+import {createNativeSpeechRecognizer} from './native-speech-input.js';
+import {showNativeTaskCenter,showNativeSpaceCleanup} from './maintenance-panel.js';
+import {showNativeMemoryCenter,createNativeLocalDocsPanel} from './memory-docs-panel.js';
+import {showNativePresets,mountNativeTurnPreset} from './presets-panel.js';
+import {openFirstRun} from './first-run.js';
+import {applyNativeAppearance} from './native-appearance.js';
+import {showPersonaEditor,showWorldEditor,showCardWorkbench,showRoleVault,showAuxiliaryBooks,showStoredCardEditor,showPrimaryBook,showCreateRole} from './library-panel.js';
 let libraryLocked=false,disposeView=null;
 const q=s=>document.querySelector(s),content=q('#page-content'),status=q('#status'),title=q('#page-title');
 const account='default-user',sessionKey='frost-native-window-v1';
@@ -19,22 +32,28 @@ const text=(tag,value,klass='')=>Object.assign(document.createElement(tag),{text
 const action=(label,fn,icon)=>{const b=document.createElement('button');b.type='button';if(icon)b.append(createIcon(icon),text('span',label));else b.textContent=label;b.addEventListener('click',fn);return b;};
 const card=(heading,...children)=>{const section=text('section','','cw-native-card');if(heading)section.append(text('h2',heading));section.append(...children);return section;};
 const say=(message,error=false)=>{status.textContent=message;status.toggleAttribute('data-error',error);};
+let nativeSpeechReady=false;
+const voiceUI=createNativeVoiceUI({api,say,confirm:cwConfirm,isSynthetic:()=>profile?.synthetic===true,isSttAvailable:()=>nativeSpeechReady,recognizerFactory:()=>createNativeSpeechRecognizer({transcribe:(audio,signal)=>api('voice-input-transcribe',{audio},true,{signal})})});
 q('#brand-icon').append(createIcon('book-open'));
-const navIcons={home:'book-open',roles:'user-round',history:'clock-rotate-left',persona:'user-round',worlds:'book-open',media:'volume-2',cards:'pencil',vault:'save',recents:'clock-rotate-left',tools:'pencil',qq:'message',settings:'settings'};
+setupNativeMaterial();
+const navIcons={home:'book-open',roles:'user-round',history:'clock-rotate-left',persona:'user-round',worlds:'book-open',media:'volume-2',cards:'pencil',vault:'save',recents:'clock-rotate-left',tools:'pencil',qq:'message',settings:'settings',tasks:'clock-rotate-left',space:'trash',memory:'book-open',presets:'settings'};
 for(const button of document.querySelectorAll('[data-page]')){
     const label=button.textContent;button.replaceChildren(createIcon(navIcons[button.dataset.page]),text('span',label));
     button.disabled=true;
-    button.addEventListener('click',()=>{if(!profile)return;const page=button.dataset.page;if(page==='home')showHome();if(page==='roles')showRoles();if(page==='history'&&selectedRole)showHistory();if(page==='persona')showPersona();if(page==='qq')libraryPage('qq','QQ 机器人',showNativeQQ);if(page==='tools')libraryPage('tools','创作工具',showNativeTools);if(page==='recents')libraryPage('recents','最近与群聊',showHistoryTools);if(page==='settings')libraryPage('settings','配置',showNativeSettings);if(page==='worlds')libraryPage('worlds','世界书',showWorldEditor);if(page==='media')openMedia();if(page==='cards')libraryPage('cards','角色卡工作台',showCardWorkbench);if(page==='vault')libraryPage('vault','角色备份与恢复',ctx=>showRoleVault(ctx,profile.roles));});
+    button.addEventListener('click',()=>{if(!profile)return;const page=button.dataset.page;if(page==='home')showHome();if(page==='roles')showRoles();if(page==='history'&&selectedRole)showHistory();if(page==='persona')showPersona();if(page==='qq')libraryPage('qq','QQ 机器人',showNativeQQ);if(page==='tools')libraryPage('tools','创作工具',showNativeTools);if(page==='recents')libraryPage('recents','最近与群聊',showHistoryTools);if(page==='settings')libraryPage('settings','配置',showNativeSettings);if(page==='worlds')libraryPage('worlds','世界书',showWorldEditor);if(page==='media')openMedia();if(page==='cards')libraryPage('cards','角色卡工作台',showCardWorkbench);if(page==='vault')libraryPage('vault','角色备份与恢复',ctx=>showRoleVault(ctx,profile.roles));if(page==='tasks')libraryPage('tasks','任务与运行',ctx=>showNativeTaskCenter(ctx,{isSynthetic:()=>profile?.synthetic===true}));if(page==='space')libraryPage('space','空间清理',showNativeSpaceCleanup);if(page==='memory')openNativeMemory();if(page==='presets')libraryPage('presets','会话预设',showNativePresets);});
 }
 q('#back-home').addEventListener('click',()=>{if(profile)showHome();});
+setupNativeCommands({getScope:()=>currentPage==='qq'?'qq':currentPage==='tools'?'workbench':'chat',canNavigate:()=>!!profile&&!libraryLocked&&!activeEdit&&!activeTurn,say});
+setupNativeSurfaceMotion();
 setupDesktopShell({backgroundActive:false});
-async function api(route,input={},auth=true){
+async function api(route,input={},auth=true,{signal}={}){
     const headers={'Content-Type':'application/json'};if(auth)headers['X-Frost-Native-Session']=proof??'';
     let response,data;
     try{
-        response=await fetch('/native-api/'+route,{method:'POST',headers,cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(route.startsWith('qq-')?42000:20000),body:JSON.stringify({version:1,account,...input})});
+        const timeout=AbortSignal.timeout(route==='tools-lora-manage-import'?21*60000:route==='provider-admin-action'?95000:route.startsWith('tools-reference-')?60000:route.startsWith('qq-')?42000:route.startsWith('voice-profile-')||route.startsWith('maintenance-')?35000:route==='voice-input-transcribe'?30000:20000);
+        response=await fetch('/native-api/'+route,{method:'POST',headers,cache:'no-store',credentials:'same-origin',signal:signal?AbortSignal.any([signal,timeout]):timeout,body:JSON.stringify({version:1,account,...input})});
         data=await response.json();
-    }catch{throw Error('原位资料未收到可靠回复。请重试；不会写入资料。');}
+    }catch{throw Error(route==='first-run-save'?'未收到首次设置的可靠保存确认。请重试或重新读取原身份，不会重复修改已完成的资料。':'原位资料未收到可靠回复。请重新核对后重试。');}
     if(!response.ok)throw Error(data?.message??'本机授权或资料读取失败。');
     if(data?.version!==1||data.account!==account)throw Error('账号回执不匹配，禁止更新界面。');
     return auth?data.data:data.proof;
@@ -49,7 +68,7 @@ function nav(page){
     q('#back-home').hidden=page==='home'||!profile; q('#back-home').disabled=libraryLocked||!!activeEdit||!!activeTurn;
 }
 function startPage(page,heading,focus=true){
-    disposeView?.();disposeView=null;libraryLocked=false;const ticket=++sequence;nav(page);title.textContent=heading;title.tabIndex=-1;content.replaceChildren();
+    voiceUI.disposeView();disposeView?.();disposeView=null;libraryLocked=false;const ticket=++sequence;nav(page);title.textContent=heading;title.tabIndex=-1;content.replaceChildren();
     if(focus)title.focus({preventScroll:true});
     return ticket;
 }
@@ -58,16 +77,28 @@ async function historyAsset(input){
     const r=await fetch('/native-api/history-media-bytes',{method:'POST',headers:{'Content-Type':'application/json','X-Frost-Native-Session':proof},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000),body:JSON.stringify({version:1,account,...input})});
     if(!r.ok){const e=await r.json();throw Error(e.message||'未能读取已登记的原附件。');}return r.blob();
 }
+async function openScopedOrigin(origin,channel='web',messageIndex=null){
+    if(libraryLocked||activeTurn||activeEdit)throw Error('请先保存当前草稿或等待任务结束。');
+    if(channel==='qq')return libraryPage('qq','QQ 机器人',ctx=>showNativeQQ(ctx,{bindingId:origin?.bindingId,account:origin?.account}));
+    const h=origin?.chatId;if(typeof h!=='string'||!h)throw Error('该素材或任务没有已登记的原会话。');const historyId=h.endsWith('.jsonl')?h:h+'.jsonl';
+    const initialLine=Number.isSafeInteger(messageIndex)&&messageIndex>=0?messageIndex+1:null;
+    if(typeof origin.groupId==='string'&&origin.groupId)return libraryPage('recents','最近与群聊',ctx=>showHistoryTools(ctx,{groupId:origin.groupId,historyId,initialLine}));
+    const avatar=origin.avatar||origin.characterAvatar;if(typeof avatar!=='string')throw Error('该原会话没有已登记角色。');const role=profile.roles.find(r=>r.id===avatar||r.id===avatar+'.png');if(!role)throw Error('原角色已不存在或不属于当前账号。');selectedRole=await api('role',{roleId:role.id});if(initialLine){const r=await api('history-window',{roleId:role.id,historyId,limit:24});if(initialLine>r.total)throw Error('原会话存在，但该消息已经不在其中。');await openHistory(historyId,Math.min(r.total,initialLine+10),r.revision);content.querySelector('[data-message-number="'+initialLine+'"]')?.scrollIntoView({block:'center'});return;}return openHistory(historyId);
+}
+function openNativeMemory(scope=null,sources=null){
+    if(!scope&&selectedRole){scope={roleId:selectedRole.id,...(selectedHistory&&windowData?{historyId:selectedHistory,historyRevision:windowData.revision}:{})};sources=windowData?.rows??[];}
+    const fixed=scope;return libraryPage('memory','记忆与本地资料',ctx=>showNativeMemoryCenter(ctx,{scope:fixed,sources:sources??[],locate:async index=>{if(!fixed?.historyId)return;const role=await api('role',{roleId:fixed.roleId});if(fixed.groupId)return libraryPage('recents','最近与群聊',c=>showHistoryTools(c,{groupId:fixed.groupId,historyId:fixed.historyId,initialLine:index+1,initialRevision:fixed.historyRevision}));selectedRole=role;await openHistory(fixed.historyId,index+12,fixed.historyRevision);content.querySelector('[data-message-number="'+(index+1)+'"]')?.scrollIntoView({block:'center'});}}));
+}
 async function libraryPage(page,heading,render){
-    if(!profile||profile.readonly)return;const ticket=startPage(page,heading),host=text('div','','cw-native-library');content.append(host);say('正在读取本机资料…');
+    if(!profile||profile.readonly)return;const previousSolo=currentPage==='history'&&selectedRole&&selectedHistory&&windowData?.roleId===selectedRole.id&&windowData?.historyId===selectedHistory?{roleId:selectedRole.id,historyId:selectedHistory,revision:windowData.revision}:null;const ticket=startPage(page,heading),host=text('div','','cw-native-library');content.append(host);say('正在读取本机资料…');
     const alive=()=>current(ticket)&&host.isConnected;
     try{
-       const dispose=await render({host,api,say,alive,renderGroupAttachments(node,row,group,historyId,revision){
+       const dispose=await render({host,api,say,alive,renderGroupModel(){return mountNativeChatModel({api,say,alive,isSynthetic:()=>profile?.synthetic===true,canChange:()=>!libraryLocked&&!activeTurn&&!activeEdit,lock:v=>{if(alive()){libraryLocked=v;nav(page);}}});},renderGroupVoice(node,row,group,historyId,revision){const vc=voiceUI.messageControl(row,{scope:{groupId:group.id,groupRevision:group.revision,historyId,revision},alive});if(vc)node.append(vc);},renderGroupLatestVoice(node,group,historyId,revision){void voiceUI.bindLatest(node,{scope:{groupId:group.id,groupRevision:group.revision,historyId,revision},alive});},renderGroupAttachments(node,row,group,historyId,revision){
           renderHistoryAttachments(node,row,index=>historyAsset({groupId:group.id,groupRevision:group.revision,historyId,revision,line:row.number,index}),alive);
-        },openRole(roleId){if(alive())return showRole(roleId);},composeGroup(group,historyId,revision,onDone){
+        },openRole(roleId){if(alive())return showRole(roleId);},openRoleList(){if(alive())return showRoles();},composeGroup(group,historyId,revision,onDone,regenerate=null){
           const memberSet=new Set(group.members.filter(id=>!(group.disabledMembers||[]).includes(id)));const members=profile.roles.filter(r=>memberSet.has(r.id));
-          return makeComposer({id:members[0]?.id},historyId,revision,{group,members,onDone,page:'recents'});
-        },async openRoleHistory(roleId){if(!alive())return;const data=await api('role',{roleId});if(!alive())return;selectedRole=data;await showHistory();},async openSolo(roleId,historyId){if(!alive())return;const data=await api('role',{roleId});if(!alive())return;selectedRole=data;await openHistory(historyId);},openPage(p){if(!alive())return;if(p==='worlds')return libraryPage('worlds','世界书',showWorldEditor);if(p==='persona')return showPersona();},lock(v){if(alive()){libraryLocked=!!v;nav(page);}},async refreshRoles(){const p=await api('bootstrap');if(alive()&&p.account===account&&Array.isArray(p.roles)){profile=p;if(p.providerTheme)document.body.dataset.cwProvider=p.providerTheme;}}});
+          return makeComposer({id:members[0]?.id},historyId,revision,{group,members,onDone,regenerate,page:'recents'});
+        },currentSoloPresetScope(){return previousSolo;},canChangeHistory(){return !libraryLocked&&!activeTurn;},async openRoleHistory(roleId){if(!alive())return;const data=await api('role',{roleId});if(!alive())return;selectedRole=data;await showHistory();},async openSolo(roleId,historyId){if(!alive())return;const data=await api('role',{roleId});if(!alive())return;selectedRole=data;await openHistory(historyId);},openPage(p){if(!alive()||libraryLocked||activeTurn||activeEdit)return;const navButton=[...document.querySelectorAll('[data-page]')].find(b=>b.dataset.page===p&&!b.disabled&&!b.hidden);if(navButton)return navButton.click();},openTaskOrigin(task){if(alive())return openScopedOrigin(task.origin,task.channel);},openMediaOrigin(origin,channel,messageIndex){if(alive())return openScopedOrigin(origin,channel,messageIndex);},openMediaRecipe(recipe,kind){if(alive()&&!libraryLocked&&!activeTurn)return libraryPage('tools','创作工具',ctx=>showNativeTools(ctx,{initialRecipe:{recipe,kind}}));},openMemory(scope,sources){if(alive()&&!libraryLocked&&!activeTurn)return openNativeMemory(scope,sources);},lock(v){if(alive()){libraryLocked=!!v;nav(page);}},async refreshRoles(){const p=await api('bootstrap');if(alive()&&p.account===account&&Array.isArray(p.roles)){profile=p;if(p.providerTheme)showNativeProvider(p.providerTheme);setNativePortraitMotion(p.portraitMotion);applyNativeAppearance(p.appearance);}}});
        if(typeof dispose==='function'){if(alive())disposeView=dispose;else dispose();}
     }catch(e){problem(ticket,e,()=>libraryPage(page,heading,render));}
 }
@@ -92,7 +123,7 @@ function showHome(focus=true){
             text('p',profile.readonly?'不能在此发送消息、进入 QQ、绘图、播放/保存媒体、编辑或删除原资料。':'真实模型和 QQ 外发不会在合成候选使用；单角和显式群成员的本机测试可用。原正常入口保留。','cw-native-muted')));
 }
 function showRoles(){
-    startPage('roles','角色资料');say('从现有角色卡目录读取文件标识，不创建新的角色。');
+    startPage('roles','角色资料');say(profile.readonly?'从现有角色卡目录读取文件标识。':'从原位角色卡目录读取；可以创建独立角色或导入本机角色卡。');
     const search=text('label','','cw-native-search');search.append(text('span','搜索角色卡文件'));
     const input=document.createElement('input');input.type='search';input.placeholder='名称或原标识';input.setAttribute('aria-label','搜索角色卡文件');search.append(input);
     const list=text('div','','cw-native-list');
@@ -102,7 +133,7 @@ function showRoles(){
         for(const row of rows){const b=action(row.label,()=>showRole(row.id),'user-round');b.dataset.roleId=row.id;b.append(text('small',row.id));list.append(b);}
         if(!rows.length)list.append(text('p','没有匹配的原角色卡。','cw-native-muted'));
     };
-    input.addEventListener('input',render);render();content.append(search,list);
+    input.addEventListener('input',render);render();content.append(search,...(!profile.readonly?[action('新建角色',()=>libraryPage('roles','新建角色',showCreateRole),'plus')]:[]),list);
 }
 async function showRole(id){
     const ticket=startPage('roles','角色资料');selectedRole=null;selectedHistory=null;nav('roles');say('正在读取原角色卡…');
@@ -137,28 +168,34 @@ async function showHistory(){
             }
             if(!list.children.length)list.append(text('p','没有匹配的原历史。','cw-native-muted'));
         };input.addEventListener('input',render);render();
-        content.append(search,list,...(!profile.readonly?[action('新建聊天',createChat,'plus'),action('导入角色历史',()=>libraryPage('history','导入历史',ctx=>showHistoryTools(ctx,{roleId:role.id})),'plus')]:[]),action('返回角色资料',()=>showRole(role.id),'chevron-left'));
+        content.append(search,list,...(!profile.readonly?[action('新建聊天',createChat,'plus'),action('导入与恢复角色历史',()=>libraryPage('history','导入与恢复历史',ctx=>showHistoryTools(ctx,{roleId:role.id})),'plus')]:[]),action('返回角色资料',()=>showRole(role.id),'chevron-left'));
     }catch(error){problem(ticket,error,showHistory);}
 }
-async function openHistory(id,end=undefined){
+async function openHistory(id,end=undefined,pinnedRevision=undefined){
     if(!selectedRole)return;const role=selectedRole,prior=selectedHistory===id?windowData:null;
     const ticket=startPage('history','历史预览');selectedHistory=id;say('正在核验原历史文件版本…');
     try{
-        const data=await api('history-window',{roleId:role.id,historyId:id,limit:24,...(end!==undefined?{revision:prior?.revision,end}: {})});
+        const data=await api('history-window',{roleId:role.id,historyId:id,limit:24,...(end!==undefined?{revision:pinnedRevision??prior?.revision,end}: {})});
         if(!current(ticket)||selectedRole?.id!==role.id||selectedHistory!==id)return;
         windowData=data;title.textContent=id;say('读取原文件 '+data.total+' 条消息；'+(data.rows.length?'当前展示 '+(data.start+1)+'–'+data.end+'。':'暂无消息。'));
+        if(!profile.readonly)content.append(mountNativeChatModel({api,say,alive:()=>current(ticket),isSynthetic:()=>profile?.synthetic===true,canChange:()=>!libraryLocked&&!activeTurn&&!activeEdit,lock:v=>{if(current(ticket)){libraryLocked=v;nav('history');}}}));
         const rows=text('section','','cw-native-card');rows.dataset.historyRows='true';
-        for(const row of data.rows){const item=text('article','','cw-native-message');item.append(text('strong',row.name||'消息 '+row.number),text('p',row.mes+(row.shortened?'…（预览截断）':'')));if(!profile.readonly)renderHistoryAttachments(item,row,index=>historyAsset({roleId:role.id,historyId:id,revision:data.revision,line:row.number,index}),()=>current(ticket));if(!profile.readonly){const edit=action('编辑第 '+row.number+' 条',()=>openEdit(row.number),'pencil');edit.dataset.messageLine=String(row.number);item.append(edit);}rows.append(item);}
+        for(const row of data.rows){const item=text('article','','cw-native-message');item.dataset.messageNumber=String(row.number);item.append(text('strong',row.name||'消息 '+row.number),text('p',row.mes+(row.shortened?'…（预览截断）':'')));if(!profile.readonly)renderHistoryAttachments(item,row,index=>historyAsset({roleId:role.id,historyId:id,revision:data.revision,line:row.number,index}),()=>current(ticket));if(!profile.readonly){const edit=action('编辑第 '+row.number+' 条',()=>openEdit(row.number),'pencil');edit.dataset.messageLine=String(row.number);item.append(edit,action('从第 '+row.number+' 条建立分支…',()=>{if(libraryLocked||activeTurn)return say('请等待当前操作或先保存草稿。');return libraryPage('history','会话文件操作',ctx=>showHistoryTools(ctx,{roleId:role.id,historyId:id,revision:data.revision,total:data.total,branchEnd:row.number}));},'copy'));const controls=candidateControls(row,{onSelect:async index=>{if(libraryLocked||activeTurn)return say('请等待当前操作或先保存草稿。');libraryLocked=true;nav('history');try{const r=await api('history-swipe',{roleId:role.id,historyId:id,revision:data.revision,line:row.number,index});if(current(ticket))await openHistory(id,data.end,r.revision);}catch(e){if(current(ticket))say(e.message,true);}finally{if(current(ticket)){libraryLocked=false;nav('history');}}}});if(controls)item.append(controls);}rows.append(item);}
+        if(!profile.readonly){for(const row of data.rows){const n=rows.querySelector('[data-message-number="'+row.number+'"]');if(n){const vc=voiceUI.messageControl(row,{scope:{roleId:role.id,historyId:id,revision:data.revision},alive:()=>current(ticket)});if(vc)n.append(vc);}}}
         if(!data.rows.length)rows.append(text('p','原记录暂无消息。'));
         const controls=text('div','','cw-native-actions');
         const older=action('更早消息',()=>openHistory(id,data.start),'chevron-left');older.disabled=data.start===0;
         const newer=action('更新消息',()=>openHistory(id,Math.min(data.total,data.end+24)),'chevron-right');newer.disabled=data.end>=data.total;
-        controls.classList.add('cw-native-pagination');controls.append(older,newer,action('返回历史列表',showHistory,'chevron-left'));content.append(controls,rows);
+        controls.classList.add('cw-native-pagination');controls.append(older,newer,action('返回历史列表',showHistory,'chevron-left'));content.append(controls);if(!profile.readonly)content.append(messageSearchPanel({api,alive:()=>current(ticket),say,scope:{roleId:role.id,historyId:id},data,openAt:async line=>{if(libraryLocked||activeTurn)return say('请等待当前操作或先保存草稿。');await openHistory(id,Math.min(data.total,line+10),data.revision);content.querySelector('[data-message-number="'+line+'"]')?.scrollIntoView({block:'center'});}}));content.append(rows);if(!profile.readonly)void voiceUI.bindLatest(rows,{scope:{roleId:role.id,historyId:id,revision:data.revision},alive:()=>current(ticket)});
+        if(!profile.readonly){const openNew=createNativeNewChatAction({api,origin:{kind:'solo',ownerId:role.id,chatId:id,label:role.name,revision:data.revision},alive:()=>current(ticket)&&selectedRole?.id===role.id&&selectedHistory===id,canChange:()=>!libraryLocked&&!activeEdit&&!activeTurn,lock:v=>{if(current(ticket)){libraryLocked=v;nav('history');}},open:r=>openHistory(r.historyId),inspect:showHistory,say});const newChat=action('新建聊天',()=>void openNew(newChat),'plus');controls.prepend(newChat);}
+        if(!profile.readonly&&profile.ownedGenerationEnabled)controls.append(action('为本条配图',()=>{const draw=content.querySelector('[data-native-chat-draw]');if(draw&&!draw.disabled)draw.click();else say('请先确认当前模型、草稿与配图档位。',true);},'image'));
         if(!profile.readonly)controls.append(action('导出与分支',()=>libraryPage('history','会话文件操作',ctx=>showHistoryTools(ctx,{roleId:role.id,historyId:id,revision:data.revision,total:data.total})),'copy'));
+        if(!profile.readonly)void attachHistoryParent({api,scope:{roleId:role.id,historyId:id,revision:data.revision},host:controls,alive:()=>current(ticket),say,canChange:()=>!libraryLocked&&!activeTurn,open:parent=>openHistory(parent)});
+        if(!profile.readonly)controls.append(action('当前聊天世界书绑定',()=>{if(libraryLocked||activeTurn)return say('请先保存草稿或等待现有操作。');libraryPage('history','当前聊天世界书绑定',ctx=>ctx.host.append(action('返回聊天',()=>{if(!libraryLocked)openHistory(id);},'chevron-left'),mountWorldBindingPanel(ctx,{kind:'chat',scope:{roleId:role.id,historyId:id},onChanged:()=>openHistory(id)})));},'book-open'));
         if(!profile.readonly&&role.selection&&role.selection.activeChat!==id.slice(0,-6)){
             const btn=action('设为此角色的当前会话',async()=>{btn.disabled=true;try{const data=await api('vault-select',{roleId:role.id,historyId:id.slice(0,-6),revision:role.selection.revision});if(current(ticket)){role.selection={...role.selection,...data};say('已更改此恢复角色的当前会话。');btn.remove();}}catch(e){if(current(ticket)){say(e.message,true);btn.disabled=false;}}},'save');controls.append(btn);
         }
-        if(!profile.readonly)content.append(makeComposer(role,id,data.revision));
+        if(!profile.readonly){const last=data.rows.at(-1),prior=data.rows.at(-2),regenerate=data.end===data.total&&last?.candidate&&prior?.plainInput?{line:last.number,speakerId:role.id}:null;content.append(makeComposer(role,id,data.revision,{regenerate}));}
     }catch(error){problem(ticket,error,()=>openHistory(id));}
 }
 async function createChat(){
@@ -203,10 +240,28 @@ function makeComposer(role,id,revision,options={}){
     const ticket=sequence,alive=()=>current(ticket)&&area.isConnected,draftInfo=text('p','','cw-native-muted'),label=text('label','','cw-native-search');
     const inputTitle=group?'群消息':oldFixture?'合成文本请求':(synthetic?'本机合成消息':'消息');
     label.append(text('span',inputTitle+(synthetic?'（非真实模型）':'')));
-    const area=document.createElement('textarea');area.rows=3;area.setAttribute('aria-label',inputTitle);area.maxLength=100000;area.disabled=true;label.append(area);
+    const area=document.createElement('textarea');area.rows=3;area.setAttribute('aria-label',inputTitle);area.maxLength=100000;area.disabled=true;label.append(area);const speechHost=text('div','','cw-native-speech-host');voiceUI.mountSpeechInput(speechHost,{area,alive,isBusy:()=>!!activeTurn||area.readOnly||area.disabled});
     const picker=group?text('label','','cw-native-search'):null;
     const selector=group?document.createElement('select'):null;if(group){picker.append(text('span','本轮由哪位成员回复'),selector);for(const r of members)selector.append(new Option(r.label+' · '+r.id,r.id));}
     const chosen=()=>group?selector.value:role.id;
+    const personaBox=!oldFixture&&profile.ownedGenerationEnabled?text('section','','cw-native-card'):null,personaPick=personaBox?document.createElement('select'):null,personaNote=personaBox?text('p',''):null;
+    let personaContext=null,personaSeq=0,personaChecking=false;
+    if(personaBox){personaBox.hidden=true;personaBox.dataset.nativePersonaChoice='v1';const l=text('label','','cw-native-search');l.append(text('span','选择当前原会话的人设'),personaPick);personaPick.setAttribute('aria-label','选择当前原会话的人设');const cancel=action('取消人设选择',()=>{personaPick.value='';personaNote.textContent='未选择，不会发送消息或改变任何人设。';},'rotate');personaPick.onchange=()=>{personaNote.textContent=personaPick.value?'已明确选择；再次点击发送才会使用此人设。':'未选择，不会发送消息。';};personaBox.append(text('h3','当前原会话关联多个人设'),l,personaNote,cancel);}
+    async function refreshPersona(){
+      if(!personaBox)return {needsChoice:false};const seq=++personaSeq,owner=chosen();
+      try{const v=await api('persona-context-read',{...groupArgs,roleId:owner,historyId:id,revision});if(!alive()||personaSeq!==seq||owner!==chosen())return null;
+       const previous=personaContext?.profileRevision===v.profileRevision?personaPick.value:'';personaContext=v;
+       personaBox.hidden=!v.needsChoice;personaPick.replaceChildren(new Option('明确选择已关联的人设',''));
+       for(const c of v.candidates||[])personaPick.append(new Option(c.name,c.id));if((v.candidates||[]).some(c=>c.id===previous))personaPick.value=previous;
+       if(v.needsChoice)personaNote.textContent=personaPick.value?'已明确选择；再次点击发送才会使用此人设。':'请先选择仅属于此原角色或群的人设；不会自动更换当前账号人设。';
+       return v;
+      }catch(e){if(alive()&&personaSeq===seq){personaContext=null;personaBox.hidden=false;personaPick.replaceChildren(new Option('原人设暂未确认',''));personaNote.textContent=e.message||'原人设暂未确认，请重试。';}return null;}
+    }
+    if(personaBox){queueMicrotask(()=>void refreshPersona());if(selector)selector.addEventListener('change',()=>{personaContext=null;personaPick.value='';void refreshPersona();});}
+
+
+    let citation=null;const docs=createNativeLocalDocsPanel({api,alive,say,scope:()=>({kind:'session',...groupArgs,roleId:chosen(),historyId:id,historyRevision:revision}),onCitation:v=>{citation=v;}});if(selector)selector.addEventListener('change',()=>docs.contextChanged());
+    let sendButton=null;const presets=!oldFixture&&profile.ownedGenerationEnabled?mountNativeTurnPreset({api,say,alive,lock:v=>{if(alive()){libraryLocked=v;nav(page);}}},{scope:()=>({...groupArgs,roleId:chosen(),historyId:id,revision}),onChange:()=>queueMicrotask(()=>{if(sendButton)sendButton.disabled=!canSend||!presets?.ready()||!!activeTurn;})}):null;if(selector&&presets)selector.addEventListener('change',()=>presets.refresh());
     let saved='',draftRevision=null,timer=null,queue=Promise.resolve(),draftError=null,attachments=null,heldButtons=[];
     const busy=v=>{if(alive()){libraryLocked=!!v||!!attachments?.count();nav(page);}};
     const protect=v=>{
@@ -226,15 +281,27 @@ function makeComposer(role,id,revision,options={}){
     queueMicrotask(()=>loadDraft().catch(e=>{if(alive()){draftInfo.textContent=e.message;area.disabled=true;}}));
     area.oninput=()=>{draftInfo.textContent='草稿待保存…';busy(true);clearTimeout(timer);timer=setTimeout(()=>void sync().catch(()=>{}),350);};
     const keep=action('保存草稿',()=>void flush().catch(()=>{}),'save');
+    const creative=presets?action('使用会话预设进入创作工具',async()=>{if(activeTurn||attachments?.count()||libraryLocked||!presets.ready()){say('请先完成草稿、附件或当前任务，再进入会话创作工具。');return;}try{await flush();if(!alive())return;await libraryPage('tools','创作工具',ctx=>showNativeTools(ctx,{presetScope:{...groupArgs,roleId:chosen(),historyId:id,revision,...(presets.selection()||{})}}));}catch(e){if(alive())say(e.message,true);}},'sliders'):null;
     const reload=action('重新读取草稿',async()=>{if(activeTurn)return;clearTimeout(timer);timer=null;try{await queue.catch(()=>{});if(!alive())return;if(area.value!==saved&&!await cwConfirm({title:'重新读取草稿',message:'放弃这里尚未保存的输入，读取上一个已保存的草稿？',confirmText:'放弃并读取',danger:true})){if(alive()&&area.value!==saved)timer=setTimeout(()=>void sync().catch(()=>{}),350);return;}if(alive())await loadDraft();}catch(e){if(alive())draftInfo.textContent=e.message;}},'rotate');
     const output=text('p','','cw-native-message');output.hidden=true;const controls=text('div','','cw-native-actions');
-    let requestId=crypto.randomUUID(),originalText='',originalRole='',originalImages='';
-    const send=action(oldFixture?'发送合成请求':synthetic?'发送本机测试消息':'发送消息',async()=>{
-        if(activeTurn||!canSend||(!area.value.trim()&&!attachments?.count())||area.disabled||send.disabled)return;
-        send.disabled=true;area.readOnly=true;attachments?.setDisabled(true);let images=[];try{await flush();if(attachments)images=await attachments.payload();}catch(e){if(alive()){say(e.message,true);send.disabled=!canSend;area.readOnly=false;attachments?.setDisabled(false);}return;}if(!alive())return;
-        const imageId=attachments?.identity()??'',userText=area.value.trim()?area.value:'请简要说明图片里的内容，并读出清晰可见的文字。';
-        if(originalText!==userText||originalRole!==chosen()||originalImages!==imageId){requestId=crypto.randomUUID();originalText=userText;originalRole=chosen();originalImages=imageId;}
-        const fixed={...groupArgs,roleId:chosen(),historyId:id,revision,requestId,userText,...(images.length?{images}:{}),createdAt:new Date().toISOString()};
+    let requestId=crypto.randomUUID(),originalText='',originalRole='',originalImages='',originalCitation='',originalPreset='',originalPersona='';
+    const canRegenerate=()=>!!options.regenerate&&!oldFixture&&!!profile.ownedGenerationEnabled&&(!group||selector.value===options.regenerate.speakerId);
+    const generate=async(regenerating=false,explicitDraw=false)=>{
+        if(activeTurn||personaChecking||!canSend||area.disabled||send.disabled||!regenerating&&!explicitDraw&&!area.value.trim()&&!attachments?.count())return;
+        if(explicitDraw&&(attachments?.count()||citation))return say('请先处理当前未发送的附件或资料引用；不会把它们用于配图。',true);
+        if(presets&&!presets.ready()){say('请等待会话预设读取完成。',true);return;}
+        if(regenerating&&(!canRegenerate()||attachments?.count()||citation)){say('请选择原回复成员，并先处理附件或资料引用草稿。重生成不会覆盖原消息。',true);return;}
+        let personaSelection,personaOwner=chosen();
+        if(personaBox){personaChecking=true;let v;try{v=await refreshPersona();}finally{personaChecking=false;}if(!alive()||activeTurn||personaOwner!==chosen())return;
+          if(!v){say('当前原会话人设尚未确认，未发送消息。',true);return;}
+          if(v.needsChoice){const avatarId=personaPick.value;if(!(v.candidates||[]).some(c=>c.id===avatarId)){say('请先明确选择当前原会话关联的人设；取消不会发送。',true);personaPick.focus();return;}personaSelection={avatarId,profileRevision:v.profileRevision};}
+          personaPick.disabled=true;
+        }
+        send.disabled=true;area.readOnly=true;attachments?.setDisabled(true);let images=[];try{await flush();if(!regenerating&&!explicitDraw&&attachments)images=await attachments.payload();if(personaBox&&(personaOwner!==chosen()||personaSelection&&personaPick.value!==personaSelection.avatarId))throw Error('当前原会话人设或成员在发送前改变，未发送。');}catch(e){if(alive()){say(e.message,true);send.disabled=!canSend;area.readOnly=false;attachments?.setDisabled(false);if(personaPick)personaPick.disabled=false;}return;}if(!alive())return;
+        const imageId=attachments?.identity()??'',userText=explicitDraw?'/sd last':area.value.trim()?area.value:'请简要说明图片里的内容，并读出清晰可见的文字。';
+        const citationToken=!regenerating&&!explicitDraw&&!oldFixture?citation?.token:undefined,turnPreset=presets?.selection()||{},presetIdentity=JSON.stringify(turnPreset),personaIdentity=JSON.stringify(personaSelection??null);
+        if(originalText!==userText||originalRole!==chosen()||originalImages!==imageId||originalCitation!==(citationToken??'')||originalPreset!==presetIdentity||originalPersona!==personaIdentity){requestId=crypto.randomUUID();originalText=userText;originalRole=chosen();originalImages=imageId;originalCitation=citationToken??'';originalPreset=presetIdentity;originalPersona=personaIdentity;}
+        const fixed=regenerating?{...groupArgs,roleId:options.regenerate.speakerId,historyId:id,revision,requestId:crypto.randomUUID(),regenerateLine:options.regenerate.line,...turnPreset,...(personaSelection?{personaSelection}:{}),createdAt:new Date().toISOString()}:{...groupArgs,roleId:chosen(),historyId:id,revision,requestId:explicitDraw?crypto.randomUUID():requestId,userText,...(images.length?{images}:{}),...(citationToken?{citationToken}:{}),...turnPreset,...(personaSelection?{personaSelection}:{}),createdAt:new Date().toISOString()};presets?.setDisabled(true);
         const ticket=sequence,turn={fixed};activeTurn=turn;nav(page);if(selector)selector.disabled=true;const previousButtons=[...content.querySelectorAll('button')].filter(b=>b!==stop).map(b=>[b,b.disabled]);for(const [b] of previousButtons)b.disabled=true;send.disabled=true;stop.disabled=false;area.readOnly=true;output.hidden=false;output.textContent='';say(synthetic?'本机测试模型正在生成，不会调用真实模型。':'正在使用当前账号已保存的模型连接…');
         try{
             const response=await fetch('/native-api/turn-start',{method:'POST',headers:{'Content-Type':'application/json','X-Frost-Native-Session':proof},credentials:'same-origin',body:JSON.stringify({account,version:1,...fixed})});
@@ -244,15 +311,22 @@ function makeComposer(role,id,revision,options={}){
                 while((at=pending.indexOf('\n'))>=0){const line=pending.slice(0,at);pending=pending.slice(at+1);if(!line)continue;const ev=JSON.parse(line);
                     if(ev.type==='delta'&&current(ticket))output.textContent=ev.text??output.textContent;
                     if(ev.type==='error')throw Error(ev.message||'没有完成回执。');
-                    if(ev.type==='done'){done=true;if(current(ticket)){activeTurn=null;area.value='';attachments?.clear();try{await flush();}catch{/* Newer independent draft belongs to its author. */}if(group)await options.onDone();else await openHistory(id);if(ev.result?.historyVisionOmitted>0)say('本轮有 '+ev.result.historyVisionOmitted+' 张较早图片未传入模型（本轮视觉容量已满），原件仍在历史，可明确重新选入。');}}
+                    if(ev.type==='done'){done=true;if(current(ticket)){activeTurn=null;if(!regenerating&&!explicitDraw){area.value='';attachments?.clear();try{await flush();}catch{/* Newer independent draft belongs to its author. */}}if(group)await options.onDone();else await openHistory(id);const notes=[];if(ev.result?.command==='drawing-mode')notes.push(ev.result.text);if(ev.result?.command==='drawing-image')notes.push(synthetic?'合成配图测试原件已加入当前聊天，并非真实绘图。':'本次明确配图已加入当前聊天。');if(ev.result?.historyVisionOmitted>0)notes.push('本轮有 '+ev.result.historyVisionOmitted+' 张较早图片未传入模型（本轮视觉容量已满），原件仍在历史，可明确重新选入。');if(ev.result?.loreOverflow)notes.push('世界书内容超过本轮设定预算，部分条目未注入；原世界书未改变。');if(notes.length)say(notes.join(' '));}}
                 }
             }if(!done)throw Error('连接没有完整完成回执；未自动重新发送。');
-        }catch(error){if(current(ticket))say(error.message+' 原输入仍在；不会自动重发。',true);}
-        finally{if(activeTurn===turn)activeTurn=null;nav(page);if(selector)selector.disabled=false;for(const [b,disabled] of previousButtons)b.disabled=disabled;send.disabled=!canSend;stop.disabled=true;area.readOnly=false;attachments?.setDisabled(false);}
-    },'message');
+        }catch(error){if(current(ticket))say(error.message+(regenerating?' 原回复和草稿未变；不会自动重生成。':' 原输入仍在；不会自动重发。'),true);}
+        finally{if(citationToken)docs.clearCitation();if(activeTurn===turn)activeTurn=null;nav(page);if(selector)selector.disabled=false;for(const [b,disabled] of previousButtons)b.disabled=disabled;presets?.setDisabled(false);send.disabled=!canSend||!!(presets&&!presets.ready());stop.disabled=true;area.readOnly=false;attachments?.setDisabled(false);if(personaPick)personaPick.disabled=false;}
+    };
+    const send=action(oldFixture?'发送合成请求':synthetic?'发送本机测试消息':'发送消息',()=>generate(false),'message');sendButton=send;
+    const drawPanel=canSend&&!oldFixture?text('div','','cw-native-actions'):null;
+    if(drawPanel){const label=text('label','聊天配图档位 ','cw-native-search'),mode=document.createElement('select');mode.setAttribute('aria-label','聊天配图档位');mode.append(new Option('尚未选择',''),new Option('快速 Anima 2B','preview'),new Option('精画 Anima 2B','quality'));label.append(mode);let lastMode='';const refreshMode=async()=>{const state=await api('settings-read');if(alive()){lastMode=state.chatImageMode||'';mode.value=lastMode;}return state;};queueMicrotask(()=>void refreshMode().catch(e=>{if(alive())say(e.message,true);}));
+        mode.onchange=async()=>{if(activeTurn||area.disabled||!mode.value){mode.value=lastMode;return;}const choice=mode.value;mode.disabled=true;try{const old=await api('settings-read');const next=await api('settings-save',{revision:old.revision,section:'chatMedia',patch:{chatImageMode:choice}});if(alive()&&next.chatImageMode===choice){lastMode=choice;mode.value=choice;say('已保存聊天配图档，不会启动自动工具或绘图。');}}catch(e){if(alive()){mode.value=lastMode;say(e.message,true);}}finally{if(alive())mode.disabled=false;}};
+        const draw=action('确认配图',async()=>{if(activeTurn||area.disabled||attachments?.count()||citation)return say('请先处理未发送的附件、引用或当前生成；不使用这些草稿配图。',true);try{const state=await refreshMode();if(!alive())return;if(!state.chatImageMode)return say('请先在聊天配图档位选择快速或精画。',true);const yes=await cwConfirm({title:'为本条配图',message:'将使用当前会话的最近场景与已选择的主模型编写提示词，调用 '+(state.chatImageMode==='quality'?'精画':'快速')+' Anima 2B。未发送的输入草稿会保留。'+(synthetic?'本次为隔离合成测试，不启动实际模型或显卡。':''),confirmText:'确认配图',danger:false});if(yes&&alive())await generate(false,true);}catch(e){if(alive())say(e.message,true);}},'image');draw.dataset.nativeChatDraw='';drawPanel.append(label,draw);}
+    const regen=action('重生成最后一条回复',()=>generate(true),'rotate');regen.disabled=!canRegenerate();if(selector)selector.addEventListener('change',()=>{regen.disabled=!canRegenerate();});
     const stop=action(oldFixture?'停止合成生成':'停止生成',async()=>{if(!activeTurn)return;const requested=activeTurn;try{const result=await api('turn-cancel',{...(group?{groupId:group.id}:{}),roleId:requested.fixed.roleId,historyId:id,requestId:requested.fixed.requestId});if(activeTurn===requested)say(result.cancelled?'已发出停止，等待原请求终态。':'没有当前生成；请核对原历史。');}catch(error){if(activeTurn===requested)say(error.message,true);}},'square');
-    send.disabled=!canSend;stop.disabled=true;controls.append(...(canSend?[send,stop]:[]),keep,reload);return card(canSend?(synthetic?'本机合成聊天':'霜庭对话'):'会话草稿',...(picker?[picker]:[]),label,...(attachments?[attachments.node]:[]),draftInfo,output,controls,
+    send.disabled=!canSend||!!(presets&&!presets.ready());stop.disabled=true;controls.append(...(canSend?[send,...(options.regenerate&&!oldFixture?[regen]:[]),stop]:[]),keep,reload,...(creative?[creative]:[]));const composer=card(canSend?(synthetic?'本机合成聊天':'霜庭对话'):'会话草稿',...(picker?[picker]:[]),...(personaBox?[personaBox]:[]),...(presets?[presets.node]:[]),...(drawPanel?[drawPanel]:[]),label,speechHost,...(attachments?[attachments.node]:[]),docs.root,draftInfo,output,controls,
         ...(canSend?[]:[text('p',synthetic?'当前没有本机测试模型；草稿可以保留，但不会使用真实连接。':'模型连接尚未配置。','cw-native-muted')]));
+    composer.dataset.cwComposer='';return composer;
     
 }
 async function showPersona(){
@@ -282,11 +356,28 @@ async function boot(){
         }else proof=sessionStorage.getItem(sessionKey);
         if(!proof)throw Error('没有本次宿主启动授权。请退出并重新启动合成候选。');
         profile=await api('bootstrap');if(!current(ticket))return;
+        if(profile.onboarding){
+            const first=profile.onboarding;profile=null;nav('home');
+            if(!first||!Array.isArray(first.languages)||typeof first.avatarId!=='string'||!/^[0-9a-f]{64}$/.test(first.revision))throw Error('原位首次设置回执无效。');
+            const savedLocale=first.language??localStorage.getItem('language')??'',language=first.languages.some(x=>x.id===savedLocale)?savedLocale:'';
+            say('原位账号须先确认聊天称呼；未完成前不会开放资料或模型请求。');
+            await openFirstRun({initialName:first.initialName,locked:first.locked,languages:first.languages,language,externalStyles:true,
+                languageLabel:'原版兼容语言偏好（霜庭界面为中文）',
+                save:async(name,language)=>{const result=await api('first-run-save',{avatarId:first.avatarId,revision:first.revision,name,language});
+                    if(result.state==='already-complete')return {reloadRequired:true};
+                    if(result.state!=='saved'||result.avatarId!==first.avatarId||typeof result.username!=='string'||result.language!==language)throw Error('未核对到原位身份与语言保存回执。');
+                    return {reloadRequired:false};},
+                setLanguage:next=>{if(!first.languages.some(x=>x.id===next))throw Error('不可用的语言偏好');if(next)localStorage.setItem('language',next);else localStorage.removeItem('language');},
+                reload:()=>location.reload()});
+            if(!current(ticket))return;profile=await api('bootstrap');
+            if(profile.onboarding)throw Error('首次设置未完成，请重新读取原身份。');
+        }
         if(profile.account!==account||!Array.isArray(profile.roles))throw Error('原位身份回执无效。');
         for(const el of document.querySelectorAll('[data-library]'))el.hidden=!!profile.readonly;
-        if(profile.providerTheme)document.body.dataset.cwProvider=profile.providerTheme;
+        if(profile.providerTheme)showNativeProvider(profile.providerTheme);setNativePortraitMotion(profile.portraitMotion);applyNativeAppearance(profile.appearance);
         if(!profile.readonly){q('.cw-native-badge').textContent=profile.synthetic?'合成写入候选':'本地工作区';q('.cw-native-nav p').textContent=profile.synthetic?'当前为隔离资料；不会连接真实 QQ 或模型。':'霜庭自有工作区，直接使用当前账号的角色、会话及素材。';document.title='霜庭酒馆 · '+(profile.synthetic?'合成工作区':'本地工作区');}
         showHome(false);void notifyDesktopReady();
+        nativeSpeechReady=false;if(!profile.readonly)void api('voice-input-status').then(s=>{nativeSpeechReady=s?.available===true&&s.local===true&&s.engine==='windows-desktop-sapi-zh-CN';voiceUI.refreshStt();},()=>{nativeSpeechReady=false;voiceUI.refreshStt();});
     }catch(error){profile=null;problem(ticket,error,boot);}
     finally{bootBusy=false;nav(currentPage);}
 }

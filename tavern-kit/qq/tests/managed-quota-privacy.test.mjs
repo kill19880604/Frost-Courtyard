@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';
 import {createModelsAndProvidersRoutes} from '../../workspace/models.mjs';
@@ -22,7 +23,7 @@ test('managed synthetic /health + forced quota refresh with fake logged-in upstr
  let scans=0;t.mock.method(fs.promises,'readdir',async()=>{scans++;return [];});
  assert.equal(await readCodexSessionRateLimits(),null);assert.equal(await readCodexSessionRateLimits({sessionsDir:'relative-not-authorized'}),null);
  let fail=false;const store={active:()=>({access_token:'not-a-real-token',subject:'synthetic-account'}),data:{active:'fake'},api:async()=>{if(fail)throw Error('synthetic upstream offline');return new Response('{}');}};
- const g=await createGateway({directory:d,store,port:0,paths:{managed:true,managedProfile:'synthetic'}});try{
+ const g=await createGateway({directory:d,store,port:await reserveFixturePort(),paths:{managed:true,managedProfile:'synthetic'}});try{
   await g.quota.refresh({force:true});fail=true;await g.quota.refresh({force:true});
   const h=await (await fetch('http://127.0.0.1:'+g.server.address().port+'/health')).json();assert.equal(h.quota.localReferenceAvailable,false);assert.equal(h.quota.config.readLocalCodexCache,false);assert.throws(()=>g.quota.updateConfig({readLocalCodexCache:true}),{statusCode:400});assert.equal(scans,0);
  }finally{await new Promise(resolve=>g.server.close(resolve));}

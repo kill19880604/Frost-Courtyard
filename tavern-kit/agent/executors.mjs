@@ -1,6 +1,7 @@
 import { voiceName } from '../voice/profile.mjs';
 import {createComfyDrawingAdapter,requireDrawingEngine} from '../drawing/engine-adapter.mjs';
 import {legacyChatDrawingWorkflow} from '../drawing/chat-workflow.mjs';
+import {drawingParameters,drawingWorkflow} from '../drawing/workflow.mjs';
 export {resolveWorkflow} from '../drawing/chat-workflow.mjs';
 import { resolveTavernPaths } from '../config/paths.mjs';
 import {assertManagedProtocol} from '../config/managed-execution.mjs';
@@ -42,10 +43,19 @@ export function createExecutors({ root, search, loraCatalog, ensureEngine = null
   }));
   if(chatWorkflow?.contractMajor!==1 || !chatWorkflow.id || typeof chatWorkflow.build!=='function')throw Error('聊天绘图工作流不兼容。');
   async function save(context, bytes, extension, type, recipe, title) {
-    const directory = context.channel === 'qq' ? resolveTavernPaths({ root }).qqRuntimeDataDir : resolveTavernPaths({ root }).webDataDir;
+    const paths=resolveTavernPaths({root});const directory = context.channel === 'qq' ? paths.qqRuntimeDataDir : paths.webDataDir;
     const url = '/user/' + (type === 'image' ? 'images/' : 'files/') + 'agent-' + randomUUID() + extension;
     const file = path.join(directory, url.slice(1));
-    await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file + '.tmp', bytes); await fs.rename(file + '.tmp', file);
+    if(context.nativeMediaReplayApproved===true){
+      if(context.channel!=='qq'||paths.managed!==true)throw Error('本机 QQ 重新生成资料位置未经核准。');
+      const same=(a,b)=>process.platform==='win32'?path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase():path.resolve(a)===path.resolve(b);
+      const storage=path.resolve(paths.storageRoot),logical=path.dirname(file),physical=path.join(storage,'Library',type==='image'?'Images':'Audio','QQ');
+      const check=async target=>{if(!same(await fs.realpath(storage),storage)||(await fs.lstat(storage)).isSymbolicLink())throw Error('原位资料根发生变化。');let p=storage;for(const part of path.relative(storage,target).split(path.sep)){if(!part||part==='..'||part.includes(':'))throw Error('本机资料位置越界。');p=path.join(p,part);const st=await fs.lstat(p);if(!st.isDirectory()||st.isSymbolicLink()||!same(await fs.realpath(p),p))throw Error('本机资料位置不是原位普通目录。');}};
+      await check(path.dirname(logical));await check(physical);
+      if(!same(directory,path.join(storage,'Data','QQ','Runtime','default-user'))||!(await fs.lstat(logical)).isSymbolicLink()||!same(await fs.realpath(logical),physical))throw Error('本机 QQ 素材目录不符合当前原位联接。');
+      const actual=path.join(physical,path.basename(file)),temporary=actual+'.'+randomUUID()+'.tmp';
+      try{await fs.writeFile(temporary,bytes,{flag:'wx',flush:true});await check(physical);if(!same(await fs.realpath(logical),physical))throw Error('本机 QQ 素材位置已变化。');await fs.link(temporary,actual);}finally{await fs.unlink(temporary).catch(()=>{});}
+    }else{await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file + '.tmp', bytes); await fs.rename(file + '.tmp', file);}
     return { type, url, title, recipe };
   }
   return {
@@ -62,6 +72,8 @@ export function createExecutors({ root, search, loraCatalog, ensureEngine = null
     },
     async image(args, context, { signal, phase, setMeta } = {}) {
       if (context.config.imageMode === 'off') throw Error('当前会话已关闭绘图权限。');
+      if(args.nativeReplay!==undefined&&(context.channel!=='qq'||context.nativeMediaReplayApproved!==true))throw Error('只允许已核准本机 QQ 原配方重建使用固定绘图参数。');
+      const replay=args.nativeReplay===undefined?null:drawingParameters(args.nativeReplay);
       if (ensureEngine) {
         phase('唤醒本机绘图服务');
         await ensureEngine(renderer.resourceKey, { signal });
@@ -74,14 +86,14 @@ export function createExecutors({ root, search, loraCatalog, ensureEngine = null
         }
       }
       const mode = args.mode || context.config.imageMode || 'preview';
-      const sd = context.config.image || {}, seed = args.seed !== null && args.seed >= 0 ? args.seed : randomInt(0, 2 ** 32);
-      const width = args.width || sd.width || 832, height = args.height || sd.height || 1216;
-      if (width * height > 1572864) throw Error('当前 8GB 显存配置请将图片控制在约 150 万像素以内。');
-      const prompt = [sd.prefix, args.prompt].filter(Boolean).join(', ');
+      const sd = context.config.image || {}, seed = replay?.seed??(args.seed !== null && args.seed >= 0 ? args.seed : randomInt(0, 2 ** 32));
+      const width = replay?.width??(args.width || sd.width || 832), height = replay?.height??(args.height || sd.height || 1216);
+      if (!replay && width * height > 1572864) throw Error('当前 8GB 显存配置请将图片控制在约 150 万像素以内。');
+      const prompt = replay?.prompt??[sd.prefix, args.prompt].filter(Boolean).join(', ');
       const avatarKey = context.origin?.characterAvatar || context.origin?.avatar;
       const boundLora = (avatarKey ? loraCatalog?.getChatBinding?.(avatarKey) : null)
         || (context.origin?.avatar && context.origin.avatar !== avatarKey ? loraCatalog?.getChatBinding?.(context.origin.avatar) : null);
-      const graph = await chatWorkflow.build({directory:resolveTavernPaths({root}).webDataDir,mode,
+      const graph = replay?{workflow:drawingWorkflow(replay),recipe:{...replay,workflow:replay.engine,pipelineRev:7}}:await chatWorkflow.build({directory:resolveTavernPaths({root}).webDataDir,mode,
         prompt,negative:sd.negative||'',width,height,seed,boundLora});
       phase('提交本机绘图工作流');
       signal?.throwIfAborted();
@@ -110,8 +122,8 @@ export function createExecutors({ root, search, loraCatalog, ensureEngine = null
             phase('保存与校验图片');
             const original=renderer.id==='comfyui'?{comfyOutput:{filename:image.filename,subfolder:image.subfolder||''}}:{};
             const artifact=await save(context,bytes,'.png','image',{...graph.recipe,mode,prompt:args.prompt,resolvedPrompt:prompt,
-              width,height,seed,engineAdapter:renderer.id,workflowAdapter:chatWorkflow.id,...original},args.prompt);
-            return {artifact,width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),steps:graph.recipe?.steps,cfg:graph.recipe?.scale};
+              width,height,seed,engineAdapter:renderer.id,workflowAdapter:replay?'frost-native-replay-v1':chatWorkflow.id,...original},args.prompt);
+            return {artifact,width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20),steps:graph.recipe?.steps,cfg:graph.recipe?.cfg??graph.recipe?.scale};
           }
           await wait(700, undefined, { signal });
         }

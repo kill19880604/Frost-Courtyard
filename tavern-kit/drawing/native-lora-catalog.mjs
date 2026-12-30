@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {DRAWING_ENGINES} from './workflow.mjs';
-import {readSafetensorsHeader,detectLoraFamily,extractLoraTriggers} from './loras.mjs';
+import {readSafetensorsHeader,detectLoraFamily,extractLoraTriggers,parseLoraSidecarMeta} from './loras.mjs';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status,statusCode:status,code:'native-lora-catalog'});};
 const same=(a,b)=>path.relative(path.resolve(a),path.resolve(b))==='';
 const safePart=s=>typeof s==='string'&&s.length>0&&s.length<=180&&!/[\\/:*?"<>|\x00-\x1f]/.test(s)&&!s.startsWith('.')&&!/[. ]$/.test(s)&&!(/^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i).test(s);
@@ -45,14 +45,50 @@ function compatibility(rel,h){
  const compatibleEngines=Object.entries(DRAWING_ENGINES).filter(([,s])=>s.family===family).map(([id])=>id);
  return {family,compatibleEngines,familySource:header==='unknown'?'folder':'header'};
 }
+
+function nativeSidecar(file){
+ const stem=file.slice(0,-'.safetensors'.length);
+ for(const ext of ['.civitai.info','.json']){
+  const candidate=stem+ext;if(!fs.existsSync(candidate))continue;
+  try{const before=ordinary(candidate,false);if(before.size>1024n*1024n)continue;
+   const b=fs.readFileSync(candidate),after=ordinary(candidate,false);if(stamp(before)!==stamp(after))continue;
+   const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));if(!data||typeof data!=='object'||Array.isArray(data))continue;
+   return parseLoraSidecarMeta(data);
+  }catch{}
+ }
+ return null;
+}
+
 function inspect(root,p){
  const rel=p.join('/'),engineName=p.join(path.sep);let f=root;for(let i=0;i<p.length;i++){f=path.join(f,p[i]);ordinary(f,i!==p.length-1);}
  const before=ordinary(f,false),h=readSafetensorsHeader(f,{verifyData:true,expectedFileIdentity:stamp(before)}),after=ordinary(f,false);
  if(stamp(before)!==stamp(after))fail(409,'LoRA 文件扫描过程中变化，请刷新。');
  if(!h)fail(422,'不是完整可验证的数据权重，未列为可用模型。');
- const family=compatibility(rel,h),triggers=extractLoraTriggers(h,null,rel).split(',').map(x=>x.trim()).filter(Boolean).slice(0,4);
+ const family=compatibility(rel,h),triggers=extractLoraTriggers(h,nativeSidecar(f),rel).split(',').map(x=>x.trim()).filter(Boolean).slice(0,4);
  return {name:rel,key:rel,engineName,label:path.basename(p.at(-1),'.safetensors'),...family,triggers,bytes:Number(before.size)};
 }
+
+const oldStyle=/^krea2_(?:darkbrush|dotmatrix|kidsdrawing|neondrip|rainywindow|retroanime|softwatercolor|sunsetblur|vintagetarot)$/i;
+export function projectNativeLoraRow(row,override={}){
+ const official=oldStyle.test(path.basename(row.name,'.safetensors')),kind=['character','style','concept'].includes(override?.kind)?override.kind:official?'style':'character';
+ const clean=(v,max)=>typeof v==='string'?v.normalize('NFKC').trim().replace(/\s+/g,' ').slice(0,max):'';
+ const alias=clean(override?.alias,80)||row.label,trigger=typeof override?.trigger==='string'?clean(override.trigger,200):row.triggers.join(', ').slice(0,200);
+ const value=override?.defaultStrength,number=typeof value==='number'||typeof value==='string'&&value.trim()?Number(value):NaN;
+ return {...row,label:alias,kind,triggers:trigger?[trigger]:[],defaultStrength:Number.isFinite(number)&&number>=0&&number<=2?number:official?1:kind==='style'?.55:.85};
+}
+function nativeOverrides(paths){
+ const expected=path.join(paths.storageRoot,'Data','Settings','Bridge','drawing-loras.json');
+ if(!same(paths.lorasFile||'',expected))fail(409,'LoRA 原目录配置路径不一致。');
+ let dir=path.resolve(paths.storageRoot);
+ for(const part of ['Data','Settings','Bridge']){dir=path.join(dir,part);if(!fs.existsSync(dir))return {};ordinary(dir,true);}
+ if(!fs.existsSync(expected))return {};
+ const before=ordinary(expected,false);if(before.size>4n*1024n*1024n)fail(409,'LoRA 原配置超过目录读取范围。');
+ const b=fs.readFileSync(expected),after=ordinary(expected,false);if(stamp(before)!==stamp(after))fail(409,'LoRA 原配置在读取时变化。');
+ let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));}catch{fail(409,'LoRA 原配置暂不可读。');}
+ if(!data||typeof data!=='object'||Array.isArray(data)||data.overrides!==undefined&&(!data.overrides||typeof data.overrides!=='object'||Array.isArray(data.overrides)))fail(409,'LoRA 原配置结构未确认。');
+ return data.overrides||{};
+}
+
 export function createNativeLoraCatalog({paths,synthetic}){
  return Object.freeze({
   list(){
@@ -76,7 +112,7 @@ export function createNativeLoraCatalog({paths,synthetic}){
      }catch{note(part.join('/'),'原件缺失、结构异常或不是原位普通文件');}
     }
    }
-   walk(root,[]);return {items,errors,errorCount,partial:limited||errorCount>0};
+   walk(root,[]);let overrides={},reason='';try{overrides=nativeOverrides(paths);}catch{note('drawing-loras.json','原元数据暂不可读取；仅显示已核权重。');reason='原 LoRA 元数据暂不可读取；请刷新，原配置未改。';}return {items:items.map(row=>projectNativeLoraRow(row,overrides[row.name]||overrides[row.engineName])),errors,errorCount,partial:limited||errorCount>0,...(reason?{reason}:{})};
   },
   select(engine,rows){
    if(!Object.hasOwn(DRAWING_ENGINES,engine)||!Array.isArray(rows)||rows.length>3)fail(400,'单次最多选择三个适配当前引擎的 LoRA。');

@@ -3,8 +3,9 @@
 import fs from 'node:fs';import path from 'node:path';import {createHash,randomUUID} from 'node:crypto';
 import {createWorldbookRepository} from '../core/worldbook-repository.mjs';
 import {withRoleAuxWorldLock} from '../core/role-world-bindings.mjs';
-import {importCard,editCardField,exportCard,primaryWorldBindings,editCardPrimaryWorld} from '../characters/card.mjs';import {withSessionLock} from '../core/session-repository.mjs';
-export const nativeRoleCardRoutes=Object.freeze({'role-primary-read':['roleId'],'role-primary-save':['roleId','revision','name'],'role-card-read':['roleId'],'role-card-save':['roleId','revision','patch'],'role-card-import':['format','data','originalSha256','patch','operationId']});
+import {importCard,editCardField,exportCard,primaryWorldBindings,editCardPrimaryWorld,replaceCardImage,createCardWithImage} from '../characters/card.mjs';import {withSessionLock} from '../core/session-repository.mjs';
+import {validateNativeAvatar} from './avatar-image-validation.mjs';
+export const nativeRoleCardRoutes=Object.freeze({'role-primary-read':['roleId'],'role-primary-save':['roleId','revision','name'],'role-card-read':['roleId'],'role-card-save':['roleId','revision','patch','image'],'role-card-import':['format','data','originalSha256','patch','operationId'],'role-card-create':['operationId','fields','image'],'role-card-avatar':['roleId','revision','image'],'role-card-export':['roleId','revision','format']});
 const sha=b=>createHash('sha256').update(b).digest('hex'),limit=12*1024*1024;
 const fail=(status,msg)=>{throw Object.assign(Error(msg),{status,statusCode:status,code:'native-role-card'});};
 const valid=s=>typeof s==='string'&&s.length>4&&s.length<=240&&!/[\\/:*?"<>|\x00-\x1f]/.test(s)&&!s.startsWith('.')&&!/[. ]$/.test(s)&&s.toLowerCase().endsWith('.png')&&!/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(s);
@@ -15,11 +16,18 @@ function checked(f,dir=false,optional=false){const st=fs.lstatSync(f,{throwIfNoE
 function read(file){const s=checked(file);if(s.size>limit)fail(413,'角色卡超过 12 MiB。');const fd=fs.openSync(file,'r');try{const stamp=m=>[m.dev,m.ino,m.size,m.mtimeNs,m.ctimeNs].join(':');const a=fs.fstatSync(fd,{bigint:true}),b=fs.readFileSync(fd);if(b.length>limit||stamp(a)!==stamp(fs.fstatSync(fd,{bigint:true}))||stamp(a)!==stamp(fs.lstatSync(file,{bigint:true})))fail(409,'角色卡正在被其他窗口更新。');return b;}finally{fs.closeSync(fd);}}
 function parse(raw,format){try{return importCard(raw,{format});}catch{fail(422,'无法可靠读取角色卡，原件不变。');}}
 function details(doc){const d=doc.card?.data??doc.card??{};return Object.fromEntries(permitted.map(k=>[k,k==='alternate_greetings'?(Array.isArray(d[k])?d[k]:[]):typeof d[k]==='string'?d[k]:'']));}
-function change(doc,patch){if(!patch||typeof patch!=='object'||Array.isArray(patch)||Object.keys(patch).some(k=>!permitted.includes(k)))fail(400,'角色卡修改含未支持的字段。');
- let d=doc;for(const [k,v]of Object.entries(patch)){if(k==='alternate_greetings'?(!Array.isArray(v)||v.length>50||v.some(x=>typeof x!=='string'||x.length>100000||x.includes('\0'))):typeof v!=='string'||v.length>(k==='name'?200:100000)||v.includes('\0'))fail(400,'角色卡字段无效或过长。');
+function validatePatch(patch){if(!patch||typeof patch!=='object'||Array.isArray(patch)||Object.keys(patch).some(k=>!permitted.includes(k)))fail(400,'角色卡修改含未支持的字段。');
+ for(const [k,v]of Object.entries(patch)){if(k==='alternate_greetings'?(!Array.isArray(v)||v.length>50||v.some(x=>typeof x!=='string'||x.length>100000||x.includes('\0'))):typeof v!=='string'||v.length>(k==='name'?200:100000)||v.includes('\0'))fail(400,'角色卡字段无效或过长。');}
+ return patch;
+}
+function change(doc,patch){validatePatch(patch);
+ let d=doc;for(const [k,v]of Object.entries(patch)){
    try{if(JSON.stringify(details(d)[k])!==JSON.stringify(v))d=editCardField(d,k,v);}catch{fail(422,'该字段无法无损修改；没有覆盖原卡。');}}
  return d;
 }
+const operationId=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
+function checkedAvatar(raw){try{return validateNativeAvatar(raw);}catch{fail(422,'头像 PNG 图像损坏、过大或内含第二张角色卡；没有保存。');}}
+function avatar(input){const max=6*1024*1024;if(typeof input!=='string'||!input||input.length>Math.ceil(max/3)*4)fail(400,'头像必须是至多 6 MiB 的本机 PNG。');const raw=Buffer.from(input,'base64');if(raw.toString('base64')!==input||!raw.length||raw.length>max)fail(400,'头像编码无效。');return checkedAvatar(raw);}
 function atomic(file,bytes,exclusive=false){const tmp=path.join(path.dirname(file),'.frost-card-'+randomUUID()+'.pending');let fd=fs.openSync(tmp,'wx');
  try{try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}if(exclusive)fs.linkSync(tmp,file);else fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}}
 function backup(profileRoot,id,bytes){const b=path.join(profileRoot,'backups'),d=path.join(b,'frost-role-card');
@@ -49,11 +57,36 @@ export function createNativeRoleCards({profileRoot,resolveDirs,defaultAvatar}){
      }));
    }
    if(route==='role-card-read')return view(b.roleId,read(target(b.roleId)));
+   if(route==='role-card-export'){
+     if(!['png','json'].includes(b.format))fail(400,'角色导出格式无效。');const raw=read(target(b.roleId));
+     if(sha(raw)!==b.revision)fail(409,'角色已被其他窗口改动，请重新读取后再导出。');
+     const bytes=b.format==='png'?raw:exportCard(parse(raw,'png'),{format:'json'});
+     return {roleId:b.roleId,revision:b.revision,format:b.format,sha256:sha(bytes),data:bytes.toString('base64')};
+   }
+   if(route==='role-card-create'){
+     const fields=validatePatch(b.fields);if(typeof fields.name!=='string'||!fields.name.trim()||!operationId(b.operationId))fail(400,'新角色需要名称和独立创建标识。');
+     const image=b.image===undefined?checkedAvatar(read(defaultAvatar)):avatar(b.image);let png;
+     try{png=exportCard(createCardWithImage(fields,image));}catch{fail(422,'头像必须是可识别的普通 PNG（最大2048像素），不能嵌入其他角色卡。');}
+     if(png.length>limit)fail(413,'新角色超过12 MiB。');const id='role-created-'+b.operationId+'.png',f=target(id);
+     return withSessionLock(f,()=>{const existing=checked(f,false,true);if(existing){if(!read(f).equals(png))fail(409,'新建标识已存在且内容不同，现有角色不覆盖。');}else atomic(f,png,true);
+       if(!read(f).equals(png))fail(500,'新建角色原位文件未确认。');return {...view(id,png),created:true};});
+   }
+   if(route==='role-card-avatar'){
+     const f=target(b.roleId),image=avatar(b.image);
+     return withSessionLock(f,()=>{const raw=read(f);if(sha(raw)!==b.revision)fail(409,'角色已被另一窗口更新，请重新读取后更换头像。');
+       const doc=parse(raw,'png');if(!doc.editable)fail(422,'未知角色卡不允许替换头像。');let after;
+       try{after=exportCard(replaceCardImage(doc,image));}catch{fail(422,'头像必须是普通 PNG（最大2048像素），不能嵌入第二张角色卡。');}
+       if(after.length>limit)fail(413,'换头像后的卡超过12 MiB。');
+       if(!after.equals(raw)){backup(profileRoot,b.roleId,raw);if(!read(f).equals(raw))fail(409,'角色在换头像之前已改变。');atomic(f,after);if(!read(f).equals(after))fail(500,'角色头像原位保存未确认。');}
+       return {...view(b.roleId,after),avatarChanged:!raw.equals(after)};
+     });
+   }
    if(route==='role-card-save'){
      const f=target(b.roleId);return withSessionLock(f,()=>{
        const raw=read(f);if(sha(raw)!==b.revision)fail(409,'角色卡已经在另一窗口更新。当前编辑稿仍可重新读取后再应用。');
        const doc=parse(raw,'png');if(!doc.editable)fail(422,'未知角色卡不能覆盖；请保留原件。');
-       const after=exportCard(change(doc,b.patch));if(after.length>limit)fail(413,'修改后的卡超过 12 MiB。');if(!after.equals(raw)){backup(profileRoot,b.roleId,raw);if(!read(f).equals(raw))fail(409,'角色在保存前改变。');atomic(f,after);if(!read(f).equals(after))fail(500,'角色保存后的原位确认失败。');}
+       let edited=change(doc,b.patch);if(b.image!==undefined){const image=avatar(b.image);try{edited=replaceCardImage(edited,image);}catch{fail(422,'头像必须是普通 PNG（最大2048像素），不能嵌入第二张角色卡。');}}
+       const after=exportCard(edited);if(after.length>limit)fail(413,'修改后的卡超过 12 MiB。');if(!after.equals(raw)){backup(profileRoot,b.roleId,raw);if(!read(f).equals(raw))fail(409,'角色在保存前改变。');atomic(f,after);if(!read(f).equals(after))fail(500,'角色保存后的原位确认失败。');}
        return view(b.roleId,after);
      });
    }

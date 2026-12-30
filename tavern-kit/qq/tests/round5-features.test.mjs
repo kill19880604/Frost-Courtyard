@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -558,7 +559,7 @@ test('Audit regression (BUG #2, #4, #14): live bridge accepts >250KB /api/docs/u
 
   let ensureCount = 0;
   const srv = startQQServer({
-    port: 0,
+    port: await reserveFixturePort(),
     webPort: 8000,
     workspaceFile: path.join(dir, 'workspace.json'),
     runtime: {
@@ -626,7 +627,9 @@ test('Audit regression (BUG #1, #3, #6, #10, #12, #13): UI state safety invarian
   const qqSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/qq.js'), 'utf8');
   const memSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/memory.js'), 'utf8');
   const cmpSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/drawing-comparison.js'), 'utf8');
-  const mmSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/model-manager.js'), 'utf8');
+  const mmWrapperSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/model-manager.js'), 'utf8');
+  const mmSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/model-manager-panel.js'), 'utf8');
+  const nativeMmSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/native-workspace/maintenance-panel.js'), 'utf8');
   const brSrc = fs.readFileSync(path.join(ROOT, 'extensions/courtyard-workspace/chat-branch.js'), 'utf8');
 
   // BUG #1: QQ policy form always normalizes defaults & preserves unknown fallback options
@@ -636,7 +639,17 @@ test('Audit regression (BUG #1, #3, #6, #10, #12, #13): UI state safety invarian
   assert.match(cmpSrc, /startBtn\.disabled = Boolean\(activeExp\?\.status === 'running'\)/);
   assert.match(cmpSrc, /title\.textContent = v\.label/);
   // BUG #6: model manager deduplicates cw:panel-open return focus handler
+  // The legacy wrapper and native tab both invoke the current shared panel.
+  assert.match(mmWrapperSrc, /import \{createModelManagerPanel\} from '\.\/model-manager-panel\.js'/);
+  assert.match(mmWrapperSrc, /return createModelManagerPanel\(/);
+  assert.match(nativeMmSrc, /import \{createModelManagerPanel\} from '\.\/model-manager-panel\.js'/);
+  assert.match(nativeMmSrc, /active=createModelManagerPanel\(/);
+  // Preserve and tighten the old de-duplication/cleanup contract; checking only
+  // the variable name in a wrapper no longer proves the original behavior.
   assert.match(mmSrc, /pendingReturnHandler/);
+  assert.match(mmSrc, /if \(pendingReturnHandler\)\s*\{\s*document\.removeEventListener\('cw:panel-open', pendingReturnHandler\);\s*pendingReturnHandler = null;/);
+  assert.match(mmSrc, /pendingReturnHandler = onBack;\s*document\.addEventListener\('cw:panel-open', onBack\);/);
+  assert.match(mmSrc, /document\.removeEventListener\('cw:panel-open', onBack\);\s*if \(pendingReturnHandler === onBack\) pendingReturnHandler = null;/);
   // BUG #10 & #12: chat branch skips welcome panel & re-decorates on new messages
   assert.match(brSrc, /ctx\.characterId === undefined \|\| !ctx\.getCurrentChatId\?\.\(\)/);
   assert.match(brSrc, /MESSAGE_RECEIVED/);

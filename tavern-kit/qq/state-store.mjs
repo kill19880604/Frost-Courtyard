@@ -261,6 +261,35 @@ export function createQQStateStore({
     });
   }
 
+  // Native media request identity stays durable even after completed jobs are trimmed.
+  // Only the coordinator's current account+binding callback can admit the queued job.
+  // A lost response may read the same receipt; it must never create another inference.
+  function commitMediaRegeneration({requestId,signature,job,beforeCommit,trim}){
+    return enqueue(async()=>{
+      const reject=(status,message)=>{throw Object.assign(Error(message),{status,statusCode:status,code:'media-regenerate-state'});};
+      if(typeof requestId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(requestId)||typeof signature!=='string'||!/^[a-f0-9]{64}$/.test(signature)||job?.id!==requestId||job?.operation!=='regenerate'||typeof beforeCommit!=='function'||typeof trim!=='function')reject(400,'重新生成请求编号或本机任务无效。');
+      const receipts=state.nativeMediaRegenerationReceipts??{};
+      if(!receipts||typeof receipts!=='object'||Array.isArray(receipts))reject(409,'原重新生成回执无法核对；不重复提交。');
+      const prior=receipts[requestId];
+      if(prior){
+        if(prior.signature!==signature||prior.account!==job.account||prior.bindingId!==job.binding?.id)reject(409,'同一重新生成编号已用于另一份配方或会话。');
+        if(!await beforeCommit({existing:true}))reject(403,'当前账号或原会话授权已经变化。');
+        return {id:requestId,existing:true};
+      }
+      if(Object.keys(receipts).length>=10000)reject(429,'原重新生成回执已达到安全上限，需要先核对维护记录；未重复提交。');
+      if(state.jobs.some(x=>x.id===requestId))reject(409,'任务编号已被其他任务使用。');
+      if(!await beforeCommit({existing:false}))reject(409,'当前账号、原会话或媒体配方已变化；未加入队列。');
+      const receipt={signature,account:job.account,bindingId:job.binding.id,created:job.created};
+      const next={...state,jobs:trim([...state.jobs,job]),nativeMediaRegenerationReceipts:{...receipts,[requestId]:receipt}};
+      const commit=++stateVersion;
+      await writeAtomic(JSON.stringify(next),commit,()=>{
+        state.nativeMediaRegenerationReceipts={...(state.nativeMediaRegenerationReceipts||{}),[requestId]:receipt};
+        state.jobs=trim([...state.jobs,job]);
+      });
+      return {id:requestId,existing:false};
+    });
+  }
+
   // Publish owner-confirmed budget changes only after their receipt is durable.
   // Apply the single row, not a stale copy of other concurrent reservations.
   function commitBudgetReview({key,token,generated}) {
@@ -321,7 +350,7 @@ export function createQQStateStore({
     state,
     saveNow,
     saveDeferred,
-    commitPreference, commitInbound, commitBudgetReview,
+    commitPreference, commitInbound, commitBudgetReview, commitMediaRegeneration,
     flush,
     markDirty,
     isDirty: () => persistedVersion < stateVersion,

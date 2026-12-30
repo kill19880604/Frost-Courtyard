@@ -49,6 +49,41 @@ function preserveLegacy(d,id,revision,legacy){
     if(ver(raw(ref))!==revision)throw uncertain();
 }
 function groupLock(d,fn){return withSessionLock(path.join(d.groups,'index'),()=>withSessionLock(path.join(d.groupChats,'chats'),fn));}
+const sameName=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
+function exclusiveGroupChatName(d,id,name){
+    for(const f of fs.readdirSync(d.groups).filter(n=>n.endsWith('.json')&&!sameName(n,id+'.json'))){
+        recoveryFile(path.join(d.groups,f),1);
+        const {group:other}=groupBytes(d,f.slice(0,-5));
+        if(other.chats.some(x=>sameName(x,name)))throw changed('GROUP_SHARED_CHAT','该会话名已归属另一群组，未恢复或覆盖任何数据。');
+    }
+}
+function recoveryPlainDirectory(dir){
+    const s=fs.lstatSync(dir,{throwIfNoEntry:false});
+    if(!s?.isDirectory()||s.isSymbolicLink()||!sameName(fs.realpathSync.native(dir),path.resolve(dir)))throw uncertain();
+}
+function recoveryFile(f,links){
+    const s=fs.lstatSync(f,{bigint:true,throwIfNoEntry:false});
+    if(!s?.isFile()||s.isSymbolicLink()||s.nlink!==BigInt(links)||!sameName(fs.realpathSync.native(f),path.resolve(f)))throw uncertain();
+    return s;
+}
+function exclusiveRecoveryPublish(d,op,m,from,to){
+    exclusiveGroupChatName(d,op.id,m.to);
+    recoveryPlainDirectory(path.dirname(from));recoveryPlainDirectory(path.dirname(to));
+    const a=fs.lstatSync(from,{throwIfNoEntry:false}),b=fs.lstatSync(to,{throwIfNoEntry:false});
+    const conflict=()=>changed('GROUP_RECOVERY_NAME_CONFLICT','原历史名称刚被占用；没有覆盖，恢复仓仍保留。');
+    if(a&&!b){
+        recoveryFile(from,1);if(ver(raw(from))!==m.revision)throw uncertain();if(fs.lstatSync(to,{throwIfNoEntry:false}))throw conflict();
+        // Recovery is non-overwriting even with a non-cooperating legacy writer.
+        try{fs.linkSync(from,to);}catch(error){if(error.code==='EEXIST')throw conflict();throw error;}
+    }else if(!a&&b){recoveryFile(to,1);if(ver(raw(to))!==m.revision)throw uncertain();return;}
+    else if(!a||!b)throw uncertain();
+    else if(a.nlink===1){recoveryFile(from,1);if(ver(raw(from))!==m.revision)throw uncertain();throw conflict();}
+    // On restart both names may still identify the same staged file. A foreign
+    // file with merely equal bytes is not proof of our exclusive publication.
+    const x=recoveryFile(from,2),y=recoveryFile(to,2);
+    if(x.dev!==y.dev||x.ino!==y.ino||ver(raw(from))!==m.revision||ver(raw(to))!==m.revision)throw uncertain();
+    fs.unlinkSync(from);recoveryFile(to,1);
+}
 function freezeDelete(d,from,revision,backupFile) {
     if(revision==='missing'){if(raw(from)!==null)throw uncertain();return;}
     const now=raw(from),copy=raw(backupFile);
@@ -66,17 +101,21 @@ function freezeDelete(d,from,revision,backupFile) {
 // an uncoordinated writer changes either side, recovery stops rather than guessing.
 function apply(d,op,hook=()=>{}) {
     if(op?.v!==1||!Array.isArray(op.moves)||!/^[-0-9a-f]{36}$/.test(op.tx))throw uncertain();
-    const groupFile=idx(d,op.id), original=ver(raw(groupFile));
+    const groupFile=idx(d,op.id),exclusiveRecovery=op.moves.some(m=>m.exclusiveRecovery===true);
+    if(exclusiveRecovery){if(op.moves.length!==1||op.moves[0].staged!==true||op.next===null)throw uncertain();recoveryPlainDirectory(d.groups);recoveryFile(groupFile,1);}
+    const original=ver(raw(groupFile));
     const next=op.next===null?null:Buffer.from(JSON.stringify(op.next,null,4));
     if(original!==op.groupRevision && original!==ver(next))throw uncertain();
     const backup=path.join(d.backups,'frost-history',op.tx);
+    if(exclusiveRecovery)hook('before-files');
     for(const m of op.moves){
         const from=m.staged===true?path.join(d.groupChats,'.frost-incoming',op.tx+'.pending'):chat(d,m.from);
         if(m.to===null)freezeDelete(d,from,m.revision,path.join(backup,check(m.from)+'.jsonl'));
         else {
-            const to=chat(d,m.to),a=ver(raw(from)),b=ver(raw(to));
-            if(a===m.revision && a!=='missing' && b==='missing')fs.renameSync(from,to);
-            else if(!(a==='missing' && b===m.revision && b!=='missing'))throw uncertain();
+            const to=chat(d,m.to);
+            if(m.staged===true&&m.exclusiveRecovery===true)exclusiveRecoveryPublish(d,op,m,from,to);
+            else{const a=ver(raw(from)),b=ver(raw(to));if(a===m.revision && a!=='missing' && b==='missing')fs.renameSync(from,to);
+                else if(!(a==='missing' && b===m.revision && b!=='missing'))throw uncertain();}
         }
     }
     hook('after-files');
@@ -87,12 +126,31 @@ function apply(d,op,hook=()=>{}) {
         const rec=op.receipt;
         if(!/^[a-f0-9]{64}$/.test(rec.token))throw uncertain();
         const dest=path.join(d.groups,'.frost-operation-receipts',rec.token+'.json');
-        fs.mkdirSync(path.dirname(dest),{recursive:true});atomic(dest,Buffer.from(JSON.stringify(rec)));
+        if(exclusiveRecovery){
+            if(!fs.lstatSync(path.dirname(dest),{throwIfNoEntry:false}))try{fs.mkdirSync(path.dirname(dest));}catch(e){if(e.code!=='EEXIST')throw e;}
+            recoveryPlainDirectory(path.dirname(dest));if(fs.lstatSync(dest,{throwIfNoEntry:false})){recoveryFile(dest,1);if(!raw(dest).equals(Buffer.from(JSON.stringify(rec))))throw uncertain();}
+        }else fs.mkdirSync(path.dirname(dest),{recursive:true});
+        atomic(dest,Buffer.from(JSON.stringify(rec)));
     }
     fs.unlinkSync(journal(d));
     return {group:op.next,revision:ver(next)};
 }
-function resumeLocked(d){const pending=raw(journal(d));if(pending)apply(d,JSON.parse(pending.toString('utf8')));}
+function applyRecoveryAware(d,op,hook){
+    try{return apply(d,op,hook);}catch(error){
+        // If a name was claimed before exclusive publication, cancel only our
+        // still-single-link staged copy and exact unchanged intent. A later
+        // collision (or uncertain identity) remains a preserved recovery case.
+        const m=op?.moves?.length===1?op.moves[0]:null;
+        if(m?.exclusiveRecovery===true&&m.staged===true&&['GROUP_RECOVERY_NAME_CONFLICT','GROUP_SHARED_CHAT'].includes(error.code)){
+            const groupFile=idx(d,op.id),stage=path.join(d.groupChats,'.frost-incoming',op.tx+'.pending'),intent=journal(d);
+            recoveryFile(groupFile,1);recoveryPlainDirectory(path.dirname(stage));recoveryFile(stage,1);recoveryFile(intent,1);
+            if(ver(raw(groupFile))!==op.groupRevision||ver(raw(stage))!==m.revision||!raw(intent).equals(Buffer.from(JSON.stringify(op))))throw uncertain();
+            fs.unlinkSync(intent);try{fs.unlinkSync(stage);}catch{/* An orphaned exact staging copy is safe to retain. */}
+        }
+        throw error;
+    }
+}
+function resumeLocked(d){const pending=raw(journal(d));if(pending)applyRecoveryAware(d,JSON.parse(pending.toString('utf8')));}
 export function recoverGroupOperation(d){if(d?.groups && fs.existsSync(journal(d)))groupLock(d,()=>resumeLocked(d));}
 export function readGroupSnapshot(d,id){recoverGroupOperation(d);return groupBytes(d,id);}
 export function editGroupSnapshot(d,input){
@@ -117,7 +175,7 @@ export function groupDeletePreview(d,id) {
         return {groupRevision:revision,chats:Object.fromEntries(group.chats.map(x=>[x,ver(raw(chat(d,x)))]))};
     });
 }
-export function mutateGroupFiles(d,{id,groupRevision,oldId,newId,revision,guard,deleteGroup=false,chatRevisions},hook) {
+export function mutateGroupFiles(d,{id,groupRevision,oldId,newId,revision,guard,deleteGroup=false,chatRevisions,prepareRecovery},hook) {
     if(!d?.groups||!d?.backups||!id)throw stale();
     return groupLock(d,()=>{
         resumeLocked(d);
@@ -160,12 +218,15 @@ export function mutateGroupFiles(d,{id,groupRevision,oldId,newId,revision,guard,
         const base=path.join(d.backups,'frost-history',op.tx);
         for(const m of moves)if(m.to===null)reserve(chat(d,m.from),m.revision,path.join(base,m.from+'.jsonl'));
         if(next===null)reserve(idx(d,id),actual,path.join(base,'_group-index.json'));
+        // Optional native recovery metadata is bound to the very same raw
+        // backup transaction before the existing destructive journal begins.
+        if(prepareRecovery!==undefined){if(typeof prepareRecovery!=='function'||deleteGroup||newId||moves.length!==1)throw stale();prepareRecovery({tx:op.tx,group,historyId:moves[0].from+'.jsonl',revision:moves[0].revision});}
         atomic(journal(d),Buffer.from(JSON.stringify(op)));
         return apply(d,op,hook);
     });
 }
 
-export function insertGroupDocument(d,{id,groupRevision,name,bytes,operationId,parentId,parentRevision},hook){
+export function insertGroupDocument(d,{id,groupRevision,name,bytes,operationId,parentId,parentRevision,recoveryGuard},hook){
     if(!d?.groups||!id||typeof operationId!=='string'||operationId.length<1||operationId.length>128)throw stale();
     return groupLock(d,()=>{
         resumeLocked(d);
@@ -173,20 +234,30 @@ export function insertGroupDocument(d,{id,groupRevision,name,bytes,operationId,p
         const token=revisionOf(JSON.stringify([id,operationId])), digest=revisionOf(bytes);
         name=check(name || ('导入-'+token.slice(0,16)));
         const rec={token,id,name,digest,parentId:parentId||null,parentRevision:parentRevision||null};
-        const prior=raw(path.join(d.groups,'.frost-operation-receipts',token+'.json'));
+        const exclusiveRecovery=recoveryGuard!==undefined,receiptFile=path.join(d.groups,'.frost-operation-receipts',token+'.json');
+        if(exclusiveRecovery&&fs.lstatSync(path.dirname(receiptFile),{throwIfNoEntry:false})){
+            recoveryPlainDirectory(path.dirname(receiptFile));if(fs.lstatSync(receiptFile,{throwIfNoEntry:false}))recoveryFile(receiptFile,1);
+        }
+        const prior=raw(receiptFile);
         if(prior!==null) {
             if(JSON.stringify(JSON.parse(prior.toString('utf8')))!==JSON.stringify(rec)||!group.chats.includes(name))throw stale();
+            if(exclusiveRecovery){if(typeof recoveryGuard!=='function'||!recoveryGuard(group))throw stale();recoveryFile(chat(d,name),1);if(ver(raw(chat(d,name)))!==digest)throw stale();}
             return {group,revision:actual,name};
         }
-        if(actual!==groupRevision || group.chats.includes(name) || raw(chat(d,name))!==null)throw stale();
+        if(actual!==groupRevision || group.chats.includes(name) || (!exclusiveRecovery&&raw(chat(d,name))!==null))throw stale();
+        if(exclusiveRecovery){
+            if(typeof recoveryGuard!=='function'||!recoveryGuard(group)||group.chats.some(x=>sameName(x,name))||fs.lstatSync(chat(d,name),{throwIfNoEntry:false}))throw stale();
+            exclusiveGroupChatName(d,id,name);recoveryPlainDirectory(d.groupChats);
+        }
         if(parentId && (!group.chats.includes(parentId)||!parentRevision||ver(raw(chat(d,parentId)))!==parentRevision))throw stale();
         preserveLegacy(d,id,actual,legacy);
         const tx=randomUUID(), next={...group,chats:[...group.chats,name]};
         const stage=path.join(d.groupChats,'.frost-incoming',tx+'.pending');
-        fs.mkdirSync(path.dirname(stage),{recursive:true});atomic(stage,bytes);
-        const op={v:1,tx,id,groupRevision:actual,next,moves:[{staged:true,to:name,revision:digest}],receipt:rec};
+        if(exclusiveRecovery){if(!fs.lstatSync(path.dirname(stage),{throwIfNoEntry:false}))try{fs.mkdirSync(path.dirname(stage));}catch(e){if(e.code!=='EEXIST')throw e;}recoveryPlainDirectory(path.dirname(stage));}else fs.mkdirSync(path.dirname(stage),{recursive:true});
+        atomic(stage,bytes);
+        const op={v:1,tx,id,groupRevision:actual,next,moves:[{staged:true,to:name,revision:digest,...(exclusiveRecovery?{exclusiveRecovery:true}:{})}],receipt:rec};
         atomic(journal(d),Buffer.from(JSON.stringify(op)));
-        return {...apply(d,op,hook),name};
+        return {...applyRecoveryAware(d,op,hook),name};
     });
 }
 

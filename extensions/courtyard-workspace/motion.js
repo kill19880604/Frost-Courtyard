@@ -176,7 +176,7 @@ export function addMagnet(button) {
 
 // Off-main-thread GPU-composited spring indicator for the left sidebar (320Hz locked).
 // Measures once on nav/layout change, never mutates width/height per frame, never loops rAF.
-function trackSidebarPill(nav) {
+export function trackSidebarPill(nav, { activeSelector = '.cw-nav-entry[aria-current="page"], .drawer-icon.cw-nav-entry[aria-expanded="true"]', native = false } = {}) {
     if (!nav || trackedPills.has(nav)) return;
     trackedPills.add(nav);
     const pill = document.createElement('i');
@@ -184,7 +184,6 @@ function trackSidebarPill(nav) {
     pill.setAttribute('aria-hidden', 'true');
     nav.prepend(pill);
 
-    const activeSelector = '.cw-nav-entry[aria-current="page"], .drawer-icon.cw-nav-entry[aria-expanded="true"]';
     let placed = false, raf = 0, layoutTimer = 0, mountedSent = false, lastW = 0, lastH = 0, lastX = NaN, lastY = NaN;
 
     function resolveAnchor() {
@@ -200,7 +199,7 @@ function trackSidebarPill(nav) {
         raf = 0;
         const anchor = resolveAnchor();
         if (!anchor) {
-            if (!placed) {
+            if (native || !placed) {
                 pill.hidden = true;
                 nav.classList.remove('cw-has-nav-pill');
             }
@@ -208,8 +207,8 @@ function trackSidebarPill(nav) {
         }
         const nr = nav.getBoundingClientRect();
         const er = anchor.getBoundingClientRect();
-        const x = Math.round((er.left - nr.left + nav.scrollLeft) * 2) / 2;
-        const y = Math.round((er.top - nr.top + nav.scrollTop) * 2) / 2;
+        const x = Math.round((er.left - nr.left + nav.scrollLeft - (native ? nav.clientLeft : 0)) * 2) / 2;
+        const y = Math.round((er.top - nr.top + nav.scrollTop - (native ? nav.clientTop : 0)) * 2) / 2;
         const w = Math.round(er.width);
         const h = Math.round(er.height);
         if (!w || !h) return;
@@ -311,16 +310,14 @@ function bindSwitches() {
 
 // Keep native range semantics. The single CSS fraction is presentation only.
 // Number fields and presets also update sliders through SillyTavern's jQuery events.
+export function syncRangeFraction(input) {
+    const min = Number(input.min || 0), max = Number(input.max || 100);
+    const ratio = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
+    const next = String(Math.min(1, Math.max(0, ratio)));
+    if (input.style.getPropertyValue('--cw-fraction') !== next) input.style.setProperty('--cw-fraction', next);
+}
 function bindRanges() {
-    const ranges = 'input[type="range"]';
-    function sync(input) {
-        const min = Number(input.min || 0), max = Number(input.max || 100);
-        const ratio = max > min ? (input.valueAsNumber - min) / (max - min) : 0;
-        const next = String(Math.min(1, Math.max(0, ratio)));
-        if (input.style.getPropertyValue('--cw-fraction') !== next) {
-            input.style.setProperty('--cw-fraction', next);
-        }
-    }
+    const ranges = 'input[type="range"]', sync = syncRangeFraction;
     let frame;
     function collect() {
         frame = undefined;

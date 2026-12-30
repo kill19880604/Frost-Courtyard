@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {StringDecoder} from 'node:string_decoder';
 
 export const ALLOWED_MEDIA_URL = /^\/user\/(images|files)\//;
 const STREAM_THRESHOLD_BYTES = 16 * 1024 * 1024;
@@ -192,4 +193,23 @@ export async function scanChatFile(task, { isCancelled = () => false, yieldEvery
     version: task.version,
     candidates: [...state.byId.values()],
   };
+}
+
+// Native B uses a handle already opened and verified against fixed physical roots.
+// Parse exact same legacy message semantics without reopening a path that can be switched.
+export async function scanChatHandle(task,handle,{isCancelled=()=>false}={}){
+ if(isCancelled())throw makeCancelledError();
+ const state={channel:task.channel,origin:{...task.origin},mtimeMs:task.mtimeMs,index:-2,byId:new Map(),lastDateRaw:undefined,lastDateVal:task.mtimeMs};
+ const decoder=new StringDecoder('utf8'),buf=Buffer.alloc(256*1024);let carry='',lines=0,position=0;
+ function accept(chunk){
+  const text=carry+chunk;let start=0;
+  while(true){const nl=text.indexOf('\n',start);if(nl===-1)break;
+   if((lines&(CANCEL_CHECK_INTERVAL-1))===0&&isCancelled())throw makeCancelledError();
+   processLine(text.slice(start,nl>start&&text.charCodeAt(nl-1)===13?nl-1:nl),state);lines++;start=nl+1;
+  }
+  carry=text.slice(start);if(carry.length>64*1024*1024)throw Error('单行历史过长，未同步该条资料。');
+ }
+ while(true){if(isCancelled())throw makeCancelledError();const {bytesRead}=await handle.read(buf,0,buf.length,position);if(!bytesRead)break;position+=bytesRead;accept(decoder.write(buf.subarray(0,bytesRead)));}
+ accept(decoder.end());if(carry.length)processLine(carry.endsWith('\r')?carry.slice(0,-1):carry,state);
+ return [...state.byId.values()];
 }

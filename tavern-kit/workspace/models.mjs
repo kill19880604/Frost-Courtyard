@@ -5,6 +5,7 @@ import {resolveTavernPaths} from '../config/paths.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import {validateNativeVoiceWav,nativeVoiceProfileView} from '../adapters/native-voice-profile-link.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readJsonRecord, writeJsonRecord } from '../config/versioned-json.mjs';
@@ -322,9 +323,11 @@ export function createModelsAndProvidersRoutes({
         Array.isArray(parsed.protectedIds) ? parsed.protectedIds.filter(x=>typeof x==='string') : prior ? [prior] : [])],
       profiles: parsed.profiles || [] };
   }
-  async function applyVoiceProfile(store, entry, { allowPending = false } = {}) {
+  async function applyVoiceProfile(store, entry, { allowPending = false, offlineOnly = false, native = false } = {}) {
     const sample = voiceSamplePath(entry);
+    if(native) nativeVoicePath(sample,'file',false,15*1024*1024);
     if (!fs.existsSync(sample)) throw Error('音色 WAV 文件缺失。');
+    if(offlineOnly){if(!allowPending)throw Object.assign(Error('音色引擎未取得受管许可，原应用音色未更改。'),{statusCode:409});store.desiredId=entry.id;saveVoiceProfiles(store);return {...store,synced:false,activated:false,pending:true};}
     store.desiredId = entry.id;
     store.protectedIds = [...new Set([...store.protectedIds, store.appliedId, store.activeId, entry.id].filter(Boolean))];
     saveVoiceProfiles(store); // write intent first: a lost HTTP receipt is not permission to delete its sample.
@@ -394,6 +397,74 @@ export function createModelsAndProvidersRoutes({
       try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
       throw err;
     }
+  }
+
+  // Native calls require an already bound managed root; never resolve a relative
+  // path or follow a profile/sample symlink into another account.
+  function nativeVoicePath(target,kind,optional=true,max=2*1024*1024){
+    const storage=path.resolve(paths.storageRoot),absolute=path.resolve(target),rel=path.relative(storage,absolute);
+    if(!rel||rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))throw Object.assign(Error('音色不在当前资料根。'),{statusCode:403});
+    function check(p,last){const st=fs.lstatSync(p,{throwIfNoEntry:false});if(!st){if(optional)return false;throw Object.assign(Error('原音色文件缺失。'),{statusCode:404});}
+      if(st.isSymbolicLink()||path.relative(p,fs.realpathSync.native(p))!==''||(last&&kind==='file'?(!st.isFile()||st.nlink!==1||st.size>max):!st.isDirectory()))throw Object.assign(Error('原音色资料路径不可信。'),{statusCode:409});return true;}
+    if(!check(storage,false))return false;let cur=storage;const pieces=rel.split(path.sep);
+    for(let i=0;i<pieces.length;i++){cur=path.join(cur,pieces[i]);if(!check(cur,i===pieces.length-1))return false;}return true;
+  }
+  function guardNativeVoiceStore(){
+    if(!paths.managed||paths.desktopTopology!=='native-no-st'||!paths.storageRoot)throw Object.assign(Error('音色没有已确认的原位账号。'),{statusCode:403});
+    nativeVoicePath(voiceDataDir,'dir');
+    nativeVoicePath(voiceSamplesDir,'dir');
+    nativeVoicePath(voiceProfilesFile,'file');
+    nativeVoicePath(legacyRefFile,'file');
+    nativeVoicePath(legacyRefWav,'file',true,15*1024*1024);
+    if(!fs.existsSync(voiceProfilesFile)&&fs.existsSync(legacyRefFile)&&fs.existsSync(legacyRefWav)&&nativeVoicePath(path.join(voiceSamplesDir,'default-voice.wav'),'file',true,15*1024*1024))throw Object.assign(Error('已有未登记默认音色，原件保留，需先核对目录。'),{statusCode:409});
+  }
+  function nativeVoiceSample(entry){const f=voiceSamplePath(entry);nativeVoicePath(f,'file',false,15*1024*1024);return f;}
+  async function voiceProfileOperation(op,body={},options={}){
+    const {native=false,offlineOnly=false}=options;if(native)guardNativeVoiceStore();
+    if(op==='list')return loadVoiceProfiles();
+    if(op==='audio'){
+      const store=loadVoiceProfiles(),entry=store.profiles.find(item=>item.id===String(body?.id||'').trim());if(!entry)throw Object.assign(Error('找不到该音色槽位。'),{statusCode:404});
+      const f=native?nativeVoiceSample(entry):voiceSamplePath(entry);
+      // Hold the ordinary file descriptor for readback and re-check the path.
+      const fd=fs.openSync(f,'r');try{const before=fs.fstatSync(fd,{bigint:true}),bytes=fs.readFileSync(fd);if(native){const after=fs.fstatSync(fd,{bigint:true}),end=fs.lstatSync(f,{bigint:true}),key=x=>[x.dev,x.ino,x.size,x.mtimeNs,x.ctimeNs,x.nlink].join(':');if(key(before)!==key(after)||key(before)!==key(end)||BigInt(bytes.length)!==before.size)throw Object.assign(Error('参考音频正在变化。'),{statusCode:409});nativeVoicePath(f,'file',false,15*1024*1024);}return bytes;}finally{fs.closeSync(fd);}
+    }
+    if(op==='add'){
+      const name=String(body?.name||'').trim().slice(0,60),text=String(body?.text||'').trim().slice(0,400),audio=String(body?.audio||'').trim();
+      if(!name||!text||!audio)throw Error('请填写音色名称、参考音频原文并上传 WAV 文件。');
+      const bytes=Buffer.from(audio,'base64');if(bytes.length<1024||bytes.length>15*1024*1024)throw Error('参考音频文件大小需在 1 KB 到 15 MB 之间。');
+      if(bytes.subarray(0,4).toString('ascii')!=='RIFF')throw Error('请上传标准 WAV 格式音频文件。');
+      if(native){if(bytes.toString('base64')!==audio)throw Object.assign(Error('参考音频数据不完整。'),{statusCode:422});validateNativeVoiceWav(bytes);}
+      return runVoiceProfileTx(async()=>{
+        if(native)guardNativeVoiceStore();const store=loadVoiceProfiles(),id='voice-'+randomUUID().slice(0,8),file=id+'.wav';
+        fs.writeFileSync(path.join(voiceSamplesDir,file),bytes,native?{flag:'wx'}:undefined);
+        const entry={id,name,text,file,createdAt:Date.now()};store.profiles.push(entry);saveVoiceProfiles(store);
+        if(body?.activate!==false)return applyVoiceProfile(store,entry,{allowPending:true,offlineOnly,native});
+        return {...store,activated:false,synced:false};
+      });
+    }
+    if(op==='activate'||op==='delete')return runVoiceProfileTx(async()=>{
+      if(native)guardNativeVoiceStore();const id=String(body?.id||'').trim(),store=loadVoiceProfiles(),entry=store.profiles.find(item=>item.id===id);
+      if(!entry)throw Object.assign(Error('找不到该音色槽位。'),{statusCode:404});
+      if(op==='activate')return applyVoiceProfile(store,entry,{allowPending:body?.allowOffline===true,offlineOnly,native});
+      const file=native?nativeVoiceSample(entry):voiceSamplePath(entry);
+      if(store.protectedIds.includes(id)||store.appliedId===id||store.activeId===id){
+        const fallback=store.profiles.find(x=>x.id!==id&&x.id===store.desiredId)||store.profiles.find(x=>x.id!==id);
+        if(!fallback)throw Object.assign(Error('这是最后一个可能在用的音色。先添加并启用替代音色，原参考音频会保留。'),{statusCode:409});
+        // No unlink, no index removal and no false success without applied receipt.
+        await applyVoiceProfile(store,fallback,{offlineOnly,native});
+      }
+      store.profiles=store.profiles.filter(item=>item.id!==id);if(store.desiredId===id)store.desiredId=store.appliedId||'';saveVoiceProfiles(store);
+      if(!store.profiles.some(x=>x.file===entry.file)){try{fs.rmSync(file,{force:true});}catch{return {...store,sampleRetained:true};}}
+      return store;
+    });
+    throw Object.assign(Error('未知音色操作。'),{statusCode:404});
+  }
+  function nativeVoiceProfiles(op,body,{synthetic}={}){
+    guardNativeVoiceStore();
+    if(synthetic!==(paths.managedProfile==='synthetic'))throw Object.assign(Error('音色账号环境不匹配。'),{statusCode:403});
+    let offlineOnly=true;
+    if(!synthetic){try{if(requireManagedEngine('voice',{root})){assertManagedProtocol('voice',new URL(voiceUrl).origin,{root});offlineOnly=false;}}catch{/* absent, not yet owned or denied stays offline; do not touch the engine */}}
+    return voiceProfileOperation(op,body,{native:true,offlineOnly});
   }
 
   // --- Model download manager (direct Mainland China via install-models.ps1) ---
@@ -582,7 +653,7 @@ export function createModelsAndProvidersRoutes({
     };
   }
 
-  function probeVoiceReadiness() {
+  function probeVoiceReadiness({native=false,synthetic=false}={}) {
     const voiceDir = path.join(root, 'tavern-kit', 'voice');
     const voiceProfilePath = path.join(voiceDir, 'profile.json');
     let voiceProfile = null;
@@ -599,11 +670,25 @@ export function createModelsAndProvidersRoutes({
       const st = safeStat(path.join(modelDir, voiceProfile.sovits.file));
       voiceWeights.push({ id: 'sovits', label: `SoVITS 权重 (${voiceProfile.sovits.file})`, installed: st.exists, bytes: st.bytes, expectedBytes: voiceProfile.sovits.bytes || 0 });
     }
-    const profiles = loadVoiceProfiles();
-    const activeProfile = profiles.profiles.find(p => p.id === profiles.activeId) || profiles.profiles[0] || null;
-    const referenceReady = Boolean(
-      activeProfile && activeProfile.text && safeStat(path.join(voiceSamplesDir, activeProfile.file)).exists
-    );
+    let profiles,referenceReady=false,profileError='';
+    if(native){
+      try{
+        guardNativeVoiceStore();
+        const raw=loadVoiceProfiles();profiles=nativeVoiceProfileView(raw,synthetic);
+        const active=raw.profiles.find(p=>p.id===raw.appliedId)||raw.profiles.find(p=>p.id===raw.activeId)||raw.profiles[0]||null;
+        if(active){const f=nativeVoiceSample(active);referenceReady=Boolean(active.text&&safeStat(f).exists);}
+      }catch{
+        // A bad voice subtree must neither leak a different owner's sample nor
+        // make the drawing/provider overview unavailable. Render as unknown,
+        // explicitly disabling reference imports instead of showing “no voices”.
+        profileError='原位音色资料未通过目录或样本核验，未读取其他目录。请核对原音色库。';
+        profiles={profiles:[],activeId:'',appliedId:'',desiredId:'',protectedIds:[],synthetic,unavailable:true};
+      }
+    }else{
+      profiles=loadVoiceProfiles();
+      const activeProfile=profiles.profiles.find(p=>p.id===profiles.activeId)||profiles.profiles[0]||null;
+      referenceReady=Boolean(activeProfile&&activeProfile.text&&safeStat(path.join(voiceSamplesDir,activeProfile.file)).exists);
+    }
     const weightsReady = managed ? false : voiceWeights.length === 0 ? true : voiceWeights.every(w => w.installed);
     return {
       envExists: managed ? managedEngineStatus('voice',{root,verifyClosure:false}).state==='enabled' : fs.existsSync(path.join(root, 'voice-env', 'Scripts', 'python.exe')),
@@ -611,13 +696,14 @@ export function createModelsAndProvidersRoutes({
       weights: voiceWeights,
       weightsReady,
       profiles,
+      ...(profileError?{profileError}:{}),
       referenceReady,
     };
   }
 
-  async function buildOverview() {
+  async function buildOverview({native=false,synthetic=false}={}) {
     const drawingDisk = probeDrawingReadiness();
-    const voiceDisk = probeVoiceReadiness();
+    const voiceDisk = probeVoiceReadiness({native,synthetic});
     const [hardware, comfyHealth, voiceHealth] = await Promise.all([
       probeHardware(root),
       (()=>{try{assertManagedProtocol('comfyui',comfyUrl,{root});return pingJson(comfyUrl+'/system_stats',2000);}catch{return null;}})(),
@@ -738,6 +824,7 @@ export function createModelsAndProvidersRoutes({
         weights: voiceDisk.weights,
         ...(managed&&{modelVerification:voiceHealth?.modelVerification||'not-verified',models:voiceHealth?.models||{preview:false,quality:false}}),
         profiles: voiceDisk.profiles,
+        ...(voiceDisk.profileError?{profileError:voiceDisk.profileError}:{}),
       },
       external: {
         qqMode: backend?.mode || 'external',
@@ -966,69 +1053,10 @@ export function createModelsAndProvidersRoutes({
       return true;
     }
 
-    // --- Multi-Voice Profile Manager ---
-    if (p === '/api/voice/profiles' && req.method === 'GET') {
-      json(res, 200, loadVoiceProfiles());
-      return true;
-    }
-    if (p === '/api/voice/profiles/add' && req.method === 'POST') {
-      const name = String(body?.name || '').trim().slice(0, 60);
-      const text = String(body?.text || '').trim().slice(0, 400);
-      const audio = String(body?.audio || '').trim();
-      if (!name || !text || !audio) throw Error('请填写音色名称、参考音频原文并上传 WAV 文件。');
-      const bytes = Buffer.from(audio, 'base64');
-      if (bytes.length < 1024 || bytes.length > 15 * 1024 * 1024) throw Error('参考音频文件大小需在 1 KB 到 15 MB 之间。');
-      if (bytes.subarray(0, 4).toString('ascii') !== 'RIFF') throw Error('请上传标准 WAV 格式音频文件。');
-      const result = await runVoiceProfileTx(async () => {
-        const store = loadVoiceProfiles();
-        const id = 'voice-' + randomUUID().slice(0, 8);
-        const file = `${id}.wav`;
-        fs.writeFileSync(path.join(voiceSamplesDir, file), bytes);
-        const entry = { id, name, text, file, createdAt: Date.now() };
-        store.profiles.push(entry);
-        saveVoiceProfiles(store);
-        if (body?.activate !== false) return applyVoiceProfile(store, entry, { allowPending: true });
-        return { ...store, activated: false, synced: false };
-      });
-      json(res, 200, result);
-      return true;
-    }
-    if (p === '/api/voice/profiles/activate' && req.method === 'POST') {
-      const id = String(body?.id || '').trim();
-      const result = await runVoiceProfileTx(async () => {
-        const store = loadVoiceProfiles();
-        const entry = store.profiles.find(item => item.id === id);
-        if (!entry) throw Error('找不到该音色槽位。');
-        return applyVoiceProfile(store, entry, {allowPending: body?.allowOffline === true});
-      });
-      json(res, 200, result);
-      return true;
-    }
-    if (p === '/api/voice/profiles/delete' && req.method === 'POST') {
-      const id = String(body?.id || '').trim();
-      const result = await runVoiceProfileTx(async () => {
-        const store = loadVoiceProfiles();
-        const entry = store.profiles.find(item => item.id === id);
-        if (!entry) throw Error('找不到该音色槽位。');
-        const file = voiceSamplePath(entry);
-        if (store.protectedIds.includes(id) || store.appliedId === id || store.activeId === id) {
-          const fallback = store.profiles.find(x => x.id !== id && x.id === store.desiredId)
-            || store.profiles.find(x => x.id !== id);
-          if (!fallback) throw Object.assign(Error('这是最后一个可能在用的音色。先添加并启用替代音色，原参考音频会保留。'), {statusCode:409});
-          // No unlink, no index removal, and no false success before an exact appliedId receipt.
-          await applyVoiceProfile(store, fallback);
-        }
-        store.profiles = store.profiles.filter(item => item.id !== id);
-        if (store.desiredId === id) store.desiredId = store.appliedId || '';
-        saveVoiceProfiles(store);
-        if (!store.profiles.some(x => x.file === entry.file)) {
-          try { fs.rmSync(file, { force: true }); }
-          catch { return { ...store, sampleRetained:true }; }
-        }
-        return store;
-      });
-      json(res, 200, result);
-      return true;
+    // Legacy and native share the exact same transactional profile manager.
+    if(p==='/api/voice/profiles'&&req.method==='GET'){json(res,200,await voiceProfileOperation('list',{}));return true;}
+    for(const op of ['add','activate','delete'])if(p==='/api/voice/profiles/'+op&&req.method==='POST'){
+      json(res,200,await voiceProfileOperation(op,body));return true;
     }
 
     return false;
@@ -1061,6 +1089,14 @@ export function createModelsAndProvidersRoutes({
     return true;
   }
 
+  // Native model overview is a distinct host-only operation. The legacy ST
+  // HTTP route retains its old data shape; the native frontend cannot use it
+  // to bypass the voice store's admission/sanitization.
+  async function nativeModelOverview({synthetic}={}){
+    if(!paths.managed||paths.desktopTopology!=='native-no-st'||typeof synthetic!=='boolean'||synthetic!==(paths.managedProfile==='synthetic'))throw Object.assign(Error('模型总览不属于本轮受管账号。'),{statusCode:403});
+    return buildOverview({native:true,synthetic});
+  }
+
   // Host-only Work adapter admission; never serialized by any HTTP route.
   async function nativeWorkGatewayBinding(){
     if(!paths.managed||paths.desktopTopology!=='native-no-st'||paths.managedProfile!=='production'||!nativeGatewayGrant)throw Object.assign(Error('当前资料没有正式 Work 宿主。'),{statusCode:503});
@@ -1068,7 +1104,7 @@ export function createModelsAndProvidersRoutes({
     return {baseUrl:state.baseUrl,localKey:state.localKey,credentialRevision:state.credentialRevision,proof:nativeGatewayGrant.proof};
   }
   return {
-    nativeWorkGatewayBinding,handle,
+    nativeWorkGatewayBinding,nativeVoiceProfiles,nativeModelOverview,handle,
     handleAudioStream,
     isCodexGroupAllowed,
     cancelModelDownload,

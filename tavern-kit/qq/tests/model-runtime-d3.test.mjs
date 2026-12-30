@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -30,7 +31,7 @@ async function localhost(t){
     const offset=data.indexOf(Buffer.from('霜'))+1;res.write(data.subarray(0,offset));
     setImmediate(()=>res.end(data.subarray(offset)));
   });
-  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r));});
+  await bindFixtureLoopback(server);t.after(()=>{server.closeAllConnections();return new Promise(r=>server.close(r));});
   return {baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',posts,mode:v=>mode=v};
 }
 

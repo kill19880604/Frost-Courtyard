@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,7 +63,7 @@ test('actual managed synthetic bridge HTTP cannot start injected adapter/worker,
  const x=fixture(t),calls={adapter:0,worker:0,reload:0,socket:0,listen:0};
  for(const name of ['tavern-search','tavern-image','tavern-speech']){const d=path.join(x.root,'tavern-kit','agent','skills',name);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'SKILL.md'),'Synthetic unused fixture skill.');}
  const runtime={root:x.root,base:x.base,data:x.paths.qqRuntimeDataDir,source:x.paths.webDataDir,characters:()=>[],provisionBinding(){throw Error('not needed');},prepareAdapter(){calls.adapter++;throw Error('fixture adapter blocked');},prepareWorker(){calls.worker++;throw Error('fixture worker blocked');},reloadWorker(){calls.reload++;throw Error('fixture reload blocked');},alive:()=>false,stopAll:async()=>{}};
- const bridge=startQQServer({runtime,port:0,backend:{mode:'external',provider:'llbot',transport:'reverse',onebotUrl:'wss://example.invalid/fixture',token:'injected-fixture'},workspaceFile:path.join(x.paths.dataDir,'workspace.json'),charactersFile:path.join(x.paths.dataDir,'drawing-characters.json'),k2Dir:path.join(x.paths.dataDir,'k2'),oneBotOptions:{socketFactory(){calls.socket++;throw Error('fixture socket blocked');},serverFactory(){calls.listen++;throw Error('fixture listen blocked');}},monitorMs:10});
+ const bridge=startQQServer({runtime,port:await reserveFixturePort(),backend:{mode:'external',provider:'llbot',transport:'reverse',onebotUrl:'wss://example.invalid/fixture',token:'injected-fixture'},workspaceFile:path.join(x.paths.dataDir,'workspace.json'),charactersFile:path.join(x.paths.dataDir,'drawing-characters.json'),k2Dir:path.join(x.paths.dataDir,'k2'),oneBotOptions:{socketFactory(){calls.socket++;throw Error('fixture socket blocked');},serverFactory(){calls.listen++;throw Error('fixture listen blocked');}},monitorMs:10});
  await once(bridge.server,'listening');const url='http://127.0.0.1:'+bridge.server.address().port;
  try{
   const req=(route,body)=>fetch(url+route,{method:body?'POST':'GET',headers:{Origin:'http://127.0.0.1:8000','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});

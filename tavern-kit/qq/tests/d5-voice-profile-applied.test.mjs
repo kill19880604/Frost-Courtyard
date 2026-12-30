@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ test('R15 persisting another desired voice is not an engine receipt; active dele
     applied=body.profile_id;res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify({ok:true,applied_profile_id:mode==='wrong'?'other':applied}));
   });
-  svc.listen(0,'127.0.0.1');await once(svc,'listening');t.after(()=>svc.close());
+  await bindFixtureLoopback(svc);t.after(()=>svc.close());
   const factory=()=>createModelsAndProvidersRoutes({root:tmp,source:tmp,dataDir:tmp,voiceUrl:'http://127.0.0.1:'+svc.address().port,json(_r,_s,v){payload=v;}});
   let routes=factory();
   const req=async (method,path,body={})=>{await routes.handle({method},{},new URL('http://127.0.0.1/api/voice/profiles'+path),body);return payload};

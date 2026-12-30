@@ -3,12 +3,23 @@
 import fs from 'node:fs';import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';import {deflateSync} from 'node:zlib';import {setTimeout as wait} from 'node:timers/promises';
 import {TaskHub} from '../tasks/hub.mjs';
-import {DRAWING_ENGINES,drawingParameters,drawingWorkflow} from '../drawing/workflow.mjs';
+import {DRAWING_ENGINES,ALLOWED_SAMPLERS,ALLOWED_SCHEDULERS,drawingParameters,drawingWorkflow} from '../drawing/workflow.mjs';
 import {withSessionLock} from '../core/session-repository.mjs';
 import {readNativeSelection} from './native-settings.mjs';
+import {resolveNativeToolPreset} from './preset-drawing.mjs';
+import {DRAWING_MOTIFS} from '../../extensions/courtyard-workspace/drawing-motifs.js';
 import {createDrawingWriterJobs} from './drawing-writer-jobs.mjs';
+import {createNativeDrawingReview,nativeDrawingReviewRoutes} from './native-drawing-review.mjs';
+import {createNativeDrawingDiscussion,nativeDrawingDiscussionRoutes} from './native-drawing-discussion.mjs';
 import {createNativeLoraSelection,normalizeNativeLoras} from './native-lora-selection.mjs';
-export const nativeToolRoutes=Object.freeze({'tools-state':['offset'],'tools-draft':['kind','recipe','revision'],'tools-run':['kind','recipe','mode','requestId'],'tools-cancel':['requestId'],'tools-result':['requestId'],'tools-confirm':['requestId'],'tools-writer-start':['requestId','engine','description','referenceImages','expected','loras'],'tools-loras':[],'tools-writer-status':['requestId'],'tools-writer-cancel':['requestId']});
+import {createNativeK2,nativeK2Routes} from './native-k2.mjs';
+import {nativeLoraManagementFields} from '../adapters/native-lora-management-link.mjs';
+import {nativeDrawingReferenceFields} from '../adapters/native-drawing-reference-link.mjs';
+import {nativeDrawingArchiveRoutes,createNativeDrawingArchive} from './native-drawing-archive.mjs';
+import {nativeDrawingModelCatalogRoutes,readNativeDrawingModelCatalog} from './native-drawing-model-catalog.mjs';
+import {legacyDrawingState,normalizeDrawingPreferences,drawingPreferencesForRecipe,safeDrawingAssetName} from '../../extensions/courtyard-workspace/drawing-preferences.js';
+import {CHAT_IMAGES} from '../../extensions/courtyard-workspace/media-profiles.js';
+export const nativeToolRoutes=Object.freeze({...nativeDrawingReferenceFields,...nativeDrawingReviewRoutes,...nativeDrawingDiscussionRoutes,...nativeK2Routes,...nativeLoraManagementFields,...nativeDrawingArchiveRoutes,...nativeDrawingModelCatalogRoutes,'tools-state':['offset','presetScope'],'tools-draft':['kind','recipe','revision','preferences'],'tools-run':['kind','recipe','mode','requestId'],'tools-cancel':['requestId'],'tools-result':['requestId'],'tools-confirm':['requestId'],'tools-writer-start':['requestId','engine','description','referenceImages','expected','loras','motif','k2Selection','archiveSelection','frame','repair','discussionSelection'],'tools-loras':[],'tools-writer-status':['requestId'],'tools-writer-cancel':['requestId'],'tools-comparison-plan':['baseRecipe','variants'],'tools-comparison-start':['requestId','mode','baseRecipe','variants'],'tools-comparison-latest':[],'tools-comparison-status':['requestId'],'tools-comparison-cancel':['requestId'],'tools-comparison-retry':['requestId','slotIndex'],'tools-comparison-result':['requestId','slotIndex'],'tools-comparison-save':['requestId','slotIndex']});
 const bad=(status,message)=>{throw Object.assign(Error(message),{status,code:'native-tools'});},sha=b=>createHash('sha256').update(b).digest('hex');
 const uid=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
 const str=(v,n)=>typeof v==='string'&&v.length<=n&&!v.includes('\0'),kindOf=k=>{if(!['image','voice'].includes(k))bad(400,'未知工具。');return k;};
@@ -53,21 +64,22 @@ function place(paths){
 const defaults=kind=>kind==='image'?{engine:'anima-aesthetic',width:832,height:1216,prompt:'',seed:0}:{mode:'preview',speed:1,text:''};
 function recipe(kind,v,complete){
   kindOf(kind);if(!v||typeof v!=='object'||Array.isArray(v))bad(400,'参数必须是对象。');
-  const legal=kind==='image'?['engine','width','height','prompt','negativePrompt','seed','steps','cfg','loras']:['mode','speed','text'];
+  const legal=kind==='image'?['engine','width','height','prompt','negativePrompt','seed','steps','cfg','loras','sampler','scheduler','hiresFix','hiresScale','hiresDenoise','hiresSteps','model','encoder','vae','device']:['mode','speed','text'];
   if(Object.keys(v).some(k=>!legal.includes(k)))bad(400,'参数中存在未认可的字段。');
   const r={...defaults(kind),...v};
   if(kind==='voice'){
     if(!['preview','quality'].includes(r.mode)||!Number.isFinite(r.speed)||r.speed<.5||r.speed>2||!str(r.text,3000)||complete&&!r.text.trim())bad(400,'请选择快速/高质量、0.5–2 倍语速，并填写最多 3000 字文本。');
   }else{
     if(!Object.hasOwn(DRAWING_ENGINES,r.engine)||!str(r.prompt,24000)||complete&&!r.prompt.trim()||r.negativePrompt!==undefined&&!str(r.negativePrompt,4000)||!Number.isSafeInteger(r.seed)||r.seed<0)bad(400,'模型、提示词或种子无效。');
-    for(const field of ['width','height','steps','cfg'])if(r[field]!==undefined&&(typeof r[field]!=='number'||!Number.isFinite(r[field])))bad(400,'绘图数值无效。');
+    if(r.sampler!==undefined&&!ALLOWED_SAMPLERS.includes(r.sampler)||r.scheduler!==undefined&&!ALLOWED_SCHEDULERS.includes(r.scheduler)||r.hiresFix!==undefined&&typeof r.hiresFix!=='boolean'||r.device!==undefined&&!['cpu','default'].includes(r.device)||['model','encoder','vae'].some(k=>r[k]!==undefined&&!safeDrawingAssetName(r[k])))bad(400,'绘图高级参数或固定资产无效。');
+    for(const field of ['width','height','steps','cfg','hiresScale','hiresDenoise','hiresSteps'])if(r[field]!==undefined&&(typeof r[field]!=='number'||!Number.isFinite(r[field])))bad(400,'绘图数值无效。');
     if(r.loras!==undefined)r.loras=normalizeNativeLoras(r.loras);
     try{drawingParameters({...r,prompt:r.prompt.trim()?r.prompt:'draft validation'});}catch(e){bad(422,e.message);}
   }
   return r;
 }
-export function fixtureTile(seed){
-  const width=64,height=32,raw=Buffer.alloc(height*(width*3+1));for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+export function fixtureTile(seed,width=64,height=32){
+  const raw=Buffer.alloc(height*(width*3+1));for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const i=y*(width*3+1)+1+x*3;raw[i]=(seed+x*3)&255;raw[i+1]=(y*6+(seed>>>8))&255;raw[i+2]=125+(x+y)%90;
   }
   const chunk=(type,buf)=>{const tag=Buffer.from(type),c=Buffer.alloc(buf.length+12);c.writeUInt32BE(buf.length);tag.copy(c,4);buf.copy(c,8);let crc=-1;
@@ -76,22 +88,41 @@ export function fixtureTile(seed){
   return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ih),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 export function silentFixture(){const b=Buffer.alloc(44+4000);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(16000,24);b.writeUInt32LE(32000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(4000,40);return b;}
-export function createNativeTools({paths,settingsFile,mediaLink=null,drawingWriter=null}){
+export function createNativeTools({paths,settingsFile,historyFile,mediaLink=null,drawingWriter=null,drawingReferenceLink=null}){
   let state;
   function core(){
     if(state)return state;
     const store=place(paths),hub=new TaskHub(),active=new Map(),synthetic=paths.managedProfile==='synthetic',runId=randomUUID();
-    const label=k=>k==='image'?'绘图':'语音',readDraft=k=>{const d=store.read('draft-'+k+'.json');return {revision:d?.revision||'missing',recipe:d?.v.recipe??defaults(k)};};
+    function legacyDrawing(){
+      const expected=path.resolve(paths.webDataDir,'settings.json'),f=settingsFile?.()||expected;
+      if(!same(f,expected))bad(403,'旧绘图偏好必须属于当前原位账号。');
+      const st=fs.lstatSync(f,{throwIfNoEntry:false,bigint:true});if(!st)return legacyDrawingState({});
+      if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1n||st.size>16n*1024n*1024n||!same(fs.realpathSync.native(f),expected))bad(403,'旧绘图偏好不能从该资料位置读取。');
+      const stamp=x=>[x.dev,x.ino,x.size,x.mtimeNs,x.ctimeNs].join(':'),before=stamp(st),fd=fs.openSync(f,'r');let raw;
+      try{if(stamp(fs.fstatSync(fd,{bigint:true}))!==before)bad(409,'原设置正在改变，请重新打开。');raw=fs.readFileSync(fd);if(BigInt(raw.length)!==st.size||stamp(fs.fstatSync(fd,{bigint:true}))!==before||stamp(fs.lstatSync(f,{bigint:true}))!==before)bad(409,'原设置正在改变，请重新打开。');}finally{fs.closeSync(fd);}
+      let settings;try{settings=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}catch{bad(422,'原位绘图偏好无法完整读取，未修改原件。');}
+      return legacyDrawingState(settings);
+    }
+    let modelCatalog,lastCatalog=0;const drawingCatalog=(refresh=false)=>{if(refresh||!modelCatalog||Date.now()-lastCatalog>5000){modelCatalog=readNativeDrawingModelCatalog(paths);lastCatalog=Date.now();}return modelCatalog;};
+    const label=k=>k==='image'?'绘图':'语音',readDraft=k=>{const d=store.read('draft-'+k+'.json');if(k!=='image')return {revision:d?.revision||'missing',recipe:d?.v.recipe??defaults(k)};
+      if(d)return {revision:d.revision,recipe:d.v.recipe,preferences:drawingPreferencesForRecipe(normalizeDrawingPreferences(d.v.preferences),d.v.recipe),origin:'native-draft'};
+      return {revision:'missing',...legacyDrawing()};};
     const readJob=id=>{if(!uid(id))bad(400,'任务编号无效。');const d=store.read('job-'+id+'.json');if(!d||d.v.id!==id||!['image','voice'].includes(d.v.kind))bad(404,'本账号没有此任务。');return d.v;};
     function view(v){const {id,kind,mode,status,phase,created,finished,recipe:spec,summary}=v;
       const own=active.has(id),open=['running','queued','cancelling'].includes(status);return {id,kind,mode,status:open&&!own?'not-owned':status,phase:open&&!own?'旧进程没有完成回执；未自动重跑。':phase,created,finished,model:spec.engine||spec.mode,cancellable:own&&open,result:status==='done',summary,canConfirm:v.canConfirm===true,saved:v.saved===true};}
     function saveDraft(b){const k=kindOf(b.kind),s=recipe(k,b.recipe,false),leaf='draft-'+k+'.json';
       if(b.revision!=='missing'&&!/^[a-f0-9]{64}$/.test(b.revision||''))bad(400,'需要草稿版本。');
-      return store.locked(leaf,()=>{const d=readDraft(k);if(d.revision!==b.revision)bad(409,'另一个窗口已更新草稿，没有覆盖。');const revision=store.write(leaf,{kind:k,recipe:s});return {recipe:s,revision};});}
-    function selection(){try{const f=settingsFile?.();if(!f)return null;const st=fs.lstatSync(f);if(!st.isFile()||st.size>16*1024**2||st.isSymbolicLink()||st.nlink!==1)return null;
-        const bytes=fs.readFileSync(f),c=readNativeSelection(JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,'')));return {model:c.modelId||'',modelId:c.modelId||'',source:c.source||'',effort:c.effort||'',settingsRevision:sha(bytes)};}catch{return null;}}
+      if(k!=='image'&&b.preferences!==undefined)bad(400,'绘图偏好不能写入语音草稿。');
+      const authored=k==='image'&&b.preferences!==undefined?normalizeDrawingPreferences(b.preferences,{strict:true}):null;
+      return store.locked(leaf,()=>{const d=readDraft(k);if(d.revision!==b.revision)bad(409,'另一个窗口已更新草稿，没有覆盖。');const preferences=k==='image'?drawingPreferencesForRecipe(authored||d.preferences,s):null;
+       const revision=store.write(leaf,{kind:k,recipe:s,...(preferences?{preferences}:{})});return {recipe:s,revision,...(preferences?{preferences,origin:'native-draft'}:{})};});}
+    function selection(presetScope){try{const f=settingsFile?.();if(!f)return null;const st=fs.lstatSync(f);if(!st.isFile()||st.size>16*1024**2||st.isSymbolicLink()||st.nlink!==1)return null;
+        const bytes=fs.readFileSync(f),settings=JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,'')),p=presetScope===undefined?null:resolveNativeToolPreset({dataRoot:paths.webDataDir,storageRoot:paths.storageRoot,historyFile,settings},presetScope),c=p?.selection??readNativeSelection(settings);return {model:c.modelId||'',modelId:c.modelId||'',source:c.source||'',effort:c.effort||'',settingsRevision:sha(bytes),...(p?{presetScope:p.presetScope,presetRevision:p.roleRevision,presetConfig:p.config,provenance:p.provenance}:{})};}catch(e){if(presetScope!==undefined)throw e;return null;}}
     const loraSelection=createNativeLoraSelection(mediaLink);
-    const writerJobs=createDrawingWriterJobs({store,selection,writerAccessor:drawingWriter,synthetic,confirmLoras:loraSelection.confirm});
+    const k2=createNativeK2({storageRoot:paths.storageRoot,k2Dir:paths.k2Dir});
+    let archive;const drawingArchive=()=>archive??=createNativeDrawingArchive({storageRoot:paths.storageRoot,charactersFile:paths.charactersFile});
+    const reviewer=createNativeDrawingReview({k2,archive:drawingArchive,loraSelection}),discussion=createNativeDrawingDiscussion({selection,writerAccessor:drawingWriter,synthetic,confirmLoras:loraSelection.confirm});
+    const writerJobs=createDrawingWriterJobs({store,selection,writerAccessor:drawingWriter,synthetic,confirmLoras:loraSelection.confirm,reviewer,discussion});
     function update(job,patch){
       const leaf='job-'+job.id+'.json';return store.locked(leaf,()=>{const v=readJob(job.id);if(v.runId!==runId||['done','failed','cancelled'].includes(v.status))return v;
         const out={...v,...patch};store.write(leaf,out);return out;});
@@ -157,14 +188,15 @@ export function createNativeTools({paths,settingsFile,mediaLink=null,drawingWrit
         setImmediate(()=>void execute(job,ctrl,task).catch(()=>{}));return view(job);
       });
     }
-    state=async(name,b)=>{switch(name){
+    state=async(name,b,signal)=>{if(Object.hasOwn(nativeDrawingReferenceFields,name)){if(!drawingReferenceLink)bad(503,'当前窗口没有已确认的公开参考图后台。');return drawingReferenceLink(name.slice('tools-reference-'.length),Object.fromEntries(nativeDrawingReferenceFields[name].filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])),signal);}if(Object.hasOwn(nativeDrawingReviewRoutes,name))return reviewer.dispatch(name,b);if(Object.hasOwn(nativeDrawingDiscussionRoutes,name))return discussion.dispatch(name,b);if(Object.hasOwn(nativeDrawingArchiveRoutes,name))return drawingArchive().handle(name,Object.fromEntries(nativeDrawingArchiveRoutes[name].filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])));if(Object.hasOwn(nativeK2Routes,name)){const extra=name==='tools-k2-assemble'?drawingArchive().resolve(b.archiveSelection,b.description).archiveCharacters:[];return k2.dispatch(name,b,extra);}if(Object.hasOwn(nativeLoraManagementFields,name)){if(!mediaLink?.loraManagement)bad(503,'原 LoRA 管理后台未就绪。');return mediaLink.loraManagement(name.slice('tools-lora-manage-'.length),Object.fromEntries(nativeLoraManagementFields[name].filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]])));}if(name.startsWith('tools-comparison-')){if(!mediaLink?.comparison)bad(503,'原绘图对照后台未就绪。');const args=Object.fromEntries(nativeToolRoutes[name].filter(k=>Object.hasOwn(b,k)).map(k=>[k,b[k]]));return mediaLink.comparison(name.slice('tools-'.length),args);}switch(name){
       case 'tools-state':{const jobList=store.jobs(),offset=b.offset??0;if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)bad(400,'任务分页无效。');
         const recent=await Promise.all(jobList.slice(offset,offset+40).map(async n=>{const j=readJob(n.slice(4,-5));try{return view(await syncRemote(j));}catch{return view(j);}}));
         const bridge=mediaLink?await mediaLink.state().catch(()=>null):null,verified=bridge?.synthetic===synthetic;
         const capabilities={image:!synthetic&&verified&&bridge.values.image?.state==='enabled',voice:!synthetic&&verified&&bridge.values.voice?.state==='enabled'};
         const available=capabilities.image||capabilities.voice;
-        return {synthetic,imageModels:Object.entries(DRAWING_ENGINES).map(([id,s])=>({id,label:s.label,weight:s.model,steps:s.steps,cfg:s.cfg})),voiceModes:[{id:'preview',label:'快速'},{id:'quality',label:'高质量'}],writer:selection(),writing:writerJobs.availability(),loras:await loraSelection.catalog(),drafts:{image:readDraft('image'),voice:readDraft('voice')},recent,total:jobList.length,resources:{active:active.size,capabilities,backendOwned:verified===true,gpu:verified&&bridge.resources.busy?'共享 TaskHub 的 GPU 正忙':verified&&bridge.resources.reconciling?'共享资源待核对':'没有活动 GPU 租约',live:available,reason:available?'调用经同一宿主批准的原引擎；真实生成仅由明确操作触发。':'模型名保留；没有已验证的真实模型执行通道，不会改走其他服务。'}};}
+        return {synthetic,comparisonOptions:{samplers:ALLOWED_SAMPLERS,schedulers:ALLOWED_SCHEDULERS},imageRecipeAliases:Object.fromEntries(Object.entries(CHAT_IMAGES).flatMap(([k,v])=>[[k,v.engine],[v.file,v.engine]])),imageModels:Object.entries(DRAWING_ENGINES).map(([id,s])=>({id,label:s.label,weight:s.model,steps:s.steps,cfg:s.cfg})),drawingAssetCatalog:drawingCatalog(),voiceModes:[{id:'preview',label:'快速'},{id:'quality',label:'高质量'}],drawingMotifs:DRAWING_MOTIFS.map(x=>({id:x.id,label:x.label})),writer:selection(b.presetScope),writing:writerJobs.availability(b.presetScope),loras:await loraSelection.catalog(),drafts:{image:readDraft('image'),voice:readDraft('voice')},recent,total:jobList.length,resources:{active:active.size,capabilities,backendOwned:verified===true,gpu:verified&&bridge.resources.busy?'共享 TaskHub 的 GPU 正忙':verified&&bridge.resources.reconciling?'共享资源待核对':'没有活动 GPU 租约',live:available,reason:available?'调用经同一宿主批准的原引擎；真实生成仅由明确操作触发。':'模型名保留；没有已验证的真实模型执行通道，不会改走其他服务。'}};}
       case 'tools-loras':return loraSelection.catalog(true);
+      case 'tools-drawing-model-catalog':return drawingCatalog(true);
       case 'tools-writer-start':return writerJobs.start(b);
       case 'tools-writer-status':return writerJobs.status(b.requestId);
       case 'tools-writer-cancel':return writerJobs.cancel(b.requestId);
@@ -186,6 +218,6 @@ export function createNativeTools({paths,settingsFile,mediaLink=null,drawingWrit
     }};
     return state;
   }
-  return (name,b)=>core()(name,b);
+  return (name,b,signal)=>core()(name,b,signal);
 }
 

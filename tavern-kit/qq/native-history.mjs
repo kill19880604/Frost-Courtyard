@@ -41,7 +41,9 @@ const mediaPart=({data,mimeType})=>({type:'image_url',image_url:{url:'data:'+mim
 // Generated image/audio artifacts are system media rows in old ST; its coreChat
 // filter excludes those rows. Keep their metadata in journal evidence, not model input.
 export function buildNativeQQHistory({rows,job,scope,dataRoot,storageRoot,allowHistoryImages=false}){
- const bound=validateScope(scope),index=rows.findIndex(r=>r.role==='user'&&r.jobId===job.id);
+ const bound=validateScope(scope),alias=job.binding?.legacyHistoryId;
+ if(alias!==undefined&&alias!==null&&alias!==''&&(!/^[a-f0-9]{20}$/.test(alias)||job.binding.id!==bound.conversationId||job.binding.account!==bound.accountId||job.binding.character!==bound.roleId))throw bad('旧历史关联不属于当前已保存账号与角色。');
+ const allowedConversationIds=new Set([bound.conversationId,...(alias?[alias]:[])]),index=rows.findIndex(r=>r.role==='user'&&r.jobId===job.id);
  if(index<0)throw bad('缺本轮已持久化历史边界。');
  const earlier=[],mediaEvidence=[];
  for(const r of rows.slice(0,index)){
@@ -51,7 +53,10 @@ export function buildNativeQQHistory({rows,job,scope,dataRoot,storageRoot,allowH
    if(job.kind==='group'&&!/^.+（QQ [1-9]\d{4,12}）：/s.test(content))throw bad('群聊历史缺少已确认成员身份。');
    if(r.imageCount||r.inputMedia?.length){
     if(!allowHistoryImages||r.mediaStatus?.missing!==0||r.mediaStatus?.expected!==r.imageCount)throw bad('旧图片历史尚未有当前提供方的完整回执或冻结视觉合同。');
-    const images=readScopedNativeQQImages({dataRoot,storageRoot,scope:bound,items:r.inputMedia,expected:r.imageCount});
+    if(!Number.isSafeInteger(r.imageCount)||r.imageCount<1||r.imageCount>CHAT_IMAGE_COUNT||!Array.isArray(r.inputMedia)||r.inputMedia.length!==r.imageCount)throw bad('历史图片数与原回执不一致。');
+    const urls=new Set();let bytes=0;
+    const images=r.inputMedia.map(item=>{const conversationId=[...allowedConversationIds].find(id=>typeof item?.url==='string'&&item.url.startsWith('/user/images/qq-incoming/'+bound.accountId+'/'+id+'/'));if(!conversationId||urls.has(item.url))throw bad('历史附件来源/账户验证失败。');urls.add(item.url);
+      const [image]=readScopedNativeQQImages({dataRoot,storageRoot,scope:{...bound,conversationId},items:[item],expected:1});bytes+=Buffer.from(image.data,'base64').length;if(bytes>CHAT_IMAGE_TOTAL)throw bad('历史附件超出当前单轮图片预算。');return image;});
     earlier.push({role:'user',content:[...(content?[{type:'text',text:content}]:[]),...images.map(mediaPart)]});
     mediaEvidence.push({jobId:r.jobId,type:'input',count:images.length});continue;
    }

@@ -43,9 +43,14 @@ import { createDrawingService } from '../drawing/service.mjs';
 import { createDrawingComparisonService } from '../drawing/comparison.mjs';
 import { createDrawingRoutes } from '../drawing/routes.mjs';
 import { createReferenceLibrary, referenceBodyLimit } from '../drawing/references.mjs';
+import {createNativeDrawingReferenceBackplane} from '../adapters/native-drawing-reference-backplane.mjs';
 import { createCharacterArchive } from '../drawing/characters.mjs';
+import {createNativeDrawingArchive} from '../native-workspace/native-drawing-archive.mjs';
 import { createK2Library } from '../drawing/k2-library.mjs';
 import { createLoraCatalog } from '../drawing/loras.mjs';
+import { createNativeLoraCatalog } from '../drawing/native-lora-catalog.mjs';
+import { voiceName } from '../voice/profile.mjs';
+import { createNativeQQMediaOwner } from './native-media-owner.mjs';
 import { createGlobalCleanup } from '../workspace/cleanup.mjs';
 import { createLocalDocsStore } from '../workspace/local-docs.mjs';
 import { createModelsAndProvidersRoutes } from '../workspace/models.mjs';
@@ -65,6 +70,14 @@ import {requireManagedEngine,managedEngineStatus} from '../config/managed-execut
 import {takeNativeGatewayGrant} from '../gateway/server.mjs';
 import {takeNativeBackendGrant,createNativeAcpBackplane} from '../adapters/native-acp-link.mjs';
 import {createNativeMediaBackplane} from '../adapters/native-media-link.mjs';
+import {createNativeMediaTrashBackplane} from '../adapters/native-media-trash-link.mjs';
+import {createNativeMaintenanceBackplane,maintenanceTaskVisible,safeMaintenanceTask} from '../adapters/native-maintenance-link.mjs';
+import {createNativeVoiceProfileBackplane} from '../adapters/native-voice-profile-link.mjs';
+import {createNativeLoraManagementBackplane} from '../adapters/native-lora-management-link.mjs';
+import {createNativeMemoryDocsBackplane} from '../adapters/native-memory-docs-link.mjs';
+import {createNativeBridgeStorageBinding} from '../workspace/native-bridge-storage.mjs';
+import {createNativePresetBackplane} from '../adapters/native-preset-link.mjs';
+import {resolveNativePresetSettings} from '../native-workspace/preset-config.mjs';
 import {createNativeQQBackplane} from '../adapters/native-qq-link.mjs';
 import {nativeQQLogin} from './native-qq-login.mjs';
 import {createNativeProviderAdminBackplane} from '../adapters/native-provider-admin-link.mjs';
@@ -97,10 +110,15 @@ export function startQQServer({
   const nativeGrant=nativeNoSt&&(runtime===liveRuntime?processBackendGrant:nativeCandidate?.backendGrant)||null;
   const nativeCold=nativeNoSt&&(resolvedPaths.managed||Boolean(nativeGrant));
   const syntheticAcp=nativeCold&&(syntheticQQ||runtime!==liveRuntime&&nativeCandidate?.syntheticAcp===true);
+  // Test-only managed fixture for the same media owner/index/trash services. No browser input or live runtime may supply this option.
+  let fixtureMediaPaths=null;if(runtime!==liveRuntime&&nativeCandidate?.owned===true&&nativeCandidate?.syntheticAcp===true&&nativeCandidate.mediaPaths){const p=nativeCandidate.mediaPaths,s=p.storageRoot,eq=(a,b)=>process.platform==='win32'?path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase():path.resolve(a)===path.resolve(b);
+    if(p.managed!==true||p.managedProfile!=='synthetic'||!path.isAbsolute(s)||!eq(fs.realpathSync.native(s),s)||fs.readFileSync(path.join(s,'.frost-b-synthetic'),'utf8')!=='FROST_SYNTHETIC_B_V2'||!eq(p.webDataDir,source)||!eq(p.qqRuntimeDataDir,data)||!eq(p.qqStoreDir,path.join(s,'Data','QQ','Store'))||!eq(base,path.join(s,'Data','QQ'))||!eq(p.workspaceFile,workspaceFile))throw Error('隔离媒体路径未核验。');fixtureMediaPaths=p;}
+  const qqMediaPaths=fixtureMediaPaths||resolvedPaths;
+  const memoryBridgeBinding=nativeGrant&&resolvedPaths.managed?createNativeBridgeStorageBinding({paths:resolvedPaths,profileRoot:source,createMissingBridge:true}):undefined;
   const syntheticTransport=syntheticAcp?createSyntheticAcpTransport():null;
   let transportArmed=!nativeCold;
   const hostRoute=Object.freeze({nativeProfile:true,historyImages:true,releaseId:'frost-native-v1',toolContract:'shared-agent-v1'});
-  const storeDir = runtime === liveRuntime ? resolvedPaths.qqStoreDir : path.join(base, 'store');
+  const storeDir = runtime === liveRuntime ? resolvedPaths.qqStoreDir : fixtureMediaPaths?.qqStoreDir||path.join(base, 'store');
   fs.mkdirSync(storeDir, { recursive: true });
   const activeBridgeToken = String(bridgeToken || '').trim() || (runtime === liveRuntime ? randomBytes(32).toString('hex') : '');
   const workerCredential = activeBridgeToken ? randomBytes(32).toString('hex') : '';
@@ -153,7 +171,7 @@ export function startQQServer({
   let resourceManager = null;
   const tasks = createTaskService({ json, publish, root: resolvedPaths.customDataDir || root, getResourceManager: () => resourceManager });
   const workspace = createWorkspaceService({
-    root, json, publish, assertMediaIdle,
+    root, json, publish, assertMediaIdle,nativeBinding:memoryBridgeBinding,
     storeFile: workspaceFile || (runtime === liveRuntime ? resolvedPaths.workspaceFile : undefined),
     webData: source, qqData: data,
     getQQScopes: () => {
@@ -321,18 +339,24 @@ export function startQQServer({
   const nativeFileStamp=(f,isDir=false)=>{const st=fs.lstatSync(f,{throwIfNoEntry:false,bigint:true});
     const actual=st?fs.realpathSync.native(f):'';if(!st||st.isSymbolicLink()||!(isDir?st.isDirectory():st.isFile()&&st.nlink===1n&&st.size<=16n*1024n*1024n)||!(process.platform==='win32'?actual.toLowerCase()===f.toLowerCase():actual===f))throw Object.assign(Error('未核准的会话或角色资料。'),{statusCode:403});
     return [st.dev,st.ino,st.size,st.mtimeNs,st.ctimeNs].join(':');};
-  function readCanonicalNativeSelection(scope){
+  function readCanonicalNativeSelection(scope,presetId){
     const selected=createNativeSettings({settingsFile:()=>path.join(source,'settings.json')})('settings-read');
     if(scope.actorId==='drawing-writer'&&scope.roleId==='frost-native-drawing-writer.png'&&/^drawing-[a-f0-9-]{36}$/.test(scope.conversationId))return selected;
+    const settingsBytes=fs.readFileSync(path.join(source,'settings.json'));if(createHash('sha256').update(settingsBytes).digest('hex')!==selected.revision)throw Object.assign(Error('模型设置版本发生变化。'),{statusCode:409});
+    const resolved=resolveNativePresetSettings({settings:JSON.parse(settingsBytes.toString('utf8').replace(/^\uFEFF/,'')),presets:workspace.store.data.presets,scope,turnPresetId:presetId});
+    const effective={...selected,...resolved.selection};
     // Both group index/member and single-role chat are independently proved by the Bridge; no user-supplied paths.
-    if(scope.actorId.startsWith('group:')){const g=assertNativeWebGroup(source,{groupId:scope.actorId.slice(6),conversationId:scope.conversationId,roleId:scope.roleId});return {...selected,revision:[selected.revision,g.revision,nativeFileStamp(g.file),nativeFileStamp(path.join(g.dirs.characters,scope.roleId))].join(':')};}
+    if(scope.actorId.startsWith('group:')){const g=assertNativeWebGroup(source,{groupId:scope.actorId.slice(6),conversationId:scope.conversationId,roleId:scope.roleId});return {...effective,revision:[selected.revision,resolved.roleRevision,g.revision,nativeFileStamp(g.file),nativeFileStamp(path.join(g.dirs.characters,scope.roleId))].join(':')};}
     const d=resolveS0RoleDataDirectories({root:source,chats:path.join(source,'chats'),characters:path.join(source,'characters')},{storageRoot:runtime===liveRuntime?resolvedPaths.storageRoot:undefined,channel:'Web',kinds:['chats','characters']});
     const folder=path.join(d.chats,path.parse(scope.roleId).name);nativeFileStamp(folder,true);
-    return {...selected,revision:[selected.revision,nativeFileStamp(path.join(d.characters,scope.roleId)),nativeFileStamp(path.join(folder,scope.conversationId+'.jsonl'))].join(':')};
+    return {...effective,revision:[selected.revision,resolved.roleRevision,nativeFileStamp(path.join(d.characters,scope.roleId)),nativeFileStamp(path.join(folder,scope.conversationId+'.jsonl'))].join(':')};
   }
-  const nativeWebTools=nativeGrant?createNativeWebToolBackplane({grant:nativeGrant,synthetic:syntheticAcp,getAgent:()=>agent,readScope:readCanonicalNativeSelection,lifetimeSignal:lifetime.signal,contextFor(scope,requestId,config){
+  const nativeWebTools=nativeGrant?createNativeWebToolBackplane({grant:nativeGrant,synthetic:syntheticAcp,getAgent:()=>agent,readScope:readCanonicalNativeSelection,lifetimeSignal:lifetime.signal,async verifyVoiceProfile(id){
+    const current=await modelsRoutes.nativeVoiceProfiles('list',{},{synthetic:syntheticAcp});
+    return current.appliedId===id&&current.profiles.some(p=>p.id===id);
+  },contextFor(scope,requestId,config){
     const role=characters().find(c=>c.file===scope.roleId);if(!role)throw Object.assign(Error('工具角色不存在。'),{statusCode:403});const grouped=scope.actorId.startsWith('group:');
-    return {key:'native-web:'+JSON.stringify([scope,requestId]),channel:'web',state:{runs:[]},config:{...config,voiceSpeed:1,image:imageDefaults()},origin:{chatId:scope.conversationId,avatar:grouped?'':scope.roleId,characterAvatar:scope.roleId,groupId:grouped?scope.actorId.slice(6):null,name:role.name}};
+    return {key:'native-web:'+JSON.stringify([scope,requestId]),channel:'web',state:{runs:[]},config:{...config,voiceSpeed:config.voiceSpeed??1,image:imageDefaults()},origin:{chatId:scope.conversationId,avatar:grouped?'':scope.roleId,characterAvatar:scope.roleId,groupId:grouped?scope.actorId.slice(6):null,name:role.name}};
   }}):null;
   const nativeBackend=nativeGrant?createNativeAcpBackplane({grant:nativeGrant,synthetic:syntheticAcp,resolveToolPort:(...a)=>nativeWebTools?.resolve(...a),getService:()=>{
     if(syntheticTransport)return agy;
@@ -349,7 +373,14 @@ export function startQQServer({
   }}):null;
   const nativeQQ=nativeGrant?createNativeQQBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:invokeNativeQQ}):null;
   const nativeProviders=nativeGrant?createNativeProviderAdminBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:invokeNativeProvider}):null;
-  const nativeMedia=nativeGrant?createNativeMediaBackplane({grant:nativeGrant,synthetic:syntheticAcp,root,getDrawing:()=>drawing,getAgent:()=>agent,taskHub:tasks.hub,getResourceManager:()=>resourceManager,source,lifetimeSignal:lifetime.signal}):null;
+  const nativeMedia=nativeGrant?createNativeMediaBackplane({grant:nativeGrant,synthetic:syntheticAcp,root,getDrawing:()=>drawing,getComparison:()=>drawingComparison,addMedia:input=>workspace.store.addMedia(input),getAgent:()=>agent,taskHub:tasks.hub,getResourceManager:()=>resourceManager,source,lifetimeSignal:lifetime.signal}):null;
+  const nativeQQMediaOwner=nativeGrant&&(resolvedPaths.managed&&runtime===liveRuntime||fixtureMediaPaths)?createNativeQQMediaOwner({paths:qqMediaPaths,workspaceStore:workspace.store,getActiveAccount:()=>{const p=committedReplyPreferences();return bot.online&&bot.account===p?.account?bot.account:null;},getBindings:()=>state.bindings,getPendingJobs:()=>state.jobs,getHistoryFile:(id,a)=>chatFile(id,a),peekPending:file=>journal.peekPending(file),getDefaults:b=>{const d=imageDefaults(),l=loraCatalog.getChatBinding(b.character)||loraCatalog.getChatBinding(b.id+'.png');return {prefix:d.prefix||'',negative:d.negative||'',loras:l?.name?[{name:l.name,strength:l.strength??.85,trigger:l.trigger||''}]:[],voiceName};},selectLoras:(engine,rows)=>createNativeLoraCatalog({paths:resolvedPaths,synthetic:syntheticAcp}).select(engine,rows),commitMediaRegeneration:stateStore.commitMediaRegeneration,trimJobs,capacityUsed,maxBacklog,admitEngine:(step,b)=>{if(!coreBinding(b,b.account))throw Object.assign(Error('原会话已未能核准'),{status:409,code:'media-regenerate-scope'});if(syntheticAcp){if(runtime!==liveRuntime&&fixtureMediaPaths&&nativeCandidate?.syntheticMediaReplay===true&&typeof injectedAgentExecutors?.[step]==='function')return;throw Object.assign(Error('合成宿主不启动实际引擎'),{status:503,code:'media-regenerate-runtime'});}if(!requireManagedEngine(step==='image'?'comfyui':'voice',{root}))throw Object.assign(Error('本机原模型未取得独立许可'),{status:503,code:'media-regenerate-runtime'});},launchQueue:()=>void pumpCoreQueue(),lifetimeSignal:lifetime.signal}):null;
+  const nativeMediaTrash=nativeGrant?createNativeMediaTrashBackplane({grant:nativeGrant,synthetic:syntheticAcp,paths:qqMediaPaths,store:workspace.store,getQQScopes:nativeQQMediaOwner?.getQQScopes,getQQHistoryRows:nativeQQMediaOwner?.getQQHistoryRows,checkQQRetention:nativeQQMediaOwner?.checkQQRetention,previewRegeneration:nativeQQMediaOwner?.previewRegeneration,regenerateQQ:nativeQQMediaOwner?.regenerateQQ,lifetimeSignal:lifetime.signal}):null;
+  const nativeMaintenance=nativeGrant?createNativeMaintenanceBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:invokeNativeMaintenance}):null;
+  const nativeVoiceProfiles=nativeGrant?createNativeVoiceProfileBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:(name,b)=>modelsRoutes.nativeVoiceProfiles(name,b,{synthetic:syntheticAcp}),lifetimeSignal:lifetime.signal}):null;
+  const nativeLoraManagement=nativeGrant?createNativeLoraManagementBackplane({grant:nativeGrant,synthetic:syntheticAcp,invoke:(op,b,signal)=>loraCatalog.nativeManagement(op,b,{synthetic:syntheticAcp,signal}),lifetimeSignal:lifetime.signal}):null;
+  const nativeMemoryDocs=nativeGrant?createNativeMemoryDocsBackplane({grant:nativeGrant,synthetic:syntheticAcp,paths:resolvedPaths,profileRoot:source,store:workspace.store,bridgeBinding:memoryBridgeBinding,getLocalDocs:()=>localDocs,publish,getQQSelection:()=>{const p=committedReplyPreferences();if(!bot.online||!bot.account||p.account!==bot.account)return null;return {account:p.account,revision:p.revision,bindings:state.bindings.filter(b=>b.account===p.account).map(b=>({id:b.id,account:b.account,kind:b.kind,target:b.target,character:b.character,label:b.label||b.target,bindingVersion:b.bindingVersion??b.version??null,associationPending:b.associationPending}))};},getQQSummary:(binding,account)=>readNativeContext(storeDir,{channel:'qq',accountId:account,conversationId:binding.id,roleId:binding.character}).memory?.summary||''}):null;
+  const nativePresets=nativeGrant?createNativePresetBackplane({grant:nativeGrant,synthetic:syntheticAcp,store:workspace.store,roleExists:id=>characters().some(r=>r.file===id),lifetimeSignal:lifetime.signal}):null;
   const accountControl = new AccountControl(backend, backendToken, bot, () => alive('qq-adapter'));
   const contacts = createContactDirectory(bot, { resolveId: (kind, target, account) => accountBinding(state, account, bindingId(kind, target, account))?.id || bindingId(kind, target, account) });
   // sendSegments rechecks ready() after every pause and preserves the unsent tail.
@@ -650,10 +681,9 @@ export function startQQServer({
       await persist(); // Freeze actor, model, turn id and history boundary before generation.
       if (job.imageCount) await prepareInputImages(job);
       if(nativeNoSt&&job.operation==='regenerate'){
-       const step=job.mediaType==='image'?'image':job.mediaType==='audio'?'speech':null;
-       if(!step)throw Error('不支持的素材类型。');
-       const ctx=agentContext({channel:'qq',id:job.id},workerOrigin);
-       const r=job.recipe||{},args=step==='image'?{prompt:r.prompt,mode:r.mode??null,width:r.width??null,height:r.height??null,seed:r.seed??null}:{text:r.text,mode:r.mode??null,speed:r.speed??null};
+       if(!nativeQQMediaOwner||!job.nativeMediaReplay)throw Error('旧队列中的素材任务不具备已确认原配方，请从当前素材库重新预览。');
+       const {step,args}=nativeQQMediaOwner.verifyRunning(job);
+       const ctx={...agentContext({channel:'qq',id:job.id},workerOrigin),nativeMediaReplayApproved:true};
        if((step==='image'&&typeof args.prompt!=='string')||(step==='speech'&&typeof args.text!=='string'))throw Error('旧素材缺少可重建的配方，未尝试生成。');
        const result=await agent.executeSingleStep({context:ctx,step,args,signal:lifetime.signal,stepKey:'native-regenerate-'+job.id});
        if(!result?.artifact||bot.account!==job.account)throw Error('素材未取得本账号实际回执。');
@@ -883,6 +913,14 @@ export function startQQServer({
       setImmediate(() => { void pumpAgyQueue(); });
     }
   }
+  function nativePolicyDisclosure(binding,revision){
+    const policy=normalizeBindingPolicy(binding.policy), effective=resolveEffectiveBinding(binding), base={source:effective.source,model:effective.model||'',effort:effective.effort||'auto'};
+    const providers=listPolicyProviders(binding,effective);
+    const policyReceipt=createHash('sha256').update(JSON.stringify([binding.account,revision,binding.kind,binding.target,binding.character,base,policy,providers])).digest('hex');
+    return {policy,default:base,providers,policyReceipt};
+  }
+  const injectedDiagnostic=()=>runtime!==liveRuntime&&nativeCandidate?.owned===true&&nativeCandidate?.syntheticAcp===true&&!!nativeCandidate.connections&&!!injectedAgentExecutors;
+  const canNativeDiagnostic=()=>nativeNoSt&&(runtime===liveRuntime?!syntheticQQ:injectedDiagnostic());
   function budgetReviews(account, privateTokens=false) {
     if (!bot.online || !account || account!==bot.account) return [];
     const list=[];
@@ -908,6 +946,7 @@ export function startQQServer({
       pauseHolds: stateStore.holdReasons(preferences.account),
       manualReview: Object.entries(state.manualDelivery || {}).filter(([,m]) => m.account === preferences.account && m.status === 'uncertain').map(([k,{ bindingId, at, status }]) => ({ operationId:k.slice(k.indexOf(':')+1), bindingId, at, status })),
       budgetReview: budgetReviews(preferences.account),
+      ...(nativeNoSt?{selfTest:{available:canNativeDiagnostic(),deepSeekConfigured:!syntheticAcp&&modelsRoutes.hasDeepSeekKey?.()===true,synthetic:syntheticAcp}}:{}),
       unassignedBindingCount: state.bindings.filter(b => b.associationPending).length,
       bindings: visibleBindings(preferences.account).map(binding => ({
         ...binding,
@@ -915,6 +954,7 @@ export function startQQServer({
         canAssociateLegacyHistory: Boolean(legacyHistoryFor(binding,preferences.account)),
         needsConfirmation: binding.enabled && !Object.hasOwn(preferences.sessions, sessionKey(preferences.account, binding.kind, binding.target)),
         policyProviders: listPolicyProviders(binding, resolveEffectiveBinding(binding)),
+        ...(nativeNoSt?{effectiveSource:resolveEffectiveBinding(binding).source,effectiveModel:resolveEffectiveBinding(binding).model,effectiveEffort:resolveEffectiveBinding(binding).effort}:{}),
       })), characters: characters(), backend: {
         mode: backend.mode,
         provider: backend.provider,
@@ -930,14 +970,14 @@ export function startQQServer({
       queue: { limit: maxBacklog, used: capacityUsed(), refused: refusedAtCapacity, waiting: state.jobs.filter(j => j.status === 'queued' && j.account === preferences.account).length,
         active: state.jobs.find(j => j.id === run.current)?.account === preferences.account ? run.current : null,
         blocked: head?.account === preferences.account ? blocked : null, foreignHead: Boolean(head && head.account !== preferences.account && !head.operation) },
-      jobs: state.jobs.filter(j => (j.account === preferences.account || j.operation === 'agent-test') && (pendingStatuses.includes(j.status) || recent.has(j.id))).map(job => ({
+      jobs: state.jobs.filter(j => (j.operation==='agent-test'&&nativeNoSt?j.diagnosticOwner===preferences.account&&Boolean(preferences.account):(j.account === preferences.account || j.operation === 'agent-test')) && (pendingStatuses.includes(j.status) || recent.has(j.id))).map(job => ({
         id: job.id, label: job.binding.label, status: job.status, created: job.created, error: job.error,
         uncertain: job.id === blocked && job.inFlight === job.sent.length && job.account === preferences.account,
         ...(job.id === blocked && job.account === preferences.account && !job.operation && job.output[job.sent.length] && {
           delivery: { revision: job.deliveryRevision || 'initial', index: job.sent.length, type: job.output[job.sent.length].type },
         }),
         canResume: job.id === blocked && !job.output.length && !job.operation && !job.sent.length && job.inFlight === undefined,
-        sent: job.sent.length, total: job.output.length, operation: job.operation, compaction: job.compaction, toolWarning: job.toolWarning,
+        sent: job.sent.length, total: job.output.length, operation: job.operation, diagnosticBindingId:job.diagnosticBindingId, compaction: job.compaction, toolWarning: job.toolWarning,
         diagnosticMedia: job.operation === 'agent-test' ? job.output.filter(item => ['image', 'audio'].includes(item.type)) : undefined,
         toolRuns: job.agent?.runs?.map(({ tool, status, phase, started, finished, error, result }) => ({
           tool, status, phase, started, finished, error,
@@ -1022,14 +1062,44 @@ export function startQQServer({
     await handleRequest(req,res);let result;try{result=JSON.parse(output);}catch{throw Object.assign(Error('QQ 协调器未完成操作。'),{statusCode:503});}
     if(status!==200||result.ok===false)throw Object.assign(Error('QQ 协调器拒绝本次操作。'),{statusCode:status||503});return result;
   }
+  // Reuse the existing owner workbench domains. Native requests choose named
+  // operations only, never HTTP paths, provider endpoints, credentials or users.
+  async function invokeNativeMaintenance(op,b){
+    const refuse=(statusCode,message)=>{throw Object.assign(Error(message),{statusCode});};
+    if(lifetime.signal.aborted||!resolvedPaths.managed)refuse(503,'本机后台在结束或未完成受管安装。');
+    const p=committedReplyPreferences(),currentQQ=bot.online&&bot.account===p?.account?bot.account:null;
+    const canSee=t=>maintenanceTaskVisible(t,currentQQ);
+    const visible=id=>{if(typeof id!=='string'||!canSee(tasks.hub.tasks.get(id)))refuse(403,'任务不在当前Web账号或现已核定的QQ账号。');return tasks.hub.tasks.get(id);};
+    const confirmed=()=>{if(b.confirmed!==true)refuse(400,'需要明确确认维护操作。');};
+    if(op==='task-list'){const r=await localQQJson('GET','/api/tasks');return {...r,tasks:r.tasks.filter(canSee).map(safeMaintenanceTask)};}
+    if(op==='task-cancel'){confirmed();visible(b.id);return localQQJson('POST','/api/tasks/cancel',{id:b.id});}
+    if(op==='task-retry'){confirmed();const t=visible(b.taskId);if(!t.steps?.some(s=>s.id===b.stepId&&s.retryable!==false&&!s.confirmedSent&&['failed','cancelled'].includes(s.status)))refuse(409,'当前任务步骤不能重试。');if(syntheticAcp&&t.channel==='qq')refuse(403,'合成任务不得发送实际QQ。');return localQQJson('POST','/api/tasks/retry-step',{taskId:b.taskId,stepId:b.stepId});}
+    if(op==='runtime-info')return localQQJson('GET','/api/desktop?main=');
+    if(op==='diagnose'){
+      if(!['all','voice','drawing','qq','chat'].includes(b.symptom??'all'))refuse(400,'诊断类型无效。');if(b.taskId!==undefined)visible(b.taskId);if(b.jobId!==undefined&&!state.jobs.some(j=>j.id===b.jobId&&j.account===currentQQ))refuse(403,'QQ任务不在当前账号。');
+      if(syntheticAcp)return runReadOnlyDiagnostics({symptom:b.symptom||'all',context:b,probes:{getGpuSnapshot:()=>null,probeVoice:async()=>({online:false,envExists:false,weightsReady:false,referenceReady:false}),probeDrawing:async()=>({online:false,readyGroups:0,totalGroups:0}),probeQQ:async()=>({online:false,job:null}),probeChat:async()=>({agyTripped:false,codexTripped:false})}});
+      return localQQJson('POST','/api/diagnostics/check',b);
+    }
+    if(op==='model-overview')return modelsRoutes.nativeModelOverview({synthetic:syntheticAcp});
+    if(op==='model-download-status')return localQQJson('GET','/api/models/download/status');
+    if(op==='space-list')return localQQJson('GET','/api/cleanup');
+    if(op==='space-remove'){confirmed();if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>400||b.ids.some(x=>typeof x!=='string'||!/^[a-f0-9]{64}$/.test(x)))refuse(400,'请选择最新清理清单中的文件。');return localQQJson('POST','/api/cleanup',{ids:b.ids});}
+    confirmed();if(syntheticAcp)refuse(403,'合成环境不能下载模型或改变真实显存。');
+    if(op==='model-download')return localQQJson('POST','/api/models/download',{asset:b.asset});
+    if(op==='model-download-cancel')return localQQJson('POST','/api/models/download/cancel',{});
+    if(op==='model-unload')return localQQJson('POST','/api/models/unload-vram',{});
+    if(op==='gpu-reconcile')return localQQJson('POST','/api/resources/gpu/reconcile',{force:false});
+    refuse(404,'维护操作不存在。');
+  }
   async function invokeNativeQQ(op,b){
     if(lifetime.signal.aborted)throw Object.assign(Error('协调器正在停止。'),{statusCode:503});
     if(op==='state')return snapshot();
     if(op==='connection')return localQQJson('GET','/api/connection');
     if(op==='prepare')return localQQJson('POST','/api/prepare',{});
     if(op==='login-state'||op==='login-action')return nativeQQLogin({backend,bot,preference:committedReplyPreferences(),synthetic:syntheticAcp,request:b,open:op==='login-action'});
-    const owner=checkPreferenceWrite(b,op==='history'||op==='history-media'||op==='job'&&b.action==='skip'||op==='enabled'&&b.enabled===false);
-    if(op==='history'||op==='history-media'){
+    const owner=checkPreferenceWrite(b,['history','history-media','history-output','test-start','test-clear','test-media','diagnose','context','manual-status','binding-presets'].includes(op)||op==='job'&&b.action==='skip'||op==='enabled'&&b.enabled===false);
+    if(bot.online&&bot.account!==owner)throw Object.assign(Error('当前 QQ 账号已变化。'),{statusCode:409});
+    if(op==='history'||op==='history-media'||op==='history-output'){
       if(bot.online&&bot.account!==owner)throw Object.assign(Error('活动 QQ 账号已变化，未读取旧历史。'),{statusCode:409});
       const binding=accountBinding(state,owner,b.id);
       if(!binding||binding.account!==owner||!(/^[a-f0-9]{20}$/).test(binding.id)||
@@ -1053,6 +1123,24 @@ export function startQQServer({
         for(const conversationId of choices){const prefix='/user/images/qq-incoming/'+owner+'/'+conversationId+'/';if(item.url.startsWith(prefix)&&/^[a-f0-9-]{36}\.(?:jpeg|png|webp|gif)$/.test(item.url.slice(prefix.length)))return {conversationId,item};}
         return null;
       }
+      if(op==='history-output'){
+        if(!nativeQQMediaOwner||!nativeMediaTrash||!bot.online||bot.account!==owner)throw Object.assign(Error('原 QQ 素材需要已核当前账号与本机素材服务。'),{statusCode:503});
+        const row=rows[b.index],item=row?.role==='assistant'?row.output?.[b.outputIndex]:null;if(!item||!['image','audio'].includes(item.type)||typeof item.url!=='string'||!/^\/user\/(images|files)\//.test(item.url))throw Object.assign(Error('原角色输出素材不存在。'),{statusCode:404});
+        const target={account:owner,bindingId:binding.id,url:item.url,type:item.type},assertCurrent=()=>{checkPreferenceWrite(b,true);if(!bot.online||bot.account!==owner||createHash('sha256').update(JSON.stringify(history(binding.id,owner))).digest('hex')!==historyRevision)throw Object.assign(Error('原 QQ 会话已变化。'),{statusCode:409});};
+        let asset=await nativeMediaTrash.historyAsset(target);assertCurrent();
+        if(asset.status==='unindexed'&&b.action==='view'){await workspace.registerHistory(binding,owner,[{...row,output:[item]}],b.index);assertCurrent();asset=await nativeMediaTrash.historyAsset(target);assertCurrent();}
+        if(b.action==='remove'){
+         if(asset.status!=='active')throw Object.assign(Error('原素材不在当前已核索引。'),{statusCode:409});
+         try{await nativeMediaTrash.historyRemove({id:asset.id,revision:asset.revision,requestId:b.requestId,confirmed:true},{...target,rowIndex:b.index,outputIndex:b.outputIndex,revision:historyRevision});}catch(e){throw Object.assign(e,{statusCode:e.status||409});}
+         assertCurrent();asset=await nativeMediaTrash.historyAsset(target);
+        }else if(b.action==='restore'){
+         if(asset.status!=='trashed')throw Object.assign(Error('原素材没有本账号可恢复回执。'),{statusCode:409});
+         try{await nativeMediaTrash.historyRestore({trashId:asset.trashId,revision:asset.revision,requestId:b.requestId,confirmed:true});}catch(e){throw Object.assign(e,{statusCode:e.status||409});}
+         assertCurrent();asset=await nativeMediaTrash.historyAsset(target);
+        }
+        if(b.action==='view'&&asset.status==='active'){const media=await nativeMediaTrash.historyBytes({id:asset.id,revision:asset.revision});assertCurrent();return {status:'active',type:item.type,mime:media.mime,data:media.bytes.toString('base64'),canTrash:true,canRestore:false};}
+        assertCurrent();return {status:asset.status,type:item.type,canTrash:asset.status==='active',canRestore:asset.status==='trashed'};
+      }
       if(op==='history-media'){
         const ref=chosenRef(rows[b.index],b.attachment);if(!ref)throw Object.assign(Error('选定历史附件不存在或没有已核定的本机映射。'),{statusCode:404});
         const [img]=readScopedNativeQQImages({dataRoot:data,storageRoot:resolvedPaths.managed?resolvedPaths.storageRoot:undefined,scope:{channel:'qq',accountId:owner,conversationId:ref.conversationId,roleId:binding.character,actorId:binding.target},items:[ref.item],expected:1});
@@ -1062,21 +1150,69 @@ export function startQQServer({
       const end=b.end===undefined?rows.length:Math.min(rows.length,b.end),start=Math.max(0,end-50);
       return {account:owner,id:binding.id,historyRevision,start,end,total:rows.length,hasOlder:start>0,associated:!!binding.legacyHistoryId,rows:rows.slice(start,end).map((row,k)=>{
         const content=typeof row.text==='string'?row.text:Array.isArray(row.output)?row.output.filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text).join('\n'):'';
-        return {index:start+k,role:['user','assistant','manual'].includes(row.role)?row.role:'unknown',time:Number.isFinite(row.time)?row.time:typeof row.time==='string'?row.time.slice(0,40):null,text:content.slice(0,12000),truncated:content.length>12000,imageCount:Number.isInteger(row.imageCount)?row.imageCount:0,attachments:refs(row).map((_,index)=>({index,kind:'image',title:'收到的 QQ 图片 '+(index+1),available:!!chosenRef(row,index)}))};
+        return {index:start+k,role:['user','assistant','manual'].includes(row.role)?row.role:'unknown',time:Number.isFinite(row.time)?row.time:typeof row.time==='string'?row.time.slice(0,40):null,text:content.slice(0,12000),truncated:content.length>12000,imageCount:Number.isInteger(row.imageCount)?row.imageCount:0,attachments:refs(row).map((_,index)=>({index,kind:'image',title:'收到的 QQ 图片 '+(index+1),available:!!chosenRef(row,index)})),generated:row.role==='assistant'&&Array.isArray(row.output)?row.output.flatMap((item,index)=>['image','audio'].includes(item?.type)&&typeof item.url==='string'&&/^\/user\/(images|files)\//.test(item.url)?[{index,type:item.type,title:item.type==='image'?'角色生成的配图':'角色生成的语音',available:!!nativeQQMediaOwner&&!!nativeMediaTrash&&bot.online&&bot.account===owner}]:[]).slice(0,40):[]};
       })};
     }
     if(op==='contacts'){const r=await localQQJson('GET','/api/contacts?refresh='+(b.refresh?'1':'0'));checkPreferenceWrite(b);if(r.account!==owner)throw Object.assign(Error('联系人账号发生变化。'),{statusCode:409});return r;}
-    if(op==='bind'){
+    if(op==='bind'||op==='policy-preview'){
       if(!characters().some(r=>r.file===b.character))throw Object.assign(Error('角色不属于当前 Web 资料。'),{statusCode:422});
       const prior=visibleBindings(owner).find(r=>r.kind===b.kind&&r.target===b.target);
+      if(op==='policy-preview')return nativePolicyDisclosure(validateBinding({...prior,...b}),b.revision);
+      if(b.policy!==undefined&&nativePolicyDisclosure(validateBinding({...prior,...b}),b.revision).policyReceipt!==b.policyReceipt)throw Object.assign(Error('模型接收方已变化，请重新确认。'),{statusCode:409});
       // Preserve old policy and fields the new UI does not change. No implicit
       // role replacement, history association, preference enablement or send.
       return localQQJson('POST','/api/binding',{...prior,...b});
     }
     if(op==='enabled')return localQQJson('POST','/api/enabled',b);
+    if(op==='binding-presets'){
+      if(!characters().some(c=>c.file===b.character))throw Object.assign(Error('角色不属于当前原资料。'),{statusCode:403});
+      if(workspace.store.nativeBinding)workspace.store.assertNativeFile();return {character:b.character,presets:(workspace.store.data.presets||[]).filter(p=>p.character===b.character)};
+    }
+    if(['associate-history','context','compact','manual-start','manual-status'].includes(op)){
+      const binding=accountBinding(state,owner,b.id);if(!binding||binding.account!==owner)throw Object.assign(Error('会话不属于当前账号。'),{statusCode:403});
+      if(op==='associate-history')return localQQJson('POST','/api/binding/associate-history',b);
+      if(op==='context'){const out=await localQQJson('GET','/api/context?id='+encodeURIComponent(b.id));checkPreferenceWrite(b,true);return {...out,canCompact:out.canCompact===true&&(!syntheticAcp||injectedDiagnostic()),...(syntheticAcp&&!injectedDiagnostic()?{unavailableReason:'本机隔离资料没有批准的合成摘要模型，不会调用外部连接。'}:{})};}
+      if(op==='compact'){if(syntheticAcp&&!injectedDiagnostic())throw Object.assign(Error('本次隔离没有已核验合成模型。'),{statusCode:503});return localQQJson('POST','/api/compact',b);}
+      const prior=state.manualDelivery?.[owner+':'+b.operationId];
+      if(op==='manual-status'){if(prior&&prior.bindingId!==binding.id)throw Object.assign(Error('人工操作属于另一会话。'),{statusCode:403});return {status:prior?.status||'absent',operationId:b.operationId};}
+      if(syntheticAcp&&runtime===liveRuntime)throw Object.assign(Error('隔离程序不能向真实QQ发送。'),{statusCode:503});
+      if(Object.values(state.manualDelivery||{}).some(m=>m.account===owner&&m.bindingId===binding.id&&m.status==='uncertain'))throw Object.assign(Error('该会话仍有人工送达结果待核对。'),{statusCode:409});
+      return localQQJson('POST','/api/manual',b);
+    }
+    if(op==='test-start'){
+      if(!canNativeDiagnostic())throw Object.assign(Error('本次宿主不提供已核验的工具自检。'),{statusCode:503});
+      const binding=accountBinding(state,owner,b.id);if(!binding||binding.account!==owner)throw Object.assign(Error('自检会话不属于当前账号。'),{statusCode:403});
+      const selected=b.testModel==='deepseek-flash'?{...binding,source:'deepseek',model:'deepseek-flash',effort:'auto'}:resolveEffectiveBinding(binding);
+      if(b.testModel==='deepseek-flash'&&(syntheticAcp||!modelsRoutes.hasDeepSeekKey?.())||selected.source==='agy')throw Object.assign(Error('当前自检模型不可用，请选择已配置的 DeepSeek Flash 或支持工具的已保存会话。'),{statusCode:422});
+      return diagnostics.start(selected);
+    }
+    if(op==='diagnose'){
+      const job=state.jobs.find(j=>j.id===b.id&&(j.operation==='agent-test'?j.diagnosticOwner===owner:j.account===owner));if(!job)throw Object.assign(Error('本账号没有该任务。'),{statusCode:403});
+      const head=queueHead(state.jobs);
+      return runReadOnlyDiagnostics({symptom:'qq',probes:{probeQQ:async()=>({online:bot.online&&bot.account===owner,job:{status:job.status,uncertain:job.id===head?.id&&job.inFlight===job.sent.length&&job.account===owner,error:job.error}})}});
+    }
+    if(op==='test-media'){
+      const job=state.jobs.find(j=>j.id===b.id&&j.operation==='agent-test'&&j.diagnosticOwner===owner),item=job?.output.filter(x=>['image','audio'].includes(x.type))[b.index];
+      if(!item||typeof item.url!=='string')throw Object.assign(Error('本机自检产物不存在。'),{statusCode:404});
+      const m=/^\/user\/(images|files)\/(agent-[a-f0-9-]{36}\.(png|wav))$/.exec(item.url);if(!m||(m[1]==='images'?(item.type!=='image'||m[3]!=='png'):(item.type!=='audio'||m[3]!=='wav')))throw Object.assign(Error('未确认自检产物类型。'),{statusCode:422});
+      const logical=path.join(data,'user',m[1]),target=runtime===liveRuntime&&resolvedPaths.managed?path.join(resolvedPaths.storageRoot,'Library',m[1]==='images'?'Images':'Audio','QQ'):path.resolve(logical),same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;
+      if(!same(fs.realpathSync.native(logical),target)||!same(fs.realpathSync.native(target),target)||!fs.lstatSync(target).isDirectory())throw Object.assign(Error('自检产物目录未核验。'),{statusCode:403});
+      const filename=path.join(target,m[2]),s=fs.lstatSync(filename,{bigint:true});if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>6291456n||!same(fs.realpathSync.native(filename),filename))throw Object.assign(Error('自检产物未核验。'),{statusCode:403});
+      const fd=fs.openSync(filename,'r');let bytes;try{const tag=x=>[x.dev,x.ino,x.size,x.mtimeNs,x.ctimeNs].join(':'),before=fs.fstatSync(fd,{bigint:true});bytes=fs.readFileSync(fd);if(tag(s)!==tag(before)||tag(before)!==tag(fs.fstatSync(fd,{bigint:true}))||tag(before)!==tag(fs.lstatSync(filename,{bigint:true})))throw Object.assign(Error('自检产物已变化。'),{statusCode:409});}finally{fs.closeSync(fd);}
+      if(m[3]==='png'?!bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')):bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')throw Object.assign(Error('自检产物格式不符。'),{statusCode:422});
+      checkPreferenceWrite(b,true);return {mime:m[3]==='png'?'image/png':'audio/wav',data:bytes.toString('base64')};
+    }
+    if(op==='test-clear'){
+      const job=state.jobs.find(j=>j.id===b.id&&j.operation==='agent-test'&&j.diagnosticOwner===owner);if(!job)throw Object.assign(Error('本账号没有这份自检结果。'),{statusCode:403});
+      await diagnostics.clear(job);return snapshot();
+    }
+    if(op==='budget-reconcile'||op==='manual-reconcile'){
+      await localQQJson('POST',op==='budget-reconcile'?'/api/budgets/reconcile':'/api/manual/reconcile',b);return snapshot();
+    }
     if(op==='job'){
       const j=state.jobs.find(x=>x.id===b.id&&x.account===owner);if(!j)throw Object.assign(Error('任务不属于当前账号。'),{statusCode:403});
-      const route={skip:'/api/skip',resume:'/api/resume','confirm-delivery':'/api/confirm-delivery',resend:'/api/resend'}[b.action];
+      if(b.action==='continue-delivery'&&j.inFlight!==undefined||['resend','confirm-delivery'].includes(b.action)&&j.inFlight===undefined)throw Object.assign(Error('请重新读取该段实际送达状态。'),{statusCode:409});
+      const route={skip:'/api/skip',resume:'/api/resume','confirm-delivery':'/api/confirm-delivery',resend:'/api/resend','continue-delivery':'/api/resend'}[b.action];
       await localQQJson('POST',route,b);return snapshot();
     }
     throw Object.assign(Error('未知 QQ 管理操作。'),{statusCode:404});
@@ -1086,6 +1222,8 @@ export function startQQServer({
     if(b.provider==='agy'){
       const status=()=>{const d=agy.directory(),approved=managedEngineStatus('agy-acp',{root,verifyClosure:false});return {installed:approved.verified===true,acpAlive:agy.acp.alive===true,online:agy.acp.alive===true,models:d.models,modelsVerified:d.observed===true,quota:agy.quota.snapshot()};};
       if(op==='status')return status();
+      if(op==='quota-policy')return agy.quota.readPolicy();
+      if(op==='quota-policy-save'){const saved=agy.quota.savePolicy({revision:b.revision,policy:b.policy});publish('agy-quota',agy.quota.snapshot());return saved;}
       if(b.action==='login'){requireManagedEngine('agy-login',{root});await localQQJson('POST','/api/agy/login',{});return {ok:true};}
       if(b.action==='select'){requireManagedEngine('agy-acp',{root});const r=await localQQJson('POST','/api/agy/select',{modelId:b.modelId,effort:b.effort});return {ok:true,...r,...status()};}
       if(b.action==='refresh'){requireManagedEngine('agy-usage',{root});await agy.quota.refresh({force:true});return status();}
@@ -1113,6 +1251,13 @@ export function startQQServer({
         if(await nativeWebTools?.handle(req,res))return;
         if(await nativeWork?.handle(req,res))return;
         if(await nativeMedia?.handle(req,res))return;
+        if(await nativeMediaTrash?.handle(req,res))return;
+        if(await nativeMaintenance?.handle(req,res))return;
+        if(await nativeVoiceProfiles?.handle(req,res))return;
+        if(await nativeLoraManagement?.handle(req,res))return;
+        if(await nativeDrawingReferences?.handle(req,res))return;
+        if(await nativeMemoryDocs?.handle(req,res))return;
+        if(await nativePresets?.handle(req,res))return;
         if(await nativeBackend.handle(req,res))return;
         return json(res,404,{error:'未知原生后台版本。'});
       }
@@ -1560,6 +1705,7 @@ export function startQQServer({
             if (run.current) throw Error('请等待当前任务完成后修改会话。');
             const account = checkPreferenceWrite(body);
             const previous = accountBinding(state, account, binding.id);
+            if(nativeNoSt&&body.policyReceipt!==undefined&&nativePolicyDisclosure(binding,body.revision).policyReceipt!==body.policyReceipt)throw Object.assign(Error('模型接收方已变化，请重新确认。'),{statusCode:409});
             binding.scopedId = binding.id;
             if (previous) binding.id = previous.id;
             if(previous?.legacyHistoryId!==undefined&&previous.legacyHistoryId!==null&&previous.legacyHistoryId!==''){
@@ -1643,6 +1789,7 @@ export function startQQServer({
         return json(res, 200, { ok: true, id: job.id });
       }
       if (url.pathname === '/api/regenerate' && req.method === 'POST') {
+        if(nativeNoSt)return json(res,409,{error:'原生素材重新生成需从当前素材库预览并明确确认原配方，未加入队列。'});
         const item = workspace.store.data.media.find(m => m.id === body.id && m.channel === 'qq');
         const binding = accountBinding(state, bot.account, item?.origin?.bindingId);
         if (!item?.recipe || !binding || item.origin.account !== bot.account || (!nativeNoSt&&!workerReady())) throw Error('请连接素材所属的 QQ 账号与执行端，并确认原会话仍然存在。');
@@ -1828,10 +1975,11 @@ export function startQQServer({
   const server=http.createServer(handleRequest);
   const search = new SearchRouter(installSearch(server));
   const localDocs = createLocalDocsStore({
-    file: workspaceFile ? path.join(path.dirname(workspaceFile), 'local-docs.json') : path.join(resolvedPaths.dataDir, 'local-docs.json'),
+    file: workspaceFile ? path.join(path.dirname(workspaceFile), 'local-docs.json') : path.join(resolvedPaths.dataDir, 'local-docs.json'),nativeBinding:memoryBridgeBinding,
   });
   const references = createReferenceLibrary({ root, search, directory: path.join(resolvedPaths.dataDir, 'drawing-references') });
-  const characterArchive = createCharacterArchive({
+  const nativeDrawingReferences=nativeGrant?createNativeDrawingReferenceBackplane({grant:nativeGrant,synthetic:syntheticAcp,root,paths:resolvedPaths,lifetimeSignal:lifetime.signal}):null;
+  const characterArchive = resolvedPaths.managed&&nativeNoSt?createNativeDrawingArchive({storageRoot:resolvedPaths.storageRoot,charactersFile:resolvedPaths.charactersFile}).archive:createCharacterArchive({
     file: charactersFile || (workspaceFile
       ? path.join(path.dirname(workspaceFile), 'drawing-characters.json')
       : resolvedPaths.charactersFile),
@@ -1959,7 +2107,7 @@ export function startQQServer({
     resolveEffectiveBinding, hasDeepSeekKey: modelsRoutes.hasDeepSeekKey,
     agentContext, imageDefaults, persist, json,
   });
-  const cleanup = createGlobalCleanup({ root, source, getProtected: () => {
+  const cleanup = createGlobalCleanup({ root, source, resolvedPaths, getProtected: () => {
     const recent = drawing.protectedFiles();
     return {
       preview: new Set(recent.preview),
@@ -2044,7 +2192,7 @@ export function startQQServer({
   });
   diagnostics = nativeNoSt?{
     async start(binding){
-      if(syntheticQQ)throw Object.assign(Error('合成隔离资料不能使用真实模型或设备执行工具自检。'),{statusCode:503});
+      if(!canNativeDiagnostic())throw Object.assign(Error('合成隔离资料不能使用真实模型或设备执行工具自检。'),{statusCode:503});
       if(run.current||run.manual||state.jobs.some(j=>j.operation==='agent-test'&&['queued','working'].includes(j.status)))throw Error('已有任务或自检在运行。');
       const owner=replyPreferences().account;
       if(!owner||!accountBinding(state,owner,binding.id)||binding.account!==owner)throw Error('当前已选择账号没有此 QQ 会话。');
@@ -2053,7 +2201,7 @@ export function startQQServer({
       const id=randomUUID(),temp=randomBytes(10).toString('hex'),character='diagnostic.png';
       const scope={channel:'qq',accountId:'diagnostic',conversationId:temp,roleId:character,actorId:'diagnostic'};
       const text='这是本机工具自检，不向 QQ 发消息。请提交计划并依次执行：公开检索浏览器官方帮助，快速模式绘制一朵白色玫瑰（512×768），快速语音说这是酒馆工具链验收。完成后给出简短结论。';
-      const job={id,operation:'agent-test',executedBy:'core',releaseId:'frost-native-v1',status:'working',created:now(),account:'diagnostic',kind:'private',nickname:'本机自检',text,rawText:text,
+      const job={id,operation:'agent-test',diagnosticOwner:owner,diagnosticBindingId:binding.id,executedBy:'core',releaseId:'frost-native-v1',status:'working',created:now(),account:'diagnostic',kind:'private',nickname:'本机自检',text,rawText:text,
         binding:{id:temp,character,label:'本机工具自检',source:binding.source,model:binding.model,effort:binding.effort||'auto',webSearch:true,imageMode:'preview',voiceMode:'preview',enabled:false},output:[],sent:[]};
       state.jobs.push(job);run.current=id;try{await persist();}catch(e){state.jobs=state.jobs.filter(j=>j!==job);run.current=null;throw e;}
       void trackMutator((async()=>{
@@ -2075,7 +2223,7 @@ export function startQQServer({
     async clear(job){
       if(!job||job.operation!=='agent-test'||['queued','working','sending'].includes(job.status))throw Error('自检任务不存在或尚未结束。');
       const artifacts=(job.agent?.runs||[]).filter(r=>r.result?.artifact).map(r=>r.result.artifact);
-      await discardArtifacts(root,'qq',workspace.store,artifacts);state.jobs=state.jobs.filter(j=>j.id!==job.id);await persist();return {ok:true};
+      await discardArtifacts(root,'qq',workspace.store,artifacts,runtime!==liveRuntime&&injectedDiagnostic()?{qqRuntimeDataDir:data}:undefined);state.jobs=state.jobs.filter(j=>j.id!==job.id);await persist();return {ok:true};
     }
   }:createDiagnostics({ root, data, state, workspace: workspace.store, persist, prepare: ensureWorker });
   server.listen(port, '127.0.0.1');

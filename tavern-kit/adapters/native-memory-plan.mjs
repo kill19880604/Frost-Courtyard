@@ -30,5 +30,5 @@ export async function captureNativeMemory({scope,kind='private',userText,profile
  if(!Number.isSafeInteger(tokens)||tokens<0||tokens>=profile.tokenBudget/2)throw bad('固定记忆超过已验证上下文预算，未发送。');
  const assertCurrent=()=>{signal?.throwIfAborted();for(const key of keys)if(profile.memoryStore.memory(key)?.revision!==revisions[key])throw bad('会话记忆在冷对照期间发生变化，请重新发起。');};
  assertCurrent();
- return {items:text?[{scope:bound,content:text,...(policy.includeOwner?{ownerOnly:true}:{})}]:[],tokens,revisions,assertCurrent};
+ return {items:text?[{scope:bound,content:text,...(policy.mode==='agy-recalled'?{literal:true}:{}),...(policy.includeOwner?{ownerOnly:true}:{})}]:[],tokens,revisions,assertCurrent};
 }

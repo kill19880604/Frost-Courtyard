@@ -1,0 +1,13 @@
+# Frozen canonical relative Author's Note
+
+AGPL-3.0-only. Copyright SillyTavern contributors; license copied verbatim from the existing frozen ST compatibility package.
+
+The following declarations/branches derive directly from the project's existing ST 1.19 source (the source checkout and clean S0 restored source have byte-equivalent LF-normalized script contents; no live ST server is used):
+
+* public/scripts/openai.js LF SHA256 8dcb125c73897e5d75a8509c1fc4ce1203672f19a7c214f5e3d7b453328c3293: getPromptPosition (1157), getPromptRole (1174), populateChatCompletion injectToMain + knownPrompts (1281–1318), ChatCompletion.insert start/end (4059).
+* public/scripts/PromptManager.js LF SHA256 b0054793b763d92b265f5f487645b68b4eca0867cb5ad6b5deb1034004b2c1cc: getPromptOrderForCharacter (1207), global default dummy id 100001 from openai.js configuration, default prompts and promptManagerDefaultPromptOrder (2087), getPromptCollection empty disabled-main anchor (1516).
+* public/script.js getGroupValue and substituteParams environment: solo branch returns _name2 ?? name2; environment.group and environment.charIfNotGroup share it. The full ST group macro engine is not copied.
+
+Provenance: the existing ST branch is based on public upstream commit 06bde939fb1e9c4c8d8641d810f0a916b5bce127. The local OpenAI file includes unrelated modifications; the four relevant declaration ranges were compared byte-for-byte after LF normalization against the official commit using git show and all are identical: position ba831fdf44b59f8150bf7b5a29cb5805f1beaa41aa3e9c50dbab97b12b3012c5; role b65b2394ffc36d95aaafeae5e7df221e01be9d702cf92749c9a150ecaff017dc; injectToMain e81ae5f325cb2d0704d59b10ebdb8a5f607c0fb31a49ac5910a46842e37c1a48; insert a6bdeffffcce0796ba889558d90fa0aaf16e655a487d66b320769971fcf46155. Official whole openai.js LF SHA256 0b77c30282825540265d5a09e681e5ccacf6760b05111ec880ffe237a9250604. The other three listed scripts differ from the public base only in line endings per the S0 source audit.
+
+The exported position and role functions plus prompt order lookup reproduce original bodies. Constant declarations are narrowed to the used enumerations; default prompt order has normalized whitespace. The insert variant accepts explicit already-authenticated collection and lets the native compiler count the actual messages. The canonical guards and native explicit template anchor are Frost Courtyard modifications. Custom/ambiguous order, absolute main, prompt overrides or template collisions are declined rather than approximated. This module does not import DOM, PromptManager, SillyTavern or another runtime.

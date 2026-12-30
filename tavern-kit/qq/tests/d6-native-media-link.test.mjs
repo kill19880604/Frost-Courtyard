@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import http from 'node:http';import {randomUUID,createHash,randomBytes} from 'node:crypto';import {setTimeout as wait} from 'node:timers/promises';
 import {createNativeMediaBackplane,createNativeMediaLink} from '../../adapters/native-media-link.mjs';
 import {createNativeTools,fixtureTile,silentFixture} from '../../native-workspace/tools.mjs';
@@ -44,7 +45,7 @@ async function paired(t,f,synthetic,{drawing,agent}={}){
  const host=http.createServer((req,res)=>{if(req.url==='/_native-backend/v1/health'){
   res.end(j({appIdentity:'frost-native-bridge',runId:grant.runId,protocol:1,synthetic}));return;
  }void backend.handle(req,res).then(handled=>{if(!handled){res.statusCode=404;res.end();}});});
- await new Promise(r=>host.listen(0,'127.0.0.1',r));t.after(()=>{host.close();host.closeAllConnections();});
+ await bindFixtureLoopback(host);t.after(()=>{host.close();host.closeAllConnections();});
  const port=host.address().port,link=createNativeMediaLink({grant,port,synthetic});
  const run=createNativeTools({paths:f.paths,settingsFile:()=>path.join(f.source,'settings.json'),mediaLink:link});
  return {run,link,grant,port,hub};

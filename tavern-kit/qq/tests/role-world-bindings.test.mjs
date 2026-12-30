@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -51,7 +53,7 @@ test('actual ST role-aux HTTP and world removal route share authenticated scope 
     const {default:express}=await import('../../../SillyTavern/node_modules/express/index.js');
     const app=express();app.use(express.json(),(req,res,next)=>{if(req.get('x-test-csrf')!=='fixture')return res.sendStatus(403);const d=req.get('x-fixture')==='other'?other.d:f.d;req.user={directories:d,profile:{handle:'fixture'}};next();});
     app.use('/world',(await import('../../../SillyTavern/src/endpoints/worldinfo.js')).router);
-    const srv=app.listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r));t.after(()=>{srv.closeAllConnections();srv.close();});
+    const srv=http.createServer(app);await bindFixtureLoopback(srv);t.after(()=>{srv.closeAllConnections();srv.close();});
     const p=(route,body,{account='one',rev,auth=true}={})=>fetch('http://127.0.0.1:'+srv.address().port+'/world/'+route,{method:'POST',headers:{'content-type':'application/json','x-fixture':account,...(auth?{'x-test-csrf':'fixture'}:{}),...(rev?{'X-Frost-World-Revision':rev}:{})},body:JSON.stringify(body)});
     assert.equal((await p('role-aux/read',{avatar:'A.png'},{auth:false})).status,403);
     const baseline=await(await p('role-aux/read',{avatar:'A.png'})).json();

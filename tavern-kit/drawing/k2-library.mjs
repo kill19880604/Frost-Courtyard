@@ -316,7 +316,7 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-export function createK2Library({ dir }) {
+export function createK2Library({ dir, readJsonFile = readJson, directoryAvailable = fs.existsSync }) {
   let loaded = false;
   let available = false;
   let genres = [];
@@ -333,11 +333,11 @@ export function createK2Library({ dir }) {
     if (loaded) return;
     loaded = true;
     const presetsDir = path.join(dir, 'presets');
-    if (!fs.existsSync(presetsDir)) return;
+    if (!directoryAvailable(presetsDir)) return;
 
-    const manifest = readJson(path.join(presetsDir, 'manifest.json'));
-    const seedsMotifs = readJson(path.join(presetsDir, 'seeds_motifs.json'))?.seeds || [];
-    const seedsExtra = readJson(path.join(presetsDir, 'seeds_extra.json'))?.seeds || [];
+    const manifest = readJsonFile(path.join(presetsDir, 'manifest.json'));
+    const seedsMotifs = readJsonFile(path.join(presetsDir, 'seeds_motifs.json'))?.seeds || [];
+    const seedsExtra = readJsonFile(path.join(presetsDir, 'seeds_extra.json'))?.seeds || [];
     for (const row of [...seedsMotifs, ...seedsExtra]) {
       if (row?.id) seedById.set(row.id, row);
     }
@@ -372,9 +372,9 @@ export function createK2Library({ dir }) {
     }
 
     const animaDir = path.join(presetsDir, 'anima');
-    const charData = readJson(path.join(animaDir, 'anima_v4_characters.json'));
-    const charOutfits = readJson(path.join(animaDir, 'character_outfits.json'))?.outfits || {};
-    const outfitLib = readJson(path.join(animaDir, 'outfit_library.json'))?.outfits || [];
+    const charData = readJsonFile(path.join(animaDir, 'anima_v4_characters.json'));
+    const charOutfits = readJsonFile(path.join(animaDir, 'character_outfits.json'))?.outfits || {};
+    const outfitLib = readJsonFile(path.join(animaDir, 'outfit_library.json'))?.outfits || [];
 
     const workZhByKey = new Map();
     for (const work of Array.isArray(charData?.works) ? charData.works : []) {
@@ -585,6 +585,14 @@ export function createK2Library({ dir }) {
     };
   }
 
+  function getOutfit(id) {
+    ensureLoaded();
+    const row = outfits.find(item => item.id === id);
+    if (!row) return null;
+    const {_searchBlob, ...item}=row;
+    return item;
+  }
+
   function thumbFile(kind, id) {
     ensureLoaded();
     if (!available) return null;
@@ -781,5 +789,5 @@ export function createK2Library({ dir }) {
     };
   }
 
-  return { meta, searchMotifs, getMotif, searchCharacters, getCharacter, matchText, searchOutfits, thumbFile, assembleK2Prompt };
+  return { meta, searchMotifs, getMotif, searchCharacters, getCharacter, matchText, searchOutfits, getOutfit, thumbFile, assembleK2Prompt };
 }

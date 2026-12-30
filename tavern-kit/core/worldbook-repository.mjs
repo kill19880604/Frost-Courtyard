@@ -71,9 +71,19 @@ function applyOps(raw,ops){for(const [start,end,text] of ops.sort((a,b)=>b[0]-a[
 const validId=id=>Number.isSafeInteger(id)&&id>=0&&id<1000000;
 const validText=(v,max)=>typeof v==='string'&&v.length<=max&&!v.includes('\0');
 const validKeys=v=>Array.isArray(v)&&v.length<=1024&&v.every(x=>validText(x,8192));
-const fields={comment:v=>validText(v,4096),content:v=>validText(v,500000),key:validKeys,keysecondary:validKeys,disable:v=>typeof v==='boolean'};
+const bool=v=>typeof v==='boolean',integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max,optionalInt=(v,max)=>v===null||integer(v,0,max),optionalBool=v=>v===null||bool(v);
+export const generationTriggers=Object.freeze(['normal','continue','impersonate','swipe','regenerate','quiet']);
+const filterList=v=>Array.isArray(v)&&v.length<=1024&&v.every(x=>validText(x,255)&&x.length)&&new Set(v).size===v.length;
+const validFilter=v=>v===null||object(v)&&Object.keys(v).every(k=>['isExclude','names','tags'].includes(k))&&bool(v.isExclude)&&filterList(v.names)&&filterList(v.tags);
+const basicFields={comment:v=>validText(v,4096),content:v=>validText(v,500000),key:validKeys,keysecondary:validKeys,disable:bool};
+// Only controls in the existing frozen evaluator are exposed. Their historic
+// property values are left alone until this exact field is explicitly changed.
+const advancedFields={constant:bool,vectorized:bool,selective:bool,selectiveLogic:v=>integer(v,0,3),order:v=>integer(v,-1000000,1000000),position:v=>integer(v,0,7),depth:v=>integer(v,0,10000),role:v=>integer(v,0,2),ignoreBudget:bool,excludeRecursion:bool,preventRecursion:bool,delayUntilRecursion:v=>bool(v)||integer(v,0,10000),probability:v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100,useProbability:bool,scanDepth:v=>optionalInt(v,10000),sticky:v=>optionalInt(v,100000),cooldown:v=>optionalInt(v,100000),delay:v=>optionalInt(v,100000),
+ caseSensitive:optionalBool,matchWholeWords:optionalBool,useGroupScoring:optionalBool,group:v=>validText(v,4096),groupOverride:bool,groupWeight:v=>integer(v,1,10000),outletName:v=>validText(v,1024),automationId:v=>validText(v,1024),addMemo:bool,
+ matchPersonaDescription:bool,matchCharacterDescription:bool,matchCharacterPersonality:bool,matchCharacterDepthPrompt:bool,matchScenario:bool,matchCreatorNotes:bool,characterFilter:validFilter,triggers:v=>Array.isArray(v)&&v.length<=generationTriggers.length&&v.every(x=>generationTriggers.includes(x))&&new Set(v).size===v.length};
+const fields={...basicFields,...advancedFields};
 function validatePatch(patch){
-    if(!object(patch)||Object.keys(patch).some(k=>!own(fields,k)||!fields[k](patch[k])))bad(400,'invalid-world-patch','只能修改标题、正文、关键词与启用状态。');
+    if(!object(patch)||Object.keys(patch).some(k=>!own(fields,k)||!fields[k](patch[k])))bad(400,'invalid-world-patch','只能修改标题、正文、关键词、启用状态与已支持的触发/注入参数。');
     return patch;
 }
 // Exact frozen newWorldInfoEntryTemplate from ST. Every advanced value has the native default.
@@ -94,13 +104,14 @@ function view(doc){
         const raw=JSON.parse(doc.raw.slice(m.start,m.finish)),id=Number(m.key);
         let editable=object(raw)&&validId(id)&&String(id)===m.key&&raw.uid===id&&counts.get(m.key)===1;
         const defaults={comment:'',content:'',key:[],keysecondary:[],disable:false};
-        const values={};
+        const values={},advancedValues={},advancedUnavailable=[];
         if(object(raw))for(const [key,v] of Object.entries(defaults)){
-            const value=raw[key]??v;values[key]=fields[key](value)?value:v;
-            if(!fields[key](value))editable=false;
+            const value=raw[key]??v;values[key]=basicFields[key](value)?value:v;
+            if(!basicFields[key](value))editable=false;
         }
-        if(editable){try{const r=ranges(doc.raw,m.start);for(const k of ['uid',...Object.keys(fields)])unique(r,k);}catch{editable=false;}}
-        return {id:m.key,editable,values,advanced:object(raw)?{constant:raw.constant===true,vectorized:raw.vectorized===true,order:typeof raw.order==='number'?raw.order:null,groupWeight:typeof raw.groupWeight==='number'?raw.groupWeight:null}:null};
+        if(object(raw))for(const [key,valid] of Object.entries(advancedFields)){const v=own(raw,key)?raw[key]:key==='characterFilter'?null:entryTemplate[key];if(valid(v))advancedValues[key]=v;else advancedUnavailable.push(key);}
+        if(editable){try{const r=ranges(doc.raw,m.start);for(const k of ['uid',...Object.keys(basicFields)])unique(r,k);for(const k of Object.keys(advancedFields))try{unique(r,k);}catch{advancedUnavailable.push(k);}}catch{editable=false;}}
+        return {id:m.key,editable,values,advancedValues,advancedUnavailable:[...new Set(advancedUnavailable)],advanced:object(raw)?{constant:raw.constant===true,vectorized:raw.vectorized===true,order:typeof raw.order==='number'?raw.order:null,groupWeight:typeof raw.groupWeight==='number'?raw.groupWeight:null}:null};
     });
     const used=new Set(rows.map(row=>Number(row.id)));
     if(Array.isArray(doc.value.originalData?.entries))for(const item of doc.value.originalData.entries)if(object(item)){if(validId(item.id))used.add(item.id);if(validId(item.uid))used.add(item.uid);}
@@ -118,16 +129,21 @@ function mirrorOps(doc,root,id,patch,creating,ops){
         const entry=JSON.parse(doc.raw.slice(m.start,m.finish));return object(entry)&&(entry.uid===id||entry.id===id);
     });
     if(hits.length>1)bad(422,'world-ambiguous','原始角色世界书有重复 ID，不覆盖。');
+    const topMap={key:'keys',keysecondary:'secondary_keys',comment:'comment',content:'content',disable:'enabled',constant:'constant',selective:'selective',selectiveLogic:'selectiveLogic',order:'insertion_order',characterFilter:'character_filter'};
+    const extMap={selectiveLogic:'selectiveLogic',position:'position',depth:'depth',role:'role',ignoreBudget:'ignore_budget',excludeRecursion:'exclude_recursion',preventRecursion:'prevent_recursion',delayUntilRecursion:'delay_until_recursion',probability:'probability',useProbability:'useProbability',scanDepth:'scan_depth',sticky:'sticky',cooldown:'cooldown',delay:'delay',
+      vectorized:'vectorized',caseSensitive:'case_sensitive',matchWholeWords:'match_whole_words',useGroupScoring:'use_group_scoring',group:'group',groupOverride:'group_override',groupWeight:'group_weight',outletName:'outlet_name',automationId:'automation_id',triggers:'triggers',matchPersonaDescription:'match_persona_description',matchCharacterDescription:'match_character_description',matchCharacterPersonality:'match_character_personality',matchCharacterDepthPrompt:'match_character_depth_prompt',matchScenario:'match_scenario',matchCreatorNotes:'match_creator_notes'};
+    const top={},ext={};for(const [k,v] of Object.entries(patch)){if(own(topMap,k))top[topMap[k]]=k==='disable'?!v:v;if(own(extMap,k))ext[extMap[k]]=v;}
+    if(own(patch,'position'))top.position=patch.position===0?'before_char':'after_char';
     if(creating){
         if(hits.length)bad(409,'world-id-in-use','旧镜像已经占用该条目 ID。');
-        const entry={id,uid:id,keys:patch.key??[],secondary_keys:patch.keysecondary??[],comment:patch.comment??'',content:patch.content??'',enabled:!(patch.disable??false),constant:false,selective:true,insertion_order:100,position:'before_char',extensions:{position:0}};
+        const entry={id,uid:id,keys:[],secondary_keys:[],comment:'',content:'',enabled:true,constant:false,selective:true,insertion_order:100,position:'before_char',...top,extensions:{position:0,...ext}};
         ops.push([arr.close,arr.close,(arr.members.length?',':'')+JSON.stringify(entry)]);
     }else if(hits.length===1){
         const m=hits[0], entry=JSON.parse(doc.raw.slice(m.start,m.finish));
         if((own(entry,'uid')&&entry.uid!==id)||(own(entry,'id')&&entry.id!==id))
             bad(422,'world-ambiguous','原始条目 ID 不一致，不覆盖。');
-        const map={key:'keys',keysecondary:'secondary_keys',comment:'comment',content:'content',disable:'enabled'};
-        patchObject(doc.raw,ranges(doc.raw,m.start),Object.fromEntries(Object.entries(patch).map(([k,v])=>[map[k],k==='disable'?!v:v])),ops);
+        const span=ranges(doc.raw,m.start);if(Object.keys(ext).length){const e=unique(span,'extensions');if(e){if(!object(entry.extensions))bad(422,'world-unsupported','旧镜像扩展不是可编辑对象。');patchObject(doc.raw,ranges(doc.raw,e.start),ext,ops);}else top.extensions=ext;}
+        patchObject(doc.raw,span,top,ops);
     }
 }
 function mutate(doc,input){
@@ -139,6 +155,7 @@ function mutate(doc,input){
         if(!m)bad(404,'entry-missing','原条目已不存在。');
         const row=view(doc).entries.find(e=>e.id===String(id));
         if(!row?.editable)bad(422,'world-unsupported','该旧条目无法无损编辑，请使用兼容管理。');
+        if(row.advancedUnavailable.some(k=>own(patch,k)))bad(422,'world-unsupported','目标高级字段格式未知或重复；未覆盖原值。');
         patchObject(doc.raw,ranges(doc.raw,m.start),patch,ops);
         mirrorOps(doc,root,id,patch,false,ops);
     }else if(input.action==='create'){
@@ -149,9 +166,17 @@ function mutate(doc,input){
     }else bad(400,'invalid-world-action','未知世界书操作。');
     return Buffer.from(applyOps(doc.raw,ops));
 }
-function defaultWrite(file,bytes){
+// Clone/delete exact raw members including unfamiliar properties and large numeric spellings.
+function removeMember(span,m,ops){const i=span.members.indexOf(m),next=span.members[i+1],prev=span.members[i-1];if(i<0)bad(422,'world-entry','条目位置未知。');ops.push(next?[m.anchor,next.anchor,'']:prev?[prev.finish,m.finish,'']:[m.anchor,m.finish,'']);}
+function exactEntryAction(doc,input){const {root,entries}=indexDoc(doc),id=input.id;if(!validId(id)||!['duplicate','delete'].includes(input.action))bad(400,'world-entry','缺有效的旧条目编号和操作。');const m=unique(entries,String(id));if(!m)bad(404,'entry-missing','原条目不存在。');const row=JSON.parse(doc.raw.slice(m.start,m.finish)),entrySpan=ranges(doc.raw,m.start);if(!object(row)||row.uid!==id||!unique(entrySpan,'uid'))bad(422,'world-entry','原条目 ID 或结构不明确，未改动。');
+ const duplicate=input.action==='duplicate',newId=duplicate?view(doc).nextId:null,ops=[];if(duplicate&&newId===null)bad(409,'world-id-in-use','没有空闲条目编号。');
+ if(duplicate){const u=unique(entrySpan,'uid'),copy=applyOps(doc.raw.slice(m.start,m.finish),[[u.start-m.start,u.finish-m.start,String(newId)]]);ops.push([entries.close,entries.close,(entries.members.length?',':'')+JSON.stringify(String(newId))+':'+copy]);}
+ else removeMember(entries,m,ops);
+ const original=unique(root,'originalData');if(original&&doc.value.originalData!==null){if(!object(doc.value.originalData)||!Array.isArray(doc.value.originalData.entries))bad(422,'world-unsupported','原始角色世界书镜像结构未知。');const mirror=unique(ranges(doc.raw,original.start),'entries');if(!mirror)bad(422,'world-unsupported','原始条目镜像缺失。');const arr=ranges(doc.raw,mirror.start),hits=arr.members.filter(x=>{const e=JSON.parse(doc.raw.slice(x.start,x.finish));return object(e)&&(e.id===id||e.uid===id);});if(hits.length>1)bad(422,'world-ambiguous','原始条目有重复 ID。');if(hits.length){const x=hits[0],v=JSON.parse(doc.raw.slice(x.start,x.finish)),s=ranges(doc.raw,x.start);if((own(v,'id')&&v.id!==id)||(own(v,'uid')&&v.uid!==id))bad(422,'world-ambiguous','原始条目 ID 不一致。');if(duplicate){const patches=['id','uid'].map(k=>unique(s,k)).filter(Boolean).map(m=>[m.start-x.start,m.finish-x.start,String(newId)]);const copy=applyOps(doc.raw.slice(x.start,x.finish),patches);ops.push([arr.close,arr.close,(arr.members.length?',':'')+copy]);}else removeMember(arr,x,ops);}}
+ const bytes=Buffer.from(applyOps(doc.raw,ops));return {bytes,newId};}
+function defaultWrite(file,bytes,{exclusive=false}={}){
     const temp=path.join(path.dirname(file),'.frost-world-'+randomUUID()+'.tmp');
-    let fd;try{fd=fs.openSync(temp,'wx');fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;fs.renameSync(temp,file);}
+    let fd;try{fd=fs.openSync(temp,'wx');fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;if(exclusive){try{fs.linkSync(temp,file);}catch(e){if(e.code==='EEXIST')mismatch();throw e;}}else fs.renameSync(temp,file);}
     finally{if(fd!==undefined)fs.closeSync(fd);if(fs.existsSync(temp))fs.unlinkSync(temp);}
 }
 function lock(file,fn){try{return withSessionLock(file,fn);}catch(e){if(e.code==='CHAT_BUSY')bad(409,'world-busy','世界书正被写入，请稍后重试。');throw e;}}
@@ -184,7 +209,8 @@ function preserve(raw,start,end,old,next){
     return JSON.stringify(next);
 }
 export function createWorldbookRepository({directory,write=defaultWrite}){
-    const file=name=>fileFor(directory,name);
+    const file=name=>fileFor(directory,name);let locked=false;
+    const inLock=(target,fn)=>locked?fn():lock(target,fn);
     function read(name,{allowMissing=false,ifRevision=null}={}){
         const bytes=bytesOf(file(name));
         if(!bytes){if(allowMissing)return ifRevision==='missing'?{revision:'missing',notModified:true}:{revision:'missing',data:{entries:{}}};bad(404,'world-missing','世界书不存在。');}
@@ -194,28 +220,33 @@ export function createWorldbookRepository({directory,write=defaultWrite}){
     function inspect(name){const doc=parse(bytesOf(file(name)));if(!doc)bad(404,'world-missing','世界书不存在。');return view(doc);}
     function transact(name,expected,change){
         const target=file(name);
-        return lock(target,()=>{
+        return inLock(target,()=>{
             const bytes=bytesOf(target),current=bytes?hash(bytes):'missing';requireRevision(expected,current);
             const next=change(bytes);
             if(next===null){if(!bytes)bad(404,'world-missing','世界书不存在。');fs.unlinkSync(target);return {revision:'missing'};}
             if(next.length>maxBytes)bad(413,'world-too-large','保存结果超过限制。');
-            const parsed=parse(next), summary=view(parsed);if(!bytes||!bytes.equals(next))write(target,next);
+            const parsed=parse(next), summary=view(parsed);if(!bytes||!bytes.equals(next))write(target,next,{exclusive:!bytes});
             return {revision:parsed.revision,data:parsed.value,view:summary};
         });
     }
-    return {
+    const api={
+        // Only synchronous internal operations may participate in this directory lock.
+        withTransaction(fn){if(locked||typeof fn!=='function')bad(409,'world-busy','世界书事务已经占用。');return lock(path.join(directory,'.frost-worldbook-snapshot.json'),()=>{locked=true;try{const out=fn(api);if(out&&typeof out.then==='function')bad(500,'world-transaction','世界书事务不能跨异步操作。');return out;}finally{locked=false;}});},
         read,inspect,
+        readBytes(name,expected){return inLock(file(name),()=>{const b=bytesOf(file(name));if(!b)bad(404,'world-missing','世界书不存在。');const d=parse(b);requireRevision(expected,d.revision);return {revision:d.revision,bytes:Buffer.from(b)};});},
         readGroup(names){
             if(!Array.isArray(names))bad(400,'world-bindings','世界书绑定无效。');
             const selected=[...new Set(names)];for(const name of selected)file(name);
-            return lock(path.join(directory,'.frost-worldbook-snapshot.json'),()=>new Map(selected.map(name=>[name,read(name,{allowMissing:true})])));
+            return inLock(path.join(directory,'.frost-worldbook-snapshot.json'),()=>new Map(selected.map(name=>[name,read(name,{allowMissing:true})])));
         },
         list(){return fs.readdirSync(directory,{withFileTypes:true}).filter(e=>e.isFile()&&path.extname(e.name).toLowerCase()==='.json').map(e=>path.parse(e.name).name).sort((a,b)=>a.localeCompare(b));},
         patch(name,expected,input){return transact(name,expected,b=>{const doc=parse(b);if(!doc)bad(404,'world-missing','世界书不存在。');return mutate(doc,input);});},
+        entryAction(name,expected,input){let newId=null;const result=transact(name,expected,b=>{const doc=parse(b);if(!doc)bad(404,'world-missing','世界书不存在。');const x=exactEntryAction(doc,input);newId=x.newId;return x.bytes;});return {...result,newId};},
+        replaceBytes(name,expected,bytes){if(expected==='missing')bad(400,'world-replace','替换已有世界书须核对原版本。');return transact(name,expected,()=>Buffer.from(bytes));},
         legacyReplace(name,expected,data){if(!object(data)||!object(data.entries))bad(400,'world-invalid','世界书缺少条目对象。');
             return transact(name,expected,b=>{if(!b)return Buffer.from(JSON.stringify(data,null,4));const doc=parse(b),start=ws(doc.raw,doc.start),end=valEnd(doc.raw,start);
                 return Buffer.from(doc.raw.slice(0,start)+preserve(doc.raw,start,end,doc.value,data)+doc.raw.slice(end));});},
         import(name,bytes){return transact(name,'missing',()=>Buffer.from(bytes));},
         remove(name,expected,guard){return transact(name,expected,()=>{if(guard)guard();return null;});},
-    };
+    };return api;
 }

@@ -41,6 +41,25 @@ export async function mountConnectionAdmin(host,{api,alive,say,source,lock,onCha
 }
 
 
+// Shared original AGY policy controls for QQ and connection settings. No provider refresh occurs on read/save.
+export function mountAgyPolicyControls(host,{api,alive=()=>true,say=()=>{}}){
+ const root=e('section');root.className='cw-native-card';root.setAttribute('aria-label','AGY 全局额度与QQ群策略');host.append(root);
+ const title=e('h3','AGY 全局额度与QQ群策略'),note=e('p','本机AGY连接共用：自动/手动熔断及阈值影响所有AGY请求；QQ群开关只影响QQ群聊。不会修改任何当前会话模型、QQ绑定或供应商实际配额。'),status=e('p','正在核对原本机配置…');status.setAttribute('role','status');
+ const controls={},form=e('div'),pending=e('div');let saved=null,busy=false;
+ const definitions=[['fuseEnabled','启用 AGY 双窗口额度熔断','checkbox'],['manualFuse','手动 AGY 熔断','checkbox'],['groupEnabled','允许 AGY 用于QQ群聊','checkbox'],['fiveHourMinRemainingPct','AGY 5h 剩余额度阈值（%）','number'],['weeklyMinRemainingPct','AGY 周剩余额度阈值（%）','number']];
+ for(const [key,label,type]of definitions){const f=field(label,type);if(type==='number'){f.x.min='0';f.x.max='99';f.x.step='1';f.x.required=true;}controls[key]=f.x;f.x.oninput=()=>{pending.replaceChildren();sync();};f.x.onchange=f.x.oninput;form.append(f.l);}
+ const current=()=>alive()&&root.isConnected;
+ const draft=()=>Object.fromEntries(definitions.map(([k,_,t])=>[k,t==='checkbox'?controls[k].checked:controls[k].valueAsNumber]));
+ const valid=v=>typeof v.fuseEnabled==='boolean'&&typeof v.manualFuse==='boolean'&&typeof v.groupEnabled==='boolean'&&['fiveHourMinRemainingPct','weeklyMinRemainingPct'].every(k=>Number.isInteger(v[k])&&v[k]>=0&&v[k]<=99);
+ const same=(a,b)=>a&&b&&definitions.every(([k])=>a[k]===b[k]);
+ const sync=()=>{for(const x of Object.values(controls))x.disabled=busy||!saved;reload.disabled=busy;save.disabled=busy||!saved||!valid(draft())||same(draft(),saved.policy);};
+ const render=r=>{if(!r||typeof r.revision!=='string'||!/^[a-f0-9]{64}$/.test(r.revision)||!valid(r.policy))throw Error('未取得当前AGY原配置，未填入猜测值。');saved=r;for(const [k,_,type]of definitions){if(type==='checkbox')controls[k].checked=r.policy[k];else controls[k].value=String(r.policy[k]);}pending.replaceChildren();status.textContent='已读取本机原策略；修改后须明确保存。未查询远程额度。';sync();};
+ async function load(){if(busy||!current())return;busy=true;sync();try{const r=await api('provider-quota-policy',{provider:'agy'});if(current())render(r);}catch(error){if(current()){saved=null;status.textContent=error.message||'原本机策略尚不可用。';}}finally{busy=false;if(current())sync();}}
+ const reload=button('重新读取 AGY 原策略',()=>void load()),save=button('保存 AGY 额度策略',()=>{if(!current()||busy||!saved)return;const policy=draft(),revision=saved.revision;if(!valid(policy)||same(policy,saved.policy))return;
+  pending.replaceChildren(e('p','确认保存这份AGY全局熔断与QQ群设置；只写本机配置，不查询额度、不登录、不改模型。'),button('取消保存',()=>pending.replaceChildren()),button('确认保存 AGY 全局额度策略',async()=>{if(!current()||busy||!saved||saved.revision!==revision||!same(draft(),policy))return;busy=true;sync();status.textContent='正在核对原版本并保存…';try{const r=await api('provider-quota-policy-save',{provider:'agy',revision,policy,confirmed:true});if(current()){render(r);status.textContent='AGY全局额度策略已保存。没有向外部服务发送请求。';say('AGY本机额度策略已保存。');}}catch(error){if(current()){status.textContent=error.message||'AGY设置未确认，请重新读取。';pending.replaceChildren();say(status.textContent,true);}}finally{busy=false;if(current())sync();}}));});
+ root.append(title,note,status,form,reload,save,pending);sync();queueMicrotask(()=>void load());return root;
+}
+
 async function mountProviderAccount(host,{api,alive,say,source,lock,onChanged}){
  const provider=source,root=e('section');root.className='cw-native-card';host.append(root);let state,busy=false,authorizationUrl=null;
  const current=()=>alive()&&root.isConnected;
@@ -79,6 +98,7 @@ async function mountProviderAccount(host,{api,alive,say,source,lock,onChanged}){
    root.append(l,effort,pick,e('p','只有经受管引擎验证的模型与档位才可使用；切回对话设置可确认当前模型。'));
   }
   if(state.quota&&typeof state.quota==='object')root.append(e('p','额度已由当前账号服务提供；本窗口不会主动轮询真实账号。'));
+  if(provider==='agy')mountAgyPolicyControls(root,{api,alive:current,say});
  }
  await load();
 }

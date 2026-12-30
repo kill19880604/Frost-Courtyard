@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,7 +35,7 @@ async function integration(t, options={}) {
     close(){if(this.readyState===1){this.readyState=3;this.dispatchEvent(new Event('close'));}}
   }
   async function start(){
-    coordinator=startQQServer({runtime,port:0,backend:{mode:'external',onebotUrl:'ws://127.0.0.1:1/fixture'},
+    coordinator=startQQServer({runtime,port:await reserveFixturePort(),backend:{mode:'external',onebotUrl:'ws://127.0.0.1:1/fixture'},
       workspaceFile:path.join(d,'workspace.json'),oneBotOptions:{socketFactory:()=>{socket=new Socket();queueMicrotask(()=>socket.dispatchEvent(new Event('open')));return socket;},retryMs:10,timeoutMs:90},
       monitorMs:12,sendPacing:false,...options});
     await once(coordinator.server,'listening');port=coordinator.server.address().port;

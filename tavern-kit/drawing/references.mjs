@@ -28,7 +28,7 @@ function decodeImage(data) {
   return imageInfo(Buffer.from(match[1], 'base64'));
 }
 
-export function createReferenceLibrary({ root, search, directory = path.join(root, DRAWING_REFERENCE_DIR), fetcher = fetch, sources = createReferenceSources({ search, fetcher }) }) {
+export function createReferenceLibrary({ root, search, directory = path.join(root, DRAWING_REFERENCE_DIR), fetcher = fetch, strictPublic = false, nativeStore = null, sources = createReferenceSources({ search, fetcher, strictPublic }) }) {
   const candidates = new Map(), previews = new Map(), recentlyUsed = new Map();
   let cachedSize = 0, browserTail = Promise.resolve();
   function markUsed(id) { recentlyUsed.set(id, Date.now() + 3600000); }
@@ -51,7 +51,7 @@ export function createReferenceLibrary({ root, search, directory = path.join(roo
     .map(url => referenceAsset(row.site, url)).filter(Boolean))];
 
   async function fetchImage(url, row, signal) {
-    const options = { redirect: 'manual', signal, headers: { Accept: 'image/png,image/jpeg,image/webp', Referer: row.url } };
+    const options = { redirect: 'manual', ...(strictPublic && { credentials: 'omit' }), signal, headers: { Accept: 'image/png,image/jpeg,image/webp', Referer: row.url } };
     let response = await fetcher(url, options);
     if ([301, 302, 303, 307, 308].includes(response.status) && response.headers.get('location')) {
       const target = referenceAsset(row.site, new URL(response.headers.get('location'), url).href);
@@ -109,6 +109,7 @@ export function createReferenceLibrary({ root, search, directory = path.join(roo
   }
 
   async function preview(key, signal, useChrome = true) {
+    if (strictPublic) useChrome = false;
     const row = lookup(key), prior = previews.get(key);
     if (prior && (useChrome || prior.via !== 'Chrome')) return prior;
     let image;
@@ -163,7 +164,7 @@ export function createReferenceLibrary({ root, search, directory = path.join(roo
 
   async function find(input, signal) {
     const groups = await sources.find(input, signal);
-    const verified = await Promise.all(groups.map(group => verifyGroup(group, signal, input.chrome !== false)));
+    const verified = await Promise.all(groups.map(group => verifyGroup(group, signal, !strictPublic && input.chrome !== false)));
     for (const [key, row] of candidates) if (row.expires < Date.now()) { candidates.delete(key); removePreview(key); }
     while (candidates.size > 240) {
       const key = candidates.keys().next().value;
@@ -173,6 +174,11 @@ export function createReferenceLibrary({ root, search, directory = path.join(roo
   }
   async function cache({ bytes, mime, width, height }, { title, site, url }) {
     const id = createHash('sha256').update(bytes).digest('hex') + '.' + extensions[mime];
+    if (nativeStore) {
+      await nativeStore.write(id, bytes);
+      markUsed(id);
+      return { id, width, height, title, site, url };
+    }
     await mkdir(directory, { recursive: true });
     const file = path.join(directory, id), temporary = file + '.' + randomUUID() + '.tmp';
     try {
@@ -188,18 +194,29 @@ export function createReferenceLibrary({ root, search, directory = path.join(roo
   async function local({ data, title }) {
     return cache(decodeImage(data), { title: String(title || '本地参考图').slice(0, 180), site: 'local' });
   }
-  async function select(key, signal) {
+  async function select(key, signal, useChrome = true, expectedSha256) {
     const row = lookup(key);
-    return cache(await preview(key, signal), row);
+    const image = await preview(key, signal, useChrome);
+    signal.throwIfAborted();
+    if (expectedSha256 !== undefined && createHash('sha256').update(image.bytes).digest('hex') !== expectedSha256)
+      throw Object.assign(Error('参考图已变化，请重新预览再选择。'),{status:409});
+    return cache(image, row);
   }
   async function verify(ids) {
     for (const id of ids) {
       if (!referenceId(id)) throw Error('参考图编号无效。');
+      if (nativeStore) { await nativeStore.read(id); continue; }
       try { await access(path.join(directory, id)); }
       catch { throw Error('有参考图已移除，请重新添加。'); }
     }
   }
   async function file(id) {
+    if (nativeStore) {
+      if (!referenceId(id)) throw Error('参考图编号无效。');
+      const value = imageInfo(await nativeStore.read(id));
+      markUsed(id);
+      return value;
+    }
     await verify([id]);
     const bytes = await readFile(path.join(directory, id));
     markUsed(id);

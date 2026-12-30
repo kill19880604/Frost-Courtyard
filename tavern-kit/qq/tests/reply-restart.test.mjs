@@ -1,3 +1,4 @@
+import {bindFixtureLoopback,reserveFixturePort} from './test-loopback-ports.mjs';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -76,8 +77,7 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
     const result = action === 'get_image' ? { base64: picture } : action === 'get_login_info' ? { user_id: account } : { message_id: outgoing.length };
     socket.send(JSON.stringify({ echo, status: ok ? 'ok' : 'failed', data: result }));
   }));
-  mock.listen(0, '127.0.0.1');
-  await once(mock, 'listening');
+  await bindFixtureLoopback(mock);
   t.after(async () => {
     await coordinator?.close();
     sockets.close();
@@ -96,7 +96,7 @@ test('saved QQ preferences survive the real coordinator lifecycle and gate OneBo
   };
   const saved = () => JSON.parse(fs.readFileSync(stateFile));
   async function start() {
-    coordinator = startQQServer({ runtime, port: 0, backend: { mode: 'local', onebotUrl: `ws://127.0.0.1:${mock.address().port}/` },
+    coordinator = startQQServer({ runtime, port: await reserveFixturePort(), backend: { mode: 'local', onebotUrl: `ws://127.0.0.1:${mock.address().port}/` },
       workspaceFile: path.join(base, 'workspace.json'), oneBotOptions: { retryMs: 30, timeoutMs: 700 }, now: () => Date.now() + elapsed, monitorMs: 20, sendPacing: false });
     await once(coordinator.server, 'listening');
     url = 'http://127.0.0.1:' + coordinator.server.address().port;
@@ -359,8 +359,7 @@ test('R1: controlled state.json write ordering prevents stale deferred snapshots
     const result = action === 'get_image' ? { base64: picture } : action === 'get_login_info' ? { user_id: account } : { message_id: outgoing.length };
     socket.send(JSON.stringify({ echo, status: 'ok', data: result }));
   }));
-  mock.listen(0, '127.0.0.1');
-  await once(mock, 'listening');
+  await bindFixtureLoopback(mock);
 
   // Intercept fs.promises write/rename ONLY for this test's isolated stateFile.
   const origRename = fs.promises.rename;
@@ -416,7 +415,7 @@ test('R1: controlled state.json write ordering prevents stale deferred snapshots
   };
   async function start() {
     coordinator = startQQServer({
-      runtime, port: 0,
+      runtime, port: await reserveFixturePort(),
       backend: { mode: 'local', onebotUrl: `ws://127.0.0.1:${mock.address().port}/` },
       workspaceFile: path.join(base, 'workspace.json'),
       oneBotOptions: { retryMs: 25, timeoutMs: 700 },

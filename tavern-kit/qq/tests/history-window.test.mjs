@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {beginHistoryIndex,historySummary,readHistoryWindow,openHistoryWindow} from '../../core/history-window.mjs';
+import {beginHistoryIndex,historySummary,readHistoryWindow,openHistoryWindow,readLatestHistoryAssistantForVoice} from '../../core/history-window.mjs';
 const digest=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,rows,trail=false){
  const d=fs.mkdtempSync(path.join(os.tmpdir(),'frost-synthetic-window-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
@@ -43,4 +43,17 @@ test('reselect current file without a revision: only the first open scans; repla
  await assert.rejects(readHistoryWindow(p,{revision,end:24}),{code:'HISTORY_CHANGED'});
  await assert.rejects(readHistoryWindow(p,{end:24}),{code:'HISTORY_CURSOR'});
  await assert.rejects(openHistoryWindow(fixture(t,[]).p),{code:'history-empty'});
+});
+
+test('latest voice uses the existing sparse index across old pages, excludes media/system/users, and caches only the exact revision',async t=>{
+ const row=v=>JSON.stringify(v),user=i=>row({is_user:true,mes:'合成用户 '+i+'x'.repeat(100)}),assistant=row({is_user:false,mes:'真正最近角色回复',extra:{reasoning:'合成推理'}});
+ const history=['{}',...Array.from({length:9900},(_,i)=>user(i)),assistant,...Array.from({length:70},(_,i)=>i%2?row({is_user:false,is_system:true,mes:'合成系统 '+i}):user(i)),row({is_user:false,mes:'旧快捷不选媒体正文',extra:{media:[{}]}})];
+ const {p,s,revision}=fixture(t,history,true);const first=await openHistoryWindow(p);assert.equal(first.rows.some(r=>r.number===9901),false);assert.equal(first.coldBytes,s.length);
+ const result=await readLatestHistoryAssistantForVoice(p,{revision});assert.equal(result.line,9901);assert.equal(result.coldBytes,0);assert.ok(result.lookupBytes>0&&result.lookupBytes<s.length/10);assert.ok(!Object.hasOwn(result,'text'));
+ assert.equal((await readHistoryWindow(p,{revision,end:first.start})).rows.some(r=>r.number===9901),false);
+ const repeated=await readLatestHistoryAssistantForVoice(p,{revision});assert.equal(repeated.line,result.line);assert.equal(repeated.lookupBytes+repeated.coldBytes,0);
+ fs.appendFileSync(p,row({is_user:false,mes:'全新合成角色回复'})+'\r\n');await assert.rejects(readLatestHistoryAssistantForVoice(p,{revision}),{code:'HISTORY_CHANGED'});
+ const current=await openHistoryWindow(p);assert.equal((await readLatestHistoryAssistantForVoice(p,{revision:current.revision})).line,current.total);
+ const none=fixture(t,['{}',...Array.from({length:65},(_,i)=>user(i))]);await openHistoryWindow(none.p);const empty=await readLatestHistoryAssistantForVoice(none.p,{revision:none.revision});assert.equal(empty.line,null);assert.equal((await readLatestHistoryAssistantForVoice(none.p,{revision:none.revision})).lookupBytes,0);
+ t.diagnostic(JSON.stringify({rows:history.length-1,bytes:s.length,backwardsLookupBytes:result.lookupBytes,repeatedLookupBytes:repeated.lookupBytes}));
 });

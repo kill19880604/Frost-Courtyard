@@ -10,21 +10,22 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
     let stream = null;
     let chunks = [];
     let fetchAbort = null;
-    let discarded = false;
+    let discarded = false, starting = false;
     return {
       id: 'local-http-stt',
       available: Boolean(navigator.mediaDevices?.getUserMedia),
       async start({ onInterim = () => {}, onFinal = () => {}, onError = () => {}, onEnd = () => {} } = {}) {
         discarded = false;
         fetchAbort = null;
+        starting = true;
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
         } catch (err) {
           const msg = err?.name === 'NotAllowedError' ? '麦克风权限被拒绝，请在系统或应用设置中允许访问。' : `无法打开麦克风：${err?.message || err}`;
-          onError(new Error(msg));
+          if (!discarded) onError(new Error(msg));
           onEnd();
           return;
-        }
+        } finally { starting = false; }
         if (discarded) {
           stream?.getTracks().forEach(t => t.stop());
           stream = null;
@@ -37,7 +38,8 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
           onError(new Error('麦克风设备已断开。'));
           this.stop({ discard: true });
         }, { once: true });
-        mediaRecorder = new MediaRecorder(stream);
+        try { mediaRecorder = new MediaRecorder(stream); }
+        catch(err) { stream?.getTracks().forEach(t=>t.stop()); stream = null; onError(err); onEnd(); return; }
         mediaRecorder.ondataavailable = ev => { if (ev.data?.size) chunks.push(ev.data); };
         mediaRecorder.onstop = async () => {
           stream?.getTracks().forEach(t => t.stop());
@@ -68,10 +70,13 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
             onEnd();
           }
         };
-        mediaRecorder.start();
+        try { mediaRecorder.start(); }
+        catch(err) {stream?.getTracks().forEach(t=>t.stop()); stream = null; onError(err); onEnd();}
       },
       stop({ discard = false } = {}) {
-        if (discard) {
+        // A release before the OS permission dialog resolves must never start
+        // capturing later after the user has stopped holding the button.
+        if (discard || starting) {
           discarded = true;
           fetchAbort?.abort();
           fetchAbort = null;
@@ -84,11 +89,12 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
   }
 
   if (BrowserSR) {
-    let recognition = null;
+    let recognition = null, discarded = false;
     return {
       id: 'web-speech-api',
       available: true,
       start({ lang = 'zh-CN', onInterim = () => {}, onFinal = () => {}, onError = () => {}, onEnd = () => {} } = {}) {
+        discarded = false;
         recognition = new BrowserSR();
         recognition.lang = lang;
         recognition.interimResults = true;
@@ -104,6 +110,7 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
           if (interim) onInterim(interim);
         };
         recognition.onerror = event => {
+          if(discarded)return;
           const map = {
             'not-allowed': '麦克风权限被拒绝，请检查隐私权限设置。',
             'service-not-allowed': '系统限制了浏览器内置语音识别，可在语音设置中改用本机 STT 接口。',
@@ -117,7 +124,7 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
         recognition.onend = () => {
           const out = finalText.trim();
           recognition = null;
-          if (out) onFinal(out);
+          if (out && !discarded) onFinal(out);
           onEnd();
         };
         try {
@@ -129,6 +136,7 @@ export function createSpeechRecognizer({ customEndpoint = '' } = {}) {
         }
       },
       stop({ discard = false } = {}) {
+        if(discard)discarded=true;
         try {
           if (discard && typeof recognition?.abort === 'function') recognition.abort();
           else recognition?.stop();
@@ -156,6 +164,10 @@ export function setupSpeechInput({
   isPlaybackActive = () => false,
   stopPlayback = () => {},
   getSttEndpoint = () => '',
+  createRecognizer = endpoint => createSpeechRecognizer({customEndpoint:endpoint}),
+  isEnabled = () => true,
+  unavailableReason = '当前运行环境未内置浏览器语音识别，且未配置本机 STT 接口。',
+  showCancel = false,
   insertIntoComposer = text => {
     const input = document.querySelector('#send_textarea');
     if (!input) return;
@@ -177,7 +189,7 @@ export function setupSpeechInput({
   let recording = false;
   let activeAdapter = null;
   let sessionSeq = 0;
-  let restartTimer = 0;
+  let restartTimer = 0, disposed = false;
 
   function stopRecording(reason = '', { discard = false } = {}) {
     clearTimeout(restartTimer);
@@ -194,7 +206,9 @@ export function setupSpeechInput({
   }
 
   function startRecording() {
+    if(disposed||!isEnabled()){continuousToggle.checked=false;onStatus?.(unavailableReason,true);return;}
     if (recording) return;
+    if(activeAdapter){onStatus?.('上一段仍在转写，先等待完成或取消。',true);return;}
     if (isBusy()) {
       onStatus?.('模型或语音正在处理中，请稍后再说话。', true);
       return;
@@ -205,9 +219,10 @@ export function setupSpeechInput({
     if (isPlaybackActive()) {
       stopPlayback();
     }
-    const adapter = createSpeechRecognizer({ customEndpoint: getSttEndpoint() });
-    if (!adapter.available) {
-      adapter.start({ onError: err => onStatus?.(err.message, true) });
+    const adapter = createRecognizer(getSttEndpoint());
+    if (!adapter?.available) {
+      onStatus?.(unavailableReason,true);
+      continuousToggle.checked=false;
       return;
     }
     const mySeq = ++sessionSeq;
@@ -216,14 +231,16 @@ export function setupSpeechInput({
     holdBtn.dataset.recording = 'true';
     holdBtn.querySelector('span').textContent = '正在聆听…';
     onStatus?.('正在聆听，松开后转文字放入输入框供编辑。', false);
-    adapter.start({
+    const callbacks={
+      continuous:continuousToggle.checked,
       onInterim: text => {
         if (mySeq !== sessionSeq) return;
         onStatus?.(`识别中：${text}`, false);
       },
       onFinal: text => {
-        if (mySeq !== sessionSeq) return;
-        insertIntoComposer(text);
+        if (mySeq !== sessionSeq || disposed || !isEnabled() || document.hidden || !document.hasFocus()) return;
+        if(insertIntoComposer(text)===false)return;
+
         onStatus?.('已转写至输入框，请编辑确认后发送。', false);
         // Optional continuous conversation auto-restart only when tab is focused, not busy, and playback is quiet.
         if (continuousToggle.checked && document.hasFocus() && !document.hidden && !isBusy() && !isPlaybackActive()) {
@@ -247,7 +264,9 @@ export function setupSpeechInput({
         holdBtn.dataset.recording = 'false';
         holdBtn.querySelector('span').textContent = '按住说话';
       },
-    });
+    };
+    const reject=err=>{callbacks.onError(err instanceof Error?err:Error(String(err)));callbacks.onEnd();};
+    try {Promise.resolve(adapter.start(callbacks)).catch(reject);}catch(err){reject(err);}
   }
 
   const holdBtn = button('按住说话', 'volume-2', null, 'cw-speech-hold');
@@ -258,7 +277,8 @@ export function setupSpeechInput({
   });
   const release = () => { if (recording && !continuousToggle.checked) stopRecording(); };
   window.addEventListener('pointerup', release);
-  window.addEventListener('pointercancel', release);
+  const cancelPointer=()=>{if(recording||activeAdapter){continuousToggle.checked=false;stopRecording('已取消本次语音输入。',{discard:true});}};
+  window.addEventListener('pointercancel',cancelPointer);
   holdBtn.addEventListener('keydown', ev => {
     if ((ev.key === ' ' || ev.key === 'Enter') && !ev.repeat) { ev.preventDefault(); startRecording(); }
   });
@@ -268,7 +288,7 @@ export function setupSpeechInput({
 
   continuousToggle.addEventListener('change', () => {
     if (continuousToggle.checked) {
-      if (!document.hasFocus()) { continuousToggle.checked = false; return; }
+      if (!document.hasFocus()||!isEnabled()) { continuousToggle.checked = false; return; }
       startRecording();
     } else {
       stopRecording('已关闭连续语音对话。', { discard: true });
@@ -291,14 +311,17 @@ export function setupSpeechInput({
   window.addEventListener('blur', onBlur);
   document.addEventListener('visibilitychange', onVisChange);
 
+  function refreshAvailability(){const disabled=disposed||!isEnabled();holdBtn.disabled=continuousToggle.disabled=disabled;if(disabled){continuousToggle.checked=false;stopRecording('',{discard:true});}holdBtn.title=disabled?unavailableReason:'';return !disabled;}
   const dispose = () => {
-    stopRecording('', { discard: true });
+    disposed=true;continuousToggle.checked=false;stopRecording('', { discard: true });
     window.removeEventListener('pointerup', release);
-    window.removeEventListener('pointercancel', release);
+    window.removeEventListener('pointercancel',cancelPointer);
     window.removeEventListener('blur', onBlur);
     document.removeEventListener('visibilitychange', onVisChange);
   };
 
   row.append(holdBtn);
-  return { wrap, startRecording, stopRecording, dispose, isRecording: () => recording };
+  if(showCancel){const cancel=button('取消语音输入','x',()=>{continuousToggle.checked=false;stopRecording('已取消，原输入不变。',{discard:true});},'cw-speech-cancel');row.append(cancel);}
+  refreshAvailability();
+  return { wrap, startRecording, stopRecording, dispose, refreshAvailability, isRecording: () => recording };
 }

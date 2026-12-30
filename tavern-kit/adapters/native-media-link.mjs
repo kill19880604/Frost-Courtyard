@@ -8,6 +8,9 @@ import {resolveTavernPaths} from '../config/paths.mjs';
 import {DRAWING_ENGINES,drawingParameters} from '../drawing/workflow.mjs';
 import {fixtureTile,silentFixture} from '../native-workspace/tools.mjs';
 import {createNativeLoraCatalog} from '../drawing/native-lora-catalog.mjs';
+import {createNativeComparisonPort} from './native-media-comparison.mjs';
+import {saveDrawingImage} from '../drawing/save.mjs';
+import {createNativeLoraManagementLink} from './native-lora-management-link.mjs';
 
 const BASE='/_native-backend/v1/media/',health='/_native-backend/v1/health',MAX=32*1024**2;
 const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -24,7 +27,7 @@ async function body(req){
 }
 function recipe(k,r){
   if(k==='image'){
-    if(!exact(r,['engine','width','height','steps','cfg','seed','prompt','negativePrompt','loras'])||!Object.hasOwn(DRAWING_ENGINES,r.engine)||!Number.isSafeInteger(r.seed))throw fail(400,'媒体引擎或参数无效。');
+    if(!exact(r,['engine','width','height','steps','cfg','seed','prompt','negativePrompt','loras','sampler','scheduler','hiresFix','hiresScale','hiresDenoise','hiresSteps','model','encoder','vae','device'])||!Object.hasOwn(DRAWING_ENGINES,r.engine)||!Number.isSafeInteger(r.seed))throw fail(400,'媒体引擎或参数无效。');
     return drawingParameters(r);
   }
   if(k!=='voice'||!exact(r,['mode','speed','text'])||!['preview','quality'].includes(r.mode)||typeof r.text!=='string'||!r.text.trim()||r.text.length>3000||r.text.includes('\0')||
@@ -35,7 +38,7 @@ const verify=(p,isFile)=>{const st=fs.lstatSync(p,{bigint:true});if(st.isSymboli
       (isFile&&(!st.isFile()||st.nlink!==1n||st.size>BigInt(MAX))))throw fail(409,'语音原件目录或大小不符合资料合同。');return st;};
 function mediaDirectory(source,kind,approvedPaths){
   let d=path.resolve(source);verify(d,false);const parts=['user',kind==='image'?'images':'files'];
-  if(approvedPaths.desktopTopology==='native-no-st'){
+  if(approvedPaths.desktopTopology==='native-no-st'||approvedPaths.managedProfile==='synthetic'){
     const storage=path.resolve(approvedPaths.storageRoot),logical=path.join(d,...parts),segment=parts[1]==='images'?'Images':'Audio';
     if(path.relative(d,approvedPaths.webDataDir)!=='')throw fail(409,'素材回执资料根不匹配。');
     verify(path.dirname(logical),false);const mapped=path.join(storage,'Library',segment,'Web');
@@ -58,12 +61,15 @@ function media(b,k){b=Buffer.from(b);const type=k==='image'?'image/png':'audio/w
   return {type,bytes:b.length,sha256:sha(b),base64:b.toString('base64')};
 }
 function reply(res,status,b){if(!res.destroyed){res.writeHead(status,{'content-type':'application/json;charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(b));}}
-export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getAgent,taskHub,getResourceManager,source,lifetimeSignal,env=process.env}={}){
+export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getComparison,addMedia,getAgent,taskHub,getResourceManager,source,lifetimeSignal,env=process.env,fixtureComparisonFailure}={}){
   grantCheck(grant);if(typeof synthetic!=='boolean'||!taskHub||typeof getDrawing!=='function'||typeof getAgent!=='function')throw fail(503,'媒体后台缺少受管资源服务。');
   const jobs=new Map();
   const loras=()=>createNativeLoraCatalog({paths:resolveTavernPaths({root,env}),synthetic});
   const engine=k=>k==='image'?'comfyui':'voice';
   const admit=k=>{if(synthetic)return;if(!requireManagedEngine(engine(k),{root,env}))throw fail(503,'媒体引擎没有托管许可。');};
+  const paths=()=>resolveTavernPaths({root,env}),verifyMedia=()=>{const p=paths();if(p.desktopTopology==='native-no-st'||synthetic)mediaDirectory(source,'image',p);};
+  const comparison=createNativeComparisonPort({synthetic,getComparison,getDrawing,catalog:loras,admit:()=>admit('image'),verifyMedia,readSaved:url=>readOrdinaryMedia(source,url,paths()),mediaReceipt:media,fixtureTile,taskHub,lifetimeSignal,fixtureFailure:synthetic?fixtureComparisonFailure:null,
+    saveFixture:synthetic&&typeof addMedia==='function'?j=>saveDrawingImage({root,source,id:j.id,png:j.buffer,origin:{name:'隔离合成对照'},recipe:j.recipe,addMedia,resolvedPaths:paths()}):null});
   function status(job){
     if(job.hubId && job.kind==='voice'){
       const t=taskHub.tasks.get(job.hubId);if(t&&active(job.status)){job.phase=t.phase||job.phase;if(t.status==='cancelling')job.status='cancelling';}
@@ -116,6 +122,7 @@ export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getA
   }
   async function op(name,b){
     if(lifetimeSignal?.aborted)throw fail(503,'媒体后台正在关闭。');
+    if(name.startsWith('comparison-'))return comparison(name,b);
     if(name==='loras'){
       if(!exact(b,[]))throw fail(400,'LoRA 目录仅接受本账号的查询。');
       return loras().list();
@@ -153,7 +160,7 @@ export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getA
     try{
       if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||req.headers.host!=='127.0.0.1:'+req.socket.localPort||
         ['origin','cookie','referer','sec-fetch-site'].some(k=>req.headers[k]!==undefined)||!eq(req.headers['x-frost-native-backend'],grant.token)||req.headers['x-frost-native-run']!==grant.runId)throw fail(403,'无法确认本机后台与此窗口的启动代次。');
-      if(req.method!=='POST'||!['state','start','status','cancel','confirm','result','loras'].includes(p.slice(BASE.length)))throw fail(404,'未知媒体接口。');
+      if(req.method!=='POST'||!['state','start','status','cancel','confirm','result','loras','comparison-plan','comparison-start','comparison-latest','comparison-status','comparison-cancel','comparison-retry','comparison-result','comparison-save'].includes(p.slice(BASE.length)))throw fail(404,'未知媒体接口。');
       const data=await op(p.slice(BASE.length),await body(req));reply(res,200,{runId:grant.runId,data});
     }catch(e){const code=Number.isInteger(e.statusCode)?e.statusCode:Number.isInteger(e.status)?e.status:503;reply(res,code,{error:code===503?'媒体或其批准运行时未就绪。':String(e.message||'媒体操作失败。').slice(0,200)});}
     return true;
@@ -162,15 +169,15 @@ export function createNativeMediaBackplane({grant,synthetic,root,getDrawing,getA
 export function createNativeMediaLink({grant,port,synthetic,fetcher=fetch}={}){
   grantCheck(grant);if(!Number.isInteger(port)||port<1024||port>65535||typeof synthetic!=='boolean')throw fail(503,'媒体后台端口或账户未核验。');
   const url='http://127.0.0.1:'+port,headers={'X-Frost-Native-Backend':grant.token,'X-Frost-Native-Run':grant.runId};
-  async function request(operation,b={},signal=AbortSignal.timeout(operation==='result'?45_000:15_000)){
+  async function request(operation,b={},signal=AbortSignal.timeout(operation==='result'||operation==='comparison-result'?45_000:operation==='comparison-cancel'?120_000:15_000)){
     const h=await fetcher(url+health,{headers,signal,redirect:'error',cache:'no-store'});
     if(!h.ok)throw fail(503,'未确认本机受管媒体后台。');
     const identity=await h.json();if(identity.appIdentity!=='frost-native-bridge'||identity.protocol!==1||identity.runId!==grant.runId||identity.synthetic!==synthetic)throw fail(409,'本机桥接不是本次窗口拥有的后台。');
     const r=await fetcher(url+BASE+operation,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(b),signal,redirect:'error',cache:'no-store'});
-    if(!r.ok){await r.body?.cancel();throw fail(r.status,'媒体后台拒绝或尚未确认此操作，不会调用其他引擎。');}
-    const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;if(n>(operation==='result'?MAX*2:1024**2))throw fail(413,'媒体回执过大。');chunks.push(chunk);}
+    if(!r.ok){let msg='媒体后台拒绝或尚未确认此操作，不会调用其他引擎。';if(operation.startsWith('comparison-'))try{const chunks=[];let total=0;for await(const x of r.body){total+=x.length;if(total>8192)throw Error('bounded');chunks.push(x);}const j=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(typeof j.error==='string'&&j.error.length<=200)msg=j.error;}catch{}else await r.body?.cancel();throw fail(r.status,msg);}
+    const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;if(n>(operation==='result'||operation==='comparison-result'?MAX*2:3*1024**2))throw fail(413,'媒体回执过大。');chunks.push(chunk);}
     const reply=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(reply.runId!==grant.runId)throw fail(409,'媒体启动代次不一致。');return reply.data;
   }
-  return Object.freeze({state:()=>request('state'),loras:()=>request('loras'),start:(b,signal)=>request('start',b,signal),status:id=>request('status',{requestId:id}),cancel:id=>request('cancel',{requestId:id}),result:id=>request('result',{requestId:id}),confirm:id=>request('confirm',{requestId:id})});
+  return Object.freeze({state:()=>request('state'),loras:()=>request('loras'),loraManagement:createNativeLoraManagementLink({grant,port,synthetic,fetcher}),start:(b,signal)=>request('start',b,signal),status:id=>request('status',{requestId:id}),cancel:id=>request('cancel',{requestId:id}),result:id=>request('result',{requestId:id}),confirm:id=>request('confirm',{requestId:id}),comparison:(op,b)=>{if(!['comparison-plan','comparison-start','comparison-latest','comparison-status','comparison-cancel','comparison-retry','comparison-result','comparison-save'].includes(op))throw fail(400,'未知绘图对照操作。');return request(op,b);}});
 }
 

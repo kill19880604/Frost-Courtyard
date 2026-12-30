@@ -31,6 +31,8 @@ function chunksOf(image) {
   ensure(end,'PNG is missing IEND.');
   return out;
 }
+// Generic validated tEXt payload used by legacy Novel worldbook PNG import as well as cards.
+export function readPngTextMetadata(input,keyword){ensure(typeof keyword==='string'&&/^[A-Za-z0-9_-]{1,79}$/.test(keyword),'Invalid metadata key.');const list=chunksOf(input).filter(c=>c.type==='tEXt'&&c.payload.indexOf(0)>0&&c.payload.subarray(0,c.payload.indexOf(0)).toString('latin1')===keyword);ensure(list.length===1,'Missing or ambiguous PNG text metadata.');return Buffer.from(list[0].payload.subarray(keyword.length+1));}
 function makeChunk(type,payload){
   const out=Buffer.alloc(12+payload.length);out.writeUInt32BE(payload.length);
   out.write(type,4,4,'ascii');payload.copy(out,8);
@@ -239,6 +241,32 @@ export function exportCard(doc,{format=doc.format,image}={}){
     return Buffer.concat([SIGNATURE,...parts.slice(0,-1).map(c=>c.raw),cardChunk(active.kind==='v3'?'ccv3':'chara',active.raw),parts.at(-1).raw]);
   }
   throw ERR('Unsupported character export format.','UNSUPPORTED_CARD_VERSION');
+}
+
+// Explicit avatar replacement is independent of character-data edits. Keep the
+// original recognized card chunks raw, not a JSON round-trip (including every
+// byte of unmodified fields and both V2/V3 records). The image must be a plain
+// bounded PNG, never a second card silently replacing the existing identity.
+function avatarParts(image){
+  const parts=chunksOf(image),header=parts[0].payload;
+  ensure(header.readUInt32BE(0)<=2048&&header.readUInt32BE(4)<=2048,'Avatar must be at most 2048 pixels per side.');
+  ensure(!metadata(parts).length,'Choose a plain avatar image, not a second character card.');
+  return parts;
+}
+export function plainAvatarImageInfo(image){const parts=avatarParts(image),h=parts[0].payload;return {width:h.readUInt32BE(0),height:h.readUInt32BE(4),bitDepth:h[8],colorType:h[9],compression:h[10],filter:h[11],interlace:h[12],idat:Buffer.concat(parts.filter(c=>c.type==='IDAT').map(c=>c.payload))};}
+export function replaceCardImage(doc,image){
+  const state=internal(doc);ensure(state.format==='png'&&doc.editable,'Only a verified editable PNG character can replace its avatar.','UNSUPPORTED_CARD_VERSION');
+  const parts=avatarParts(image),cardIndices=new Set(state.candidates.map(r=>r.entry.index));
+  const cardChunks=state.chunks.filter((_c,i)=>cardIndices.has(i)).map(c=>c.raw);
+  return importCard(Buffer.concat([SIGNATURE,...parts.slice(0,-1).map(c=>c.raw),...cardChunks,parts.at(-1).raw]),{format:'png'});
+}
+export function createCardWithImage(fields,image){
+  ensure(isRecord(fields)&&fieldRules.name(fields.name),'A new character requires a nonempty name.');
+  ensure(Object.keys(fields).every(k=>Object.hasOwn(fieldRules,k)&&fieldRules[k](fields[k])),'Invalid character fields.');
+  const baseline={name:fields.name,description:'',personality:'',scenario:'',first_mes:'',mes_example:'',system_prompt:'',post_history_instructions:'',creator_notes:'',alternate_greetings:[],tags:[],creator:'',character_version:'',extensions:{},...fields};
+  const card={spec:'chara_card_v2',spec_version:'2.0',data:baseline};
+  avatarParts(image);
+  return importCard(write(image,JSON.stringify(card)),{format:'png'});
 }
 
 // Compatibility entry points for existing readCard/writeCard host call sites.

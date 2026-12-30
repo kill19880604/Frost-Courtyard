@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { managedInstallation, requireManagedEngine, managedChildEnvironment } from '../config/managed-execution.mjs';
@@ -17,6 +18,21 @@ export const DEFAULT_AGY_CONFIG = Object.freeze({
   defaultEffort: 'high',
 });
 
+const POLICY_KEYS=['fuseEnabled','manualFuse','groupEnabled','fiveHourMinRemainingPct','weeklyMinRemainingPct'];
+const quotaPolicyError=(statusCode,message)=>Object.assign(Error(message),{statusCode,code:'agy-quota-policy'});
+export function validateAgyQuotaPolicy(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==POLICY_KEYS.length||!POLICY_KEYS.every(k=>Object.hasOwn(value,k))||!POLICY_KEYS.slice(0,3).every(k=>typeof value[k]==='boolean')||!POLICY_KEYS.slice(3).every(k=>Number.isInteger(value[k])&&value[k]>=0&&value[k]<=99))throw quotaPolicyError(400,'AGY额度策略必须包含三个开关和两个0–99整数阈值。');
+  return Object.fromEntries(POLICY_KEYS.map(k=>[k,value[k]]));
+}
+const policyOf=config=>Object.fromEntries(POLICY_KEYS.map(k=>[k,config[k]]));
+const hashBytes=value=>createHash('sha256').update(value).digest('hex');
+function assertConfigParent(file){let p=path.dirname(file);while(!fs.existsSync(p)){const upper=path.dirname(p);if(upper===p)throw quotaPolicyError(409,'AGY配置目录不存在。');p=upper;}const same=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b;if(!fs.lstatSync(p).isDirectory()||!same(fs.realpathSync.native(p),path.resolve(p)))throw quotaPolicyError(409,'AGY原配置目录不属于固定路径。');}
+function configSnapshot(file){
+  if(!file)return {revision:'unavailable',bytes:null};let s;try{s=fs.lstatSync(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return {revision:'missing',bytes:null};throw e;}
+  const eq=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b,stamp=x=>[x.dev,x.ino,x.size,x.mtimeNs,x.ctimeNs,x.nlink].join(':');
+  if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1n||s.size>1048576n||!eq(fs.realpathSync.native(file),path.resolve(file)))throw quotaPolicyError(409,'AGY原配置文件无法核对，未修改。');
+  const fd=fs.openSync(file,'r');try{const before=fs.fstatSync(fd,{bigint:true}),bytes=fs.readFileSync(fd);if(stamp(s)!==stamp(before)||stamp(before)!==stamp(fs.fstatSync(fd,{bigint:true}))||stamp(before)!==stamp(fs.lstatSync(file,{bigint:true})))throw quotaPolicyError(409,'AGY原配置文件读取期间变化，未修改。');return {revision:hashBytes(bytes),bytes};}finally{fs.closeSync(fd);}
+}
 export function resolveAgyBinary(env = process.env, root) {
   if(managedInstallation(root,env)){
     try{return requireManagedEngine('agy-acp',{root,env,verifyClosure:false}).exe;}catch{return '';}
@@ -98,10 +114,12 @@ export function createAgyQuotaGuard({
   runtimeCooldownMs = 15 * 60_000,
   now = Date.now,
 } = {}) {
-  let config = { ...DEFAULT_AGY_CONFIG };
-  if (configFile && fs.existsSync(configFile)) {
+  let config = { ...DEFAULT_AGY_CONFIG }, savedDocument={}, configDiskRevision='missing', configGeneration=0, invalidConfig=false;
+  if (configFile) {
     try {
-      const saved = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      const disk=configSnapshot(configFile);configDiskRevision=disk.revision;
+      const saved = disk.bytes?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(disk.bytes).replace(/^\uFEFF/,'')):{};
+      if(!saved||typeof saved!=='object'||Array.isArray(saved))throw Error('unknown AGY config');savedDocument=saved;
       config = {
         ...config,
         ...(typeof saved.fuseEnabled === 'boolean' ? { fuseEnabled: saved.fuseEnabled } : {}),
@@ -112,7 +130,7 @@ export function createAgyQuotaGuard({
         ...(saved.defaultModel ? { defaultModel: String(saved.defaultModel).slice(0, 120) } : {}),
         ...(saved.defaultEffort ? { defaultEffort: String(saved.defaultEffort).slice(0, 24) } : {}),
       };
-    } catch {}
+    } catch {invalidConfig=true;}
   }
 
   let cached = null;
@@ -132,17 +150,32 @@ export function createAgyQuotaGuard({
   const runtimeFuseReason = { gemini: '', thirdParty: '' };
 
   let tmpSeq = 0;
-  function saveConfig() {
+  function saveConfig(next,{expectedDisk,policyOnly=false}={}) {
     if (!configFile) return;
-    fs.mkdirSync(path.dirname(configFile), { recursive: true });
-    const tmp = `${configFile}.${process.pid}.${++tmpSeq}.tmp`;
+    if(expectedDisk!==undefined)assertConfigParent(configFile);fs.mkdirSync(path.dirname(configFile), { recursive: true });if(expectedDisk!==undefined)assertConfigParent(configFile);
+    const tmp = `${configFile}.${process.pid}.${++tmpSeq}.tmp`, doc={...savedDocument,...(policyOnly?policyOf(next):next)}, bytes=Buffer.from(JSON.stringify(doc,null,2));let fd;
     try {
-      fs.writeFileSync(tmp, JSON.stringify(config, null, 2));
-      fs.renameSync(tmp, configFile);
+      fd=fs.openSync(tmp,'wx');fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;
+      if(expectedDisk!==undefined&&configSnapshot(configFile).revision!==expectedDisk)throw quotaPolicyError(409,'AGY原配置已更新，请重新读取。');
+      fs.renameSync(tmp, configFile);savedDocument=doc;configDiskRevision=hashBytes(bytes);invalidConfig=false;
     } catch (err) {
+      if(fd!==undefined)try{fs.closeSync(fd);}catch{}
       try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
       throw err;
     }
+  }
+  function policyRevision(){
+    if(!configFile||!path.isAbsolute(configFile))throw quotaPolicyError(503,'未取得AGY本机配置文件。');
+    if(invalidConfig)throw quotaPolicyError(409,'原AGY配置无法解析，未覆盖。');assertConfigParent(configFile);
+    if(configSnapshot(configFile).revision!==configDiskRevision)throw quotaPolicyError(409,'原AGY配置已在其他位置改变，请先重新启动核对。');
+    return hashBytes(JSON.stringify([configDiskRevision,configGeneration,config]));
+  }
+  function readPolicy(){return {revision:policyRevision(),policy:policyOf(config)};}
+  function savePolicy({revision,policy}){
+    if(typeof revision!=='string'||revision!==policyRevision())throw quotaPolicyError(409,'AGY策略已变化，请重新读取。');
+    const desired=validateAgyQuotaPolicy(policy),next={...config,...desired};
+    if(POLICY_KEYS.every(k=>config[k]===next[k]))return readPolicy();
+    const clearFuse=config.manualFuse===true&&!next.manualFuse;saveConfig(next,{expectedDisk:configDiskRevision,policyOnly:true});config=next;configGeneration++;if(clearFuse)clearRuntimeFuse();return readPolicy();
   }
 
   const fetchUsage = execUsage || (async ({ signal } = {}) => {
@@ -277,25 +310,15 @@ export function createAgyQuotaGuard({
   }
 
   function updateConfig(patch = {}) {
-    if (typeof patch.fuseEnabled === 'boolean') config.fuseEnabled = patch.fuseEnabled;
-    if (typeof patch.manualFuse === 'boolean') {
-      config.manualFuse = patch.manualFuse;
-      if (!patch.manualFuse) clearRuntimeFuse();
-    }
-    if (typeof patch.groupEnabled === 'boolean') config.groupEnabled = patch.groupEnabled;
-    if (patch.fiveHourMinRemainingPct !== undefined) {
-      config.fiveHourMinRemainingPct = clampPct(patch.fiveHourMinRemainingPct, config.fiveHourMinRemainingPct);
-    }
-    if (patch.weeklyMinRemainingPct !== undefined) {
-      config.weeklyMinRemainingPct = clampPct(patch.weeklyMinRemainingPct, config.weeklyMinRemainingPct);
-    }
-    if (typeof patch.defaultModel === 'string' && patch.defaultModel.trim()) {
-      config.defaultModel = patch.defaultModel.trim().slice(0, 120);
-    }
-    if (typeof patch.defaultEffort === 'string' && patch.defaultEffort.trim()) {
-      config.defaultEffort = patch.defaultEffort.trim().slice(0, 24);
-    }
-    saveConfig();
+    const next={...config};
+    if (typeof patch.fuseEnabled === 'boolean') next.fuseEnabled = patch.fuseEnabled;
+    if (typeof patch.manualFuse === 'boolean') next.manualFuse = patch.manualFuse;
+    if (typeof patch.groupEnabled === 'boolean') next.groupEnabled = patch.groupEnabled;
+    if (patch.fiveHourMinRemainingPct !== undefined) next.fiveHourMinRemainingPct = clampPct(patch.fiveHourMinRemainingPct, config.fiveHourMinRemainingPct);
+    if (patch.weeklyMinRemainingPct !== undefined) next.weeklyMinRemainingPct = clampPct(patch.weeklyMinRemainingPct, config.weeklyMinRemainingPct);
+    if (typeof patch.defaultModel === 'string' && patch.defaultModel.trim()) next.defaultModel = patch.defaultModel.trim().slice(0, 120);
+    if (typeof patch.defaultEffort === 'string' && patch.defaultEffort.trim()) next.defaultEffort = patch.defaultEffort.trim().slice(0, 24);
+    saveConfig(next);config=next;configGeneration++;if(patch.manualFuse===false)clearRuntimeFuse();
     return snapshot();
   }
 
@@ -320,6 +343,7 @@ export function createAgyQuotaGuard({
     recordRuntimeQuotaError,
     clearRuntimeFuse,
     updateConfig,
+    readPolicy,savePolicy,
     snapshot,
   };
 }

@@ -17,7 +17,7 @@ export async function inspectMediaRetention(profile, names, limits={}) {
   let work=0;
   async function inventory(){
     let files=0,bytes=0, entries=0;const list={};
-    async function collect(dir,mode,depth=0){
+    async function collect(dir,mode,depth=0,format='jsonl'){
       if(depth>16)throw requiredError();
       let st;try{st=await fs.lstat(dir)}catch(e){if(e.code==='ENOENT')return;throw e}
       if(!st.isDirectory() || st.isSymbolicLink())throw requiredError();
@@ -25,21 +25,22 @@ export async function inspectMediaRetention(profile, names, limits={}) {
         if(++entries>3*maxFiles)throw requiredError();
         const f=path.join(dir,e.name);
         if(e.isSymbolicLink())throw requiredError();
-        if(e.isDirectory()){if(mode==='backup-root' && e.name!=='frost-history')continue;await collect(f,mode==='backup-root'?'backup':mode,depth+1);continue;}
-        if(!/\.jsonl$/i.test(e.name))continue;
+        if(e.isDirectory()){if(format==='qq-journal'||mode==='backup-root' && e.name!=='frost-history')continue;await collect(f,mode==='backup-root'?'backup':mode,depth+1,format);continue;}
+        if(format==='qq-journal'?!/^[a-zA-Z0-9_.-]{1,70}-[a-f0-9]{20}\.json$/i.test(e.name):!/\.jsonl$/i.test(e.name))continue;
         if(!e.isFile() || ++files>maxFiles)throw requiredError();
         const s=await fs.lstat(f);bytes+=s.size;if(s.isSymbolicLink()||!s.isFile()||s.size>maxEach||bytes>maxBytes)throw requiredError();
-        list[f]={tag:tag(s),backup:mode.startsWith('backup')};
+        list[f]={tag:tag(s),backup:mode.startsWith('backup'),format};
       }
     }
-    for(const [folder,mode] of [['chats','active'],['group chats','active'],['backups','backup-root']]) await collect(path.join(profile,folder),mode);
+    for(const [folder,mode] of [['chats','active'],['group chats','active'],['backups','backup-root']]) await collect(limits.trustedRoots?.[folder]??path.join(profile,folder),mode);
+    if(limits.qqJournalDir)await collect(limits.qqJournalDir,'active',0,'qq-journal');
     return list;
   }
   try{
     const before=await inventory();const decoder=new TextDecoder('utf-8',{fatal:true});
     for(const [file,meta] of Object.entries(before)){
       const s=decoder.decode(await fs.readFile(file));const hits=new Set();
-      for(const line of s.split(/\r?\n/)){
+      for(const line of meta.format==='qq-journal'?[s]:s.split(/\r?\n/)){
         if(!line.trim())continue;
         const record=JSON.parse(line);if(!record || typeof record!=='object')throw requiredError();
         const pending=[record];while(pending.length){
@@ -60,8 +61,8 @@ export async function inspectMediaRetention(profile, names, limits={}) {
     return {complete:true,uses};
   }catch{return {complete:false,uses};}
 }
-export async function requireMediaUnretained(profile,url,{explicit=false,chatId=null}={}){
-  const {complete,uses}=await inspectMediaRetention(profile,[url]);
+export async function requireMediaUnretained(profile,url,{explicit=false,chatId=null,retentionLimits}={}){
+  const {complete,uses}=await inspectMediaRetention(profile,[url],retentionLimits);
   if(!complete)throw requiredError();
   const info=uses.get(retentionName(url));
   if(info?.backup || (info?.active && !(explicit && info.active===1 && chatId && info.activeChat===chatId)))throw Error('其他会话或历史备份仍引用这个附件，原文件和索引均已保留。');

@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -117,9 +118,7 @@ test('Fix A: JSONL matrix (empty, header-only, no-trailing-LF, LF, CRLF, ST inte
 test('SillyTavern lazy Express routers and lazy heavy deps serve core & on-demand endpoints cleanly on first hit', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-st-lazy-'));
   // A clean build must never accidentally validate another developer's running instance.
-  const { createServer } = await import('node:net');
-  const probe=createServer(); await new Promise((resolve,reject)=>{probe.once('error',reject);probe.listen(0,'127.0.0.1',resolve);});
-  const port=probe.address().port; await new Promise(resolve=>probe.close(resolve));
+  const port=await reserveFixturePort();
   const stDir = path.join(REPO_ROOT, 'SillyTavern');
   const child = spawn(process.execPath, [
     path.join(stDir, 'server.js'),

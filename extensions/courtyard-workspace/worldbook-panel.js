@@ -1,3 +1,4 @@
+import {encodeWorldKeywords,decodeWorldKeywords} from './worldbook-keywords.js';
 const markup='<style>'+
 '#WorldInfo>#cw-worldbook-panel,#WorldInfo>#cw-world-compat{grid-column:1/-1;min-width:0;width:100%;max-width:100%;box-sizing:border-box;}'+
 '#cw-worldbook-panel{min-width:0;max-width:100%;display:grid;gap:12px;text-align:start;width:100%;}'+
@@ -68,8 +69,7 @@ export function mountWorldbookPanel(host,{api,compatibility}){
         }
     }
     function setKey(k,values){
-        const json=values.some(v=>v===''||v.includes('\n')||v.includes('\r'));
-        keyModes[k]=json?'json':'lines';control(k).value=json?JSON.stringify(values,null,2):values.join('\n');
+        const encoded=encodeWorldKeywords(values);keyModes[k]=encoded.mode;control(k).value=encoded.text;
     }
     function fill(values){
         control('comment').value=values.comment??'';control('content').value=values.content??'';
@@ -78,10 +78,7 @@ export function mountWorldbookPanel(host,{api,compatibility}){
         q('[data-key-note]').textContent=modes.length?'含旧多行或空关键词的字段使用 JSON 字符串数组；其余每行一个关键词。':'每行一个关键词，保留逗号、正则及空格原文。';
     }
     function getKey(k){
-        const text=control(k).value;
-        if(keyModes[k]==='lines')return text.split(/\r?\n/).filter(x=>x!=='');
-        let value;try{value=JSON.parse(text);}catch{throw Error('旧多行关键词须为有效的 JSON 字符串数组。');}
-        if(!Array.isArray(value)||value.some(x=>typeof x!=='string'))throw Error('关键词必须是字符串数组。');return value;
+        return decodeWorldKeywords(control(k).value,keyModes[k]);
     }
     function showRow(){
         const item=draft?.action==='create'?null:row();form.hidden=!item&&!draft;

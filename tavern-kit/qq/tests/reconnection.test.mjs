@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -101,7 +102,7 @@ test('R3: concurrent service wake shares one flight, propagates identical failur
     async stopAll() {},
   };
   const coordinator = startQQServer({
-    runtime, port: 0,
+    runtime, port: await reserveFixturePort(),
     backend: { mode: 'external', transport: 'reverse', onebotUrl: 'ws://127.0.0.1:0/onebot/v11/ws' },
     workspaceFile: path.join(base, 'workspace.json'),
     monitorMs: 1000, sendPacing: false,

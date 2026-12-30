@@ -1,4 +1,5 @@
 // Synthetic loopback server for browser acceptance of real Frost panel + bridge + profile core.
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,7 +61,7 @@ const server=http.createServer(async(req,res)=>{
         return send(res,200,result);
     }catch(error){return send(res,error instanceof PersonaProfileError?error.status:500,{error:error instanceof PersonaProfileError?error.message:'fixture-failure'});}
 });
-server.listen(0,'127.0.0.1',()=>console.log(server.address().port));
+await bindFixtureLoopback(server);console.log(server.address().port);
 let cleaned=false;
 const cleanup=()=>{if(cleaned)return;cleaned=true;server.close();fs.rmSync(tmp,{recursive:true,force:true});};
 process.on('SIGINT',()=>{cleanup();process.exit();});process.on('SIGTERM',()=>{cleanup();process.exit();});

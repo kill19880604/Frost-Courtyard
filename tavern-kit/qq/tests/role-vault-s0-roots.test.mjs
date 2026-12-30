@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,7 +46,7 @@ async function serve(t,fixtures){
         req.user={profile:{handle:'synthetic-'+n},directories:fixtures[n].d};next();
     });
     app.use('/api/characters',(await import('../../../SillyTavern/src/endpoints/characters.js')).router);
-    const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close();});
+    const server=http.createServer(app);await bindFixtureLoopback(server);t.after(()=>{server.closeAllConnections();server.close();});
     return (idx,route,body,auth=true)=>fetch('http://127.0.0.1:'+server.address().port+'/api/characters/'+route,{method:'POST',headers:{'content-type':'application/json','x-qa-fixture':String(idx),...(auth?{'x-qa-csrf':'synthetic-authenticated'}:{})},body:JSON.stringify(body)});
 }
 test('actual role vault HTTP accepts only published five S0 junctions or ordinary original roots; wrong target and child junction rejected',async t=>{

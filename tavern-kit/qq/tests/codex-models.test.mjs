@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -143,7 +144,7 @@ test('models routes proxy Codex, mask DeepSeek keys, report overview, and manage
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ config: { manualFuse, groupEnabled: true }, codex: { tripped: manualFuse, fiveHourPct: 80, weeklyPct: 90 } }));
   });
-  await new Promise(resolve => mockGw.listen(0, '127.0.0.1', resolve));
+  await bindFixtureLoopback(mockGw);
   const gwPort = mockGw.address().port;
 
   try {
@@ -363,7 +364,7 @@ test('R5: Codex quota refresh failure marks cached & SSE-reconnect snapshots sta
     if (req.url === '/admin/state') return res.end(JSON.stringify({ authenticated: true, email: 'r5@example.com', baseUrl: 'http://127.0.0.1:9090/v1', quota }));
     return res.end(JSON.stringify(quota));
   });
-  await new Promise(resolve => mockGw.listen(0, '127.0.0.1', resolve));
+  await bindFixtureLoopback(mockGw);
   const gwPort = mockGw.address().port;
 
   try {

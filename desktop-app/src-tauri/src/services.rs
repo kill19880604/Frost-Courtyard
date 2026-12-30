@@ -390,6 +390,16 @@ fn bind_native_media_port(id:&str,mut fixed:Vec<String>,port:u16)->Result<Vec<St
     Ok(fixed)
 }
 fn native_workspace_url(port:u16,token:&str)->String{format!("http://127.0.0.1:{port}/native/#launch={token}")}
+// Keep explicit legacy and QA port overrides compatible with HTTP clients. The
+// non-privileged subset below is the union of WHATWG Fetch and Chromium's
+// blocked HTTP ports, including this project's locked Node/Undici runtime.
+// https://fetch.spec.whatwg.org/#port-blocking
+// https://github.com/chromium/chromium/blob/main/net/base/port_util.cc
+fn is_http_loopback_port_allowed(port: u16) -> bool {
+    port >= 1024 && !matches!(port, 1719 | 1720 | 1723 | 2049 | 3659 | 4045 |
+        4190 | 5060 | 5061 | 6000 | 6566 | 6665..=6669 | 6679 | 6697 | 10080)
+}
+
 fn env_port_override(key: &str) -> Result<Option<u16>, String> {
     let Ok(raw) = std::env::var(key) else { return Ok(None) };
     let trimmed = raw.trim();
@@ -401,6 +411,9 @@ fn env_port_override(key: &str) -> Result<Option<u16>, String> {
         .map_err(|_| format!("环境变量 {key} 端口无效：{trimmed}"))?;
     if parsed < 1024 {
         return Err(format!("环境变量 {key} 端口必须在 1024–65535 之间：{parsed}"));
+    }
+    if !is_http_loopback_port_allowed(parsed) {
+        return Err(format!("环境变量 {key} 指定的端口 {parsed} 被 HTTP 客户端限制；请选择其他本机端口。"));
     }
     Ok(Some(parsed))
 }
@@ -439,19 +452,57 @@ fn inspect_port(id: &str, port: u16, has_http_probe: bool) -> PortIdentity {
     PortIdentity::OccupiedOther
 }
 
-fn allocate_free_port(used: &HashSet<u16>) -> Result<u16, String> {
-    for _ in 0..16 {
-        let listener = TcpListener::bind(("127.0.0.1", 0))
-            .map_err(|e| format!("无法分配本机空闲端口：{e}"))?;
-        let port = listener
-            .local_addr()
-            .map_err(|e| format!("读取分配端口失败：{e}"))?
-            .port();
-        if !used.contains(&port) {
-            return Ok(port);
+const PRIVATE_PORT_FIRST: u16 = 49152;
+const PRIVATE_PORT_MASK: u32 = 0x3fff; // 16,384 IANA dynamic/private ports
+const PRIVATE_PORT_ATTEMPTS: u32 = 128;
+
+// The OS may be configured to allocate port 0 in a range containing HTTP
+// blocked ports. Explicitly bind a randomized set of private-range candidates
+// instead. An odd stride visits distinct candidates in this power-of-two range.
+fn private_loopback_candidates(seed: u64) -> impl Iterator<Item = u16> {
+    let start = (seed as u32) & PRIVATE_PORT_MASK;
+    let stride = (((seed >> 16) as u32) & PRIVATE_PORT_MASK) | 1;
+    (0..PRIVATE_PORT_ATTEMPTS).map(move |i| {
+        PRIVATE_PORT_FIRST + (((start + i * stride) & PRIVATE_PORT_MASK) as u16)
+    })
+}
+
+fn try_private_loopback_candidates<T>(
+    used: &HashSet<u16>,
+    candidates: impl IntoIterator<Item = u16>,
+    mut bind: impl FnMut(u16) -> std::io::Result<T>,
+) -> Result<T, String> {
+    for port in candidates.into_iter().take(PRIVATE_PORT_ATTEMPTS as usize) {
+        if port < PRIVATE_PORT_FIRST || !is_http_loopback_port_allowed(port) || used.contains(&port) {
+            continue;
+        }
+        match bind(port) {
+            Ok(listener) => return Ok(listener),
+            // Windows exclusions can report access denied instead of an address
+            // collision. Retry only these allocation failures, never other faults.
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied) => continue,
+            Err(e) => return Err(format!("无法绑定本机端口 {port}：{e}")),
         }
     }
-    Err("未能分配到不冲突的本机端口。".into())
+    Err("未能在本机动态私有端口范围内分配不冲突的端口，请检查本机端口占用或保留范围。".into())
+}
+
+fn bind_private_loopback(used: &HashSet<u16>) -> Result<TcpListener, String> {
+    // Randomized allocation, not a security credential. Native service identity
+    // still requires the separate same-run proof/token and owned-listener checks.
+    let mut hasher = RandomState::new().build_hasher();
+    hasher.write_u32(std::process::id());
+    try_private_loopback_candidates(used, private_loopback_candidates(hasher.finish()),
+        |port| TcpListener::bind(("127.0.0.1", port)))
+}
+
+fn allocate_free_port(used: &HashSet<u16>) -> Result<u16, String> {
+    let listener = bind_private_loopback(used)?;
+    let port = listener.local_addr()
+        .map_err(|e| format!("读取分配端口失败：{e}"))?.port();
+    // Child processes bind their own listeners: preserve the existing handoff
+    // window and verify their PID, exact loopback address, and same-run proof.
+    Ok(port)
 }
 
 pub struct ServiceManager {
@@ -764,7 +815,7 @@ impl ServiceManager {
         if existing > 0 {
             return Ok(existing);
         }
-        let listener = TcpListener::bind("127.0.0.1:0")
+        let listener = bind_private_loopback(&HashSet::new())
             .map_err(|e| format!("无法绑定内部监督端点：{e}"))?;
         let port = listener
             .local_addr()
@@ -2573,6 +2624,63 @@ mod tests {
     }
 
     #[test]
+    fn private_candidates_are_distinct_and_http_compatible() {
+        for seed in [0, 1, 0x8765_4321, u64::MAX] {
+            let ports: Vec<_> = private_loopback_candidates(seed).collect();
+            assert_eq!(ports.len(), PRIVATE_PORT_ATTEMPTS as usize);
+            assert!(ports.iter().all(|&port| port >= PRIVATE_PORT_FIRST && is_http_loopback_port_allowed(port)));
+            assert_eq!(ports.iter().copied().collect::<HashSet<_>>().len(), ports.len());
+        }
+    }
+
+    #[test]
+    fn private_candidates_skip_used_and_collisions_and_fail_closed() {
+        use std::io::{Error, ErrorKind};
+        let used = HashSet::from([50000]);
+        let mut attempted = Vec::new();
+        let selected = try_private_loopback_candidates(&used, [6667, 50000, 50001, 50002, 50003], |p| {
+            attempted.push(p);
+            match p {
+                50001 => Err(Error::from(ErrorKind::AddrInUse)),
+                50002 => Err(Error::from(ErrorKind::PermissionDenied)),
+                _ => Ok(p),
+            }
+        }).unwrap();
+        assert_eq!(selected, 50003);
+        assert_eq!(attempted, [50001, 50002, 50003]);
+
+        let mut count = 0;
+        assert!(try_private_loopback_candidates::<()>(&HashSet::new(), std::iter::repeat(50001), |_| {
+            count += 1;
+            Err(Error::from(ErrorKind::AddrInUse))
+        }).is_err());
+        assert_eq!(count, PRIVATE_PORT_ATTEMPTS);
+
+        let mut count = 0;
+        assert!(try_private_loopback_candidates::<()>(&HashSet::new(), [50001, 50002], |_| {
+            count += 1;
+            Err(Error::from(ErrorKind::InvalidInput))
+        }).is_err());
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn actual_private_listener_retains_exact_loopback_ownership() {
+        let busy = bind_private_loopback(&HashSet::new()).unwrap();
+        let busy_port = busy.local_addr().unwrap().port();
+        let listener = try_private_loopback_candidates(&HashSet::new(),
+            std::iter::once(busy_port).chain(private_loopback_candidates(0xa10b)),
+            |port| TcpListener::bind(("127.0.0.1", port))).unwrap();
+        let address = listener.local_addr().unwrap();
+        assert_eq!(address.ip(), std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        assert!(address.port() >= PRIVATE_PORT_FIRST);
+        assert_ne!(address.port(), busy_port);
+        assert_eq!(inspect_port("worker", address.port(), false), PortIdentity::OccupiedOther);
+        #[cfg(windows)]
+        assert!(owned_loopback_listener(address.port(), std::process::id()));
+    }
+
+    #[test]
     fn bind_first_detects_free_and_occupied_ports() {
         let blocker = TcpListener::bind("127.0.0.1:0").unwrap();
         let busy_port = blocker.local_addr().unwrap().port();
@@ -2582,6 +2690,7 @@ mod tests {
         used.insert(busy_port);
         let fallback = allocate_free_port(&used).unwrap();
         assert_ne!(fallback, busy_port);
+        assert!(fallback >= PRIVATE_PORT_FIRST);
         assert_eq!(inspect_port("worker", fallback, false), PortIdentity::Free);
         drop(blocker);
     }
@@ -2604,10 +2713,18 @@ mod tests {
     #[test]
     fn env_port_override_rejects_privileged_or_invalid_values() {
         let mut env=TestEnvironment::acquire();
-        env.set("TAVERN_TEST_BAD_PORT", "80");
-        assert!(env_port_override("TAVERN_TEST_BAD_PORT").is_err());
-        env.set("TAVERN_TEST_OK_PORT", "39100");
-        assert_eq!(env_port_override("TAVERN_TEST_OK_PORT").unwrap(), Some(39100));
+        for invalid in ["80", "0", "65536", "not-a-port", "1719", "1720", "1723", "2049", "3659",
+            "4045", "4190", "5060", "5061", "6000", "6566", "6665", "6666", "6667", "6668",
+            "6669", "6679", "6697", "10080"] {
+            env.set("TAVERN_TEST_BAD_PORT", invalid);
+            assert!(env_port_override("TAVERN_TEST_BAD_PORT").is_err(), "port {invalid}");
+        }
+        for valid in [8000, 8001, 8188, 9090, 9190, 9192, 9880, 28921, 39100, 49152, 65535] {
+            env.set("TAVERN_TEST_OK_PORT", valid.to_string());
+            assert_eq!(env_port_override("TAVERN_TEST_OK_PORT").unwrap(), Some(valid));
+        }
+        env.set("TAVERN_TEST_OK_PORT", " ");
+        assert_eq!(env_port_override("TAVERN_TEST_OK_PORT").unwrap(), None);
     }
 
     #[test]
@@ -2635,6 +2752,11 @@ mod tests {
         let mgr = Arc::new(ServiceManager::new().expect("ServiceManager"));
 
         let sup_port = mgr.start_supervisor_server().expect("start supervisor");
+        assert!(sup_port >= PRIVATE_PORT_FIRST);
+        assert_eq!(mgr.start_supervisor_server().unwrap(), sup_port);
+        assert_eq!(inspect_port("worker", sup_port, false), PortIdentity::OccupiedOther);
+        #[cfg(windows)]
+        assert!(owned_loopback_listener(sup_port, std::process::id()));
         // Missing token -> 403
         let unauth = local_http::request(sup_port, "GET", "/internal/services/status", None, None, 1000).unwrap();
         assert_eq!(unauth.status, 403);

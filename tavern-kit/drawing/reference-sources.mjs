@@ -1,51 +1,10 @@
 import { load as loadHtml } from 'cheerio';
 import { matchesArtworkTitle, planReferenceQuery, rankReferenceTags, toTag } from './reference-query.mjs';
-
-export const referenceSites = {
-  pixiv: { label: 'Pixiv', domain: 'pixiv.net', host: 'www.pixiv.net', focus: 'character illustration, official design, model sheet' },
-  danbooru: { label: 'Danbooru', domain: 'danbooru.donmai.us', host: 'danbooru.donmai.us', focus: 'tagged character design or full-body reference' },
-  safebooru: { label: 'Safebooru', domain: 'safebooru.org', host: 'safebooru.org', focus: 'general-audience character design or full-body reference' },
-  artstation: { label: 'ArtStation', domain: 'artstation.com', host: 'www.artstation.com', focus: 'character turnaround, costume and weapon design, model sheet, process work' },
-};
+import {referenceSites,artwork,referenceAsset} from './reference-site-contract.mjs';
+export {referenceSites,artwork,referenceAsset} from './reference-site-contract.mjs';
 
 const booru = site => site === 'danbooru' || site === 'safebooru';
 const unique = values => [...new Set(values.filter(Boolean))];
-
-function secureUrl(value) {
-  try {
-    const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password && !url.port) return url;
-  } catch {}
-}
-
-export function artwork(site, value) {
-  const url = secureUrl(value);
-  if (!url) return;
-  const host = url.hostname, route = url.pathname;
-  let id, publicHost = referenceSites[site]?.host;
-  if (site === 'pixiv' && /^(?:www\.)?pixiv\.net$/.test(host)) id = /\/artworks\/(\d+)\/?$/.exec(route)?.[1];
-  if (site === 'danbooru' && host === publicHost) id = /^\/posts\/(\d+)\/?$/.exec(route)?.[1];
-  if (site === 'safebooru' && host === publicHost && url.searchParams.get('page') === 'post' && url.searchParams.get('s') === 'view') {
-    id = /^\d+$/.test(url.searchParams.get('id') || '') ? url.searchParams.get('id') : undefined;
-  }
-  if (site === 'artstation' && /^(?:[a-z0-9-]+\.)?artstation\.com$/.test(host)) id = /^\/(?:artwork|projects)\/([a-z0-9_-]+)\/?$/i.exec(route)?.[1];
-  if (!id) return;
-  const canonical = site === 'safebooru' ? 'index.php?page=post&s=view&id=' + id
-    : (site === 'danbooru' ? 'posts/' : site === 'pixiv' ? 'artworks/' : 'artwork/') + id;
-  return { id, url: 'https://' + publicHost + '/' + canonical };
-}
-
-export function referenceAsset(site, value) {
-  const url = secureUrl(value);
-  if (!url) return;
-  const allow = {
-    pixiv: /^(?:i|i-f)\.pximg\.net$/,
-    danbooru: /^(?:cdn|danbooru)\.donmai\.us$/,
-    safebooru: /^(?:img\.)?safebooru\.org$/,
-    artstation: /^(?:cdn[a-z0-9]*|media-assets)\.artstation\.com$/,
-  };
-  if (allow[site]?.test(url.hostname) && /\.(?:png|jpe?g|webp)$/i.test(url.pathname)) return url.href;
-}
 
 export function nativeReferenceSearch(site, query, tags = []) {
   const value = encodeURIComponent(query);
@@ -56,10 +15,10 @@ export function nativeReferenceSearch(site, query, tags = []) {
   return 'https://safebooru.org/index.php?page=post&s=list&tags=' + encodeURIComponent(filters);
 }
 
-function booruInfo(site, row) {
+function booruInfo(site, row, strictPublic = false) {
   const id = String(row.id || '');
   if (!/^\d+$/.test(id)) return;
-  if (!['g', 's', 'safe', 'general'].includes(row.rating)) return;
+  if (!(strictPublic && site === 'danbooru' ? ['g', 'general'] : ['g', 's', 'safe', 'general']).includes(row.rating)) return;
   const tags = String(row.tag_string || row.tags || '').split(/\s+/).filter(Boolean);
   const url = site === 'danbooru' ? 'https://danbooru.donmai.us/posts/' + id : 'https://safebooru.org/index.php?page=post&s=view&id=' + id;
   const absolute = (value, base) => value ? new URL(value, base).href : undefined;
@@ -134,23 +93,34 @@ function extractEntityHints(results = [], workKeys = []) {
   };
 }
 
-export function createReferenceSources({ search, fetcher = fetch }) {
+export function createReferenceSources({ search, fetcher = fetch, strictPublic = false }) {
   const tagSearches = new Map();
   const entityCache = new Map();
   async function fetchPage(url, signal, { json = false, referer, timeout = 6500 } = {}) {
-    const res = await fetcher(url, { redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+    const res = await fetcher(url, { redirect: 'manual', ...(strictPublic && { credentials: 'omit' }), signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
       headers: { Accept: json ? 'application/json' : 'text/html,application/xhtml+xml',
         'User-Agent': 'CourtyardTavern/1.0 (local drawing reference finder)', ...(referer && { Referer: referer }) } });
     if (!res.ok) throw Error('网站返回 HTTP ' + res.status);
     if (Number(res.headers.get('content-length')) > 4_000_000) throw Error('站点页面过大。');
-    const body = await res.text();
+    let body;
+    if (strictPublic && res.body) {
+      const parts = []; let bytes = 0;
+      for await (const chunk of res.body) {
+        bytes += chunk.length;
+        if (bytes > 4_000_000) throw Error('站点页面过大。');
+        parts.push(Buffer.from(chunk));
+      }
+      body = new TextDecoder('utf-8').decode(Buffer.concat(parts));
+    } else body = await res.text();
     if (!json) return body;
     if (!body.trim()) return null;
     try { return JSON.parse(body); }
     catch { throw Error('网站返回的结果格式无法读取。'); }
   }
-  function tagRows(endpoint, params) {
+  function tagRows(endpoint, params, callerSignal) {
     const url = 'https://danbooru.donmai.us/' + endpoint + '.json?' + new URLSearchParams({ ...params, limit: '6' });
+    if (strictPublic) return fetchPage(url, callerSignal, { json: true, timeout: 8500 })
+      .then(result => Array.isArray(result) ? result : []);
     const old = tagSearches.get(url);
     if (old && old.expires > Date.now()) return old.rows;
     if (tagSearches.size >= 80) tagSearches.delete(tagSearches.keys().next().value);
@@ -160,15 +130,15 @@ export function createReferenceSources({ search, fetcher = fetch }) {
     tagSearches.set(url, { rows, expires: Date.now() + 15 * 60000 });
     return rows;
   }
-  async function characterTags(key) {
+  async function characterTags(key, signal) {
     const params = { 'search[category]': '4', 'search[order]': 'count' };
     const rows = await Promise.allSettled([key, key + '_(*)'].map(name =>
-      tagRows('tags', { ...params, 'search[name_matches]': name })));
+      tagRows('tags', { ...params, 'search[name_matches]': name }, signal)));
     if (rows.every(row => row.status === 'rejected')) throw rows[0].reason;
     return rows.flatMap(row => row.status === 'fulfilled' ? row.value : [])
       .map(row => row.name).filter(name => typeof name === 'string');
   }
-  const aliases = name => tagRows('wiki_pages', { 'search[other_names_match]': name });
+  const aliases = (name, signal) => tagRows('wiki_pages', { 'search[other_names_match]': name }, signal);
 
   async function resolveEntityViaExa(input, plan, signal) {
     if (typeof search?.exa?.search !== 'function') return null;
@@ -186,13 +156,13 @@ export function createReferenceSources({ search, fetcher = fetch }) {
       const hints = extractEntityHints(found?.results || [], plan.workKeys || []);
       let resolvedTag = '';
       for (const directTag of hints.directTags) {
-        const verified = await characterTags(directTag.replace(/_\([^)]*\)$/, '')).catch(() => []);
+        const verified = await characterTags(directTag.replace(/_\([^)]*\)$/, ''), signal).catch(() => []);
         if (verified.includes(directTag)) { resolvedTag = directTag; break; }
       }
       if (!resolvedTag) {
         for (const name of hints.englishNames.slice(0, 4)) {
           const key = toTag(name);
-          const variants = (await characterTags(key).catch(() => [])).filter(tag => tag === key || tag.startsWith(key + '_('));
+          const variants = (await characterTags(key, signal).catch(() => [])).filter(tag => tag === key || tag.startsWith(key + '_('));
           if (!variants.length) continue;
           const workMatch = (plan.workKeys || []).length && variants.find(tag => {
             const q = /_\(([^)]+)\)$/.exec(tag)?.[1]?.toLowerCase().replace(/[^a-z0-9]/g, '') || '';
@@ -226,7 +196,7 @@ export function createReferenceSources({ search, fetcher = fetch }) {
         ...(id ? { id } : { tags: requested.join(' '), limit: '60' }) });
     const data = await fetchPage(url, signal, { json: true, timeout: 8500 });
     const posts = Array.isArray(data) ? data : data?.post || [];
-    return posts.map(row => booruInfo(site, row)).filter(Boolean);
+    return posts.map(row => booruInfo(site, row, strictPublic)).filter(Boolean);
   }
   async function taggedWorks(site, plan, signal) {
     const hard = plan.tags, soft = plan.preferred.filter(tag => !hard.includes(tag));
@@ -248,7 +218,7 @@ export function createReferenceSources({ search, fetcher = fetch }) {
       }
     }
     await runPass('rating:g');
-    if (site === 'danbooru' && !out.size) {
+    if (!strictPublic && site === 'danbooru' && !out.size) {
       await runPass('rating:s');
     }
     if (!out.size && failure && !responded) throw failure;
@@ -258,27 +228,43 @@ export function createReferenceSources({ search, fetcher = fetch }) {
     if (booru(site)) return booruPosts(site, [], signal, page.id);
     if (site === 'artstation') {
       const project = await fetchPage('https://www.artstation.com/projects/' + page.id + '.json', signal, { json: true }).catch(() => null);
-      if (Array.isArray(project?.assets)) return project.assets.flatMap(asset => asset.image_url ? [{
+      if (Array.isArray(project?.assets) && (!strictPublic || project.adult_content === false && project.is_private !== true && project.is_published !== false))
+        return project.assets.flatMap(asset => asset.image_url && (!strictPublic || asset.adult_content !== true) ? [{
         url: page.url, title: unique([project.title, asset.title].filter(Boolean)).join(' · ') || title,
         artist: project.user?.full_name, file: asset.image_url,
         preview: asset.image_url,
       }] : []).slice(0, 6);
+      if (strictPublic) return [];
     }
     const html = await fetchPage(page.url, signal);
     const $ = loadHtml(html);
     const meta = name => $('meta[property="' + name + '"]').attr('content');
     if (/R-18|NSFW/i.test(meta('og:title') || '')) return [];
+    if (strictPublic) {
+      // A title alone cannot establish public all-ages availability. Only accept
+      // the exact requested work's explicit public safety metadata; no browser
+      // login, content-wall fallback or title-based guessing.
+      try {
+        const item = JSON.parse($('meta[name="preload-data"]').attr('content') || '{}').illust?.[page.id];
+        if (site !== 'pixiv' || !item || item.xRestrict !== 0 ||
+            !Object.hasOwn(item, 'xRestrict') || item.isPrivate === true || item.isMasked === true ||
+            item.isUnlisted === true || item.restrict > 0) return [];
+      } catch { return []; }
+    }
     const file = meta('og:image');
     return file ? [{ url: page.url, title: meta('og:title') || title, file, preview: file, thumbnailOnly: site === 'artstation' }] : [];
   }
   async function discover(site, input, signal, shared = {}) {
     const spec = referenceSites[site];
     const direct = input.url ? artwork(site, input.url) : null;
-    let plan = direct ? null : await planReferenceQuery(input, { aliases, characterTags }, signal);
-    if (!direct && !plan.character && (plan.unresolved || (CJK_RE.test(plan.query) && !plan.tags.length)) && typeof search?.exa?.search === 'function') {
+    const helpers = !strictPublic || shared.allowTagLookup ? {
+      aliases: name => aliases(name, signal), characterTags: name => characterTags(name, signal),
+    } : {};
+    let plan = direct ? null : await planReferenceQuery(input, helpers, signal);
+    if (!direct && (!strictPublic || shared.allowTagLookup) && !plan.character && (plan.unresolved || (CJK_RE.test(plan.query) && !plan.tags.length)) && typeof search?.exa?.search === 'function') {
       shared.resolved ??= resolveEntityViaExa(input, plan, signal);
       const resolved = await shared.resolved;
-      if (resolved) plan = await planReferenceQuery({ ...input, ...resolved }, { aliases, characterTags }, signal);
+      if (resolved) plan = await planReferenceQuery({ ...input, ...resolved }, helpers, signal);
     }
     const query = direct ? spec.label : booru(site) ? plan.tags.join(' ') : site === 'pixiv' ? plan.pixiv : plan.artTerms[0];
     let native = direct?.url || nativeReferenceSearch(site, query || input.query, plan?.tags);
@@ -311,7 +297,7 @@ export function createReferenceSources({ search, fetcher = fetch }) {
     let results = clean(rows), provider = booru(site) ? '站点公开接口' : direct ? '站点公开页面' : 'Exa';
     const incomplete = !booru(site) || sourceError || (site === 'danbooru' && !direct && plan.tags.length > 2);
     let terms = direct?.url || tried.join(' ｜ ') || query || plan?.preferred?.[0] || '';
-    if (!results.length && incomplete && input.chrome !== false) {
+    if (!strictPublic && !results.length && incomplete && input.chrome !== false) {
       provider = 'Chrome';
       const attempts = !direct && site === 'artstation' ? (input.automatic ? plan.artTerms.slice(0, 1) : plan.artTerms) : [query || input.query];
       for (const n of attempts) {
@@ -364,7 +350,7 @@ export function createReferenceSources({ search, fetcher = fetch }) {
     if (!query && !input.url) throw Error('请填写参考图搜索词或作品链接。');
     const selected = input.url ? sites.filter(site => artwork(site, input.url)) : sites;
     if (!selected.length) throw Error('请选择来源，或粘贴支持的网站作品链接。');
-    const shared = {};
+    const shared = {allowTagLookup:selected.includes('danbooru')};
     return Promise.all(selected.map(site => discover(site, { ...input, query: query || referenceSites[site].label }, signal, shared)));
   }
   return { find };

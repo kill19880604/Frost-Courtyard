@@ -8,7 +8,8 @@ export { filterCommands };
  * - Reuses existing navigation & tool callbacks; never bypasses send/delete/paid confirmation flows.
  * - Restores exact focus on Escape or close.
  */
-export function setupCommandPalette({ getCommands, getScope = () => 'chat' } = {}) {
+export function setupCommandPalette({ getCommands, getScope = () => 'chat', registerEscape = onLayerEscape,
+  canOpen = () => true, canExecute = () => true, onBlocked = () => {}, trapFocus = false } = {}) {
   const overlay = document.createElement('div');
   overlay.id = 'cw-cmd-palette';
   overlay.className = 'cw-cmd-overlay';
@@ -81,6 +82,7 @@ export function setupCommandPalette({ getCommands, getScope = () => 'chat' } = {
 
   function open() {
     if (isOpen) return;
+    if (!canOpen()) { onBlocked(); return; }
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     isOpen = true;
     overlay.hidden = false;
@@ -103,6 +105,7 @@ export function setupCommandPalette({ getCommands, getScope = () => 'chat' } = {
   function executeAt(idx) {
     const cmd = visibleCommands[idx];
     if (!cmd) return;
+    if (!canExecute(cmd)) { close({ restoreFocus: true }); onBlocked(); return; }
     close({ restoreFocus: false });
     try { void cmd.run?.(); } catch {}
   }
@@ -110,7 +113,10 @@ export function setupCommandPalette({ getCommands, getScope = () => 'chat' } = {
   input.addEventListener('input', () => { activeIndex = 0; renderList(); });
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'ArrowDown') {
+    if (trapFocus && event.key === 'Tab') {
+      // The search field is the only tab stop; Arrow/Enter operate the options.
+      event.preventDefault(); input.focus({ preventScroll: true });
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (visibleCommands.length) activeIndex = (activeIndex + 1) % visibleCommands.length;
       updateHighlight();
@@ -134,7 +140,10 @@ export function setupCommandPalette({ getCommands, getScope = () => 'chat' } = {
 
   // Global non-conflicting Ctrl+K / Meta+K trigger (strictly skips IME composition).
   window.addEventListener('keydown', event => {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.keyCode === 229 || trapFocus && event.defaultPrevented) return;
+    if (trapFocus && isOpen && event.key === 'Escape') {
+      event.preventDefault(); close({ restoreFocus: true }); return;
+    }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       if (isOpen) close({ restoreFocus: true });
@@ -142,7 +151,10 @@ export function setupCommandPalette({ getCommands, getScope = () => 'chat' } = {
     }
   });
 
-  onLayerEscape(95, () => {
+  if (trapFocus) document.addEventListener('focusin', event => {
+    if (isOpen && !overlay.contains(event.target)) input.focus({ preventScroll: true });
+  });
+  registerEscape(95, () => {
     if (!isOpen) return false;
     close({ restoreFocus: true });
     return true;

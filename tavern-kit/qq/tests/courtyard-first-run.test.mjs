@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
@@ -131,9 +133,8 @@ test('registered ST settings route: synthetic current profile on loopback, clear
         next();
     });
     app.use('/api/settings', router);
-    const server = await new Promise((resolve, reject) => {
-        const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); listener.once('error', reject);
-    });
+    const server = http.createServer(app);
+    await bindFixtureLoopback(server);
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
     const url = 'http://127.0.0.1:' + server.address().port + '/api/settings/courtyard-first-run';
     const send = overrides => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },

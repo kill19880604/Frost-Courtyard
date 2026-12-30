@@ -1,3 +1,5 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
+import http from 'node:http';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {createHash} from 'node:crypto';
 import {beginHistoryIndex} from '../../core/history-window.mjs';import {setConfigFilePath} from '../../../SillyTavern/src/util.js';
 import express from '../../../SillyTavern/node_modules/express/index.js';
@@ -18,7 +20,7 @@ test('authenticated legacy + Frost worldbook and history use the migrated Web/QQ
   fs.writeFileSync(path.join(ctx.groups,'901.json'),JSON.stringify({id:'901',name:'Fixture',chats:['Group'],chat_id:'Group',members:['Role.png']}));fs.writeFileSync(path.join(ctx.groupChats,'Group.jsonl'),raw);
  }
  const app=express();app.use(express.json(),(req,res,next)=>{const ch=req.get('x-qa-context');if(!Object.hasOwn(fixtures,ch))return res.sendStatus(403);req.user={profile:{handle:ch},directories:fixtures[ch].d};next();});app.use('/w',worlds);app.use('/c',chats);
- const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close();});
+ const server=http.createServer(app);await bindFixtureLoopback(server);t.after(()=>{server.closeAllConnections();server.close();});
  const post=(ch,route,data)=>fetch('http://127.0.0.1:'+server.address().port+route,{method:'POST',headers:{'content-type':'application/json','x-qa-context':ch},body:JSON.stringify(data)});
  for(const ch of ['Web','QQ']){const f=fixtures[ch],user={version:1,account:ch};assert.deepEqual((await(await post(ch,'/w/list',{})).json()).map(e=>e.file_id),['Fixture']);
   assert.equal((await(await post(ch,'/w/get',{name:'Fixture'})).json()).entries[0].content,ch+' 合成世界');assert.deepEqual((await(await post(ch,'/w/courtyard-world/list',user)).json()).books,['Fixture']);

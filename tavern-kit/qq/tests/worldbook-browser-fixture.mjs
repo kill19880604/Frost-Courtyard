@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -54,6 +55,6 @@ const server=http.createServer(async(req,res)=>{
         return send(res,404,{});
     }catch(error){return send(res,error instanceof WorldbookError?error.status:500,{error:error.code,message:error instanceof WorldbookError?error.message:'fixture failure'});}
 });
-server.listen(0,'127.0.0.1',()=>console.log(server.address().port));
+console.log(await bindFixtureLoopback(server));
 let cleaned=false;const cleanup=()=>{if(cleaned)return;cleaned=true;server.close();fs.rmSync(root,{recursive:true,force:true});};
 process.stdin.resume();process.stdin.on('data',()=>{cleanup();process.exit();});process.on('SIGINT',()=>{cleanup();process.exit();});process.on('SIGTERM',()=>{cleanup();process.exit();});process.on('exit',cleanup);

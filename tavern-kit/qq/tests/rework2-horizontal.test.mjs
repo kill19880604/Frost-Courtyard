@@ -1,3 +1,4 @@
+import {bindFixtureLoopback} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -669,7 +670,7 @@ test('X12 + X14: voice profile mutations serialize cleanly under concurrency and
       res.end(JSON.stringify({ detail: 'offline' }));
     }, 35);
   });
-  await new Promise(r => voiceMock.listen(0, '127.0.0.1', r));
+  await bindFixtureLoopback(voiceMock);
   const voicePort = voiceMock.address().port;
   try {
     const routes = createModelsAndProvidersRoutes({

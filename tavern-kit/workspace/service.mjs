@@ -36,6 +36,7 @@ function isInside(folder, file) {
 
 export function createWorkspaceService({
   root, json, publish, assertMediaIdle = () => {}, storeFile = path.join(root, 'tavern-kit/data/workspace.json'),
+  nativeBinding,
   webData = path.join(root, 'SillyTavern/data/default-user'), qqData = path.join(root, 'tavern-kit/qq/runtime/default-user'),
   getQQScopes = null,
   indexWorkers = parseWorkspaceWorkers(),
@@ -46,7 +47,7 @@ export function createWorkspaceService({
   const configuredWorkers = parseWorkspaceWorkers(String(indexWorkers), {
     allowBenchmark4: allowBenchmark4 || process.env.TAVERN_BENCHMARK_ALLOW_4 === '1',
   });
-  const store = new WorkspaceStore(storeFile);
+  const store = new WorkspaceStore(storeFile,{nativeBinding});
   const scanned = new Map();
   let indexing, indexed = false;
   const groupsByChat = new Map();

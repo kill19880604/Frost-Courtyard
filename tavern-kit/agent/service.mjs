@@ -34,8 +34,9 @@ export function createAgentService({
 }) {
   const pending = new Map();
   async function executeMedia(step, args, context, task, signal, phase) {
+    if(args.nativeReplay!==undefined&&(step!=='image'||context.channel!=='qq'||context.nativeMediaReplayApproved!==true))throw Error('本机 QQ 原配方重建未经核准。');
     const engine = step === 'speech' ? 'voice' : 'comfyui';
-    const profile = CHAT_IMAGES[args.mode || context.config?.imageMode || 'preview']?.engine;
+    const profile = step==='image'&&context.channel==='qq'&&context.nativeMediaReplayApproved===true&&args.nativeReplay?args.nativeReplay.engine:CHAT_IMAGES[args.mode || context.config?.imageMode || 'preview']?.engine;
     if (ensureEngine) {
       phase(engine === 'voice' ? '唤醒本机语音服务' : '唤醒本机绘图服务');
       await ensureEngine(engine, { signal });
@@ -212,6 +213,7 @@ export function createAgentService({
       throw Error(`不支持分步重试的步骤类型：${step}`);
     }
     const signal = AbortSignal.any([shutdown.signal, externalSignal || new AbortController().signal, AbortSignal.timeout(600000)]);
+    if(args.nativeReplay!==undefined&&(step!=='image'||context.channel!=='qq'||context.nativeMediaReplayApproved!==true))throw Error('本机 QQ 原配方重建未经核准。');
     const fakeRun = { id: stepKey || 'retry-' + Date.now() };
     let outputObserved = false;
     try {

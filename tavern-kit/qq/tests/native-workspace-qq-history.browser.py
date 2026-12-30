@@ -38,7 +38,7 @@ try:
    go('刷新 QQ 本机状态')
   expect(page.get_by_text('已连接 QQ 协调器报告的账号',exact=True)).to_be_visible();go('会话与角色绑定');page.locator('[data-qq-binding]').click()
   expect(page.get_by_label('模型连接')).to_have_value('work');expect(page.get_by_label('指定模型 ID（继承可留空）')).to_have_value('gpt-6.2-astra');expect(page.get_by_label('思考档位')).to_have_value('max')
-  page.get_by_label('会话显示名称').fill('修改了标签的Work群');go('保存会话绑定');expect(page.get_by_text('修改了标签的Work群 · 群聊 · 已暂停',exact=False)).to_be_visible()
+  page.get_by_label('会话显示名称').fill('修改了标签的Work群');go('保存会话绑定');go('确认接收方并保存');expect(page.get_by_text('修改了标签的Work群 · 群聊 · 已暂停',exact=False)).to_be_visible()
   state=cmd('binding-state');work=state['bindings'][0];assert work['source']=='work' and work['model']=='gpt-6.2-astra' and work['effort']=='max'
   page.locator('[data-qq-binding]').click();expect(page.get_by_label('模型连接')).to_have_value('work');expect(page.get_by_label('思考档位')).to_have_value('max');page.screenshot(path=str(OUT/'21-native-qq-saved-work.png'));go('放弃会话编辑')
   go('查看 修改了标签的Work群 的 QQ 历史');expect(page.get_by_text('旧群的历史回复',exact=True)).to_be_visible();assert cmd('snapshot')['sends']==0;assert cmd('snapshot')['workerStarts']==0

@@ -1,0 +1,37 @@
+/* Original reading/power-user values reapply to actual native DOM. The
+   previous unconfigured/default Native visual (50,1,10,2) remains identical. */
+.cw-native-appearance {border:1px solid var(--cw-hairline);border-radius:14px;padding:12px;display:grid;gap:10px;min-width:0;max-width:100%;margin:0;}
+.cw-native-appearance legend {font-weight:700;padding-inline:7px;}
+.cw-native-appearance-toggle {display:flex;min-height:44px;align-items:center;gap:10px;overflow-wrap:anywhere;}
+.cw-native-appearance-note {color:var(--cw-muted);font-size:13px;}
+.cw-native-appearance-example {border:1px solid var(--cw-hairline);justify-self:center;width:100%;}
+.cw-native-reading-custom {--cw-reading-width:clamp(300px,calc(900px + var(--sheldWidth,50vw) - 50vw),1400px);}
+.cw-native-reading-custom .cw-native-layout:has(.cw-native-message:not(.cw-native-appearance-example)) {max-width:max(1250px,calc(1250px + var(--sheldWidth,50vw) - 50vw));}
+.cw-native-reading-custom .cw-native-message {width:min(100%,var(--cw-reading-width));margin-inline:auto;}
+.cw-native-font-custom .cw-native-message {font-size:calc(15px * var(--fontScale,1));}
+.cw-native-font-custom [data-cw-composer] textarea {font-size:calc(15px * var(--fontScale,1));}
+/* Native base blur 20/22px at legacy neutral 10. Scale monotonically to
+   zero/30px with the original range; do not substitute old shader selectors. */
+.cw-native-material.cw-native-blur-custom {
+ --cw-glass-blur:blur(calc(min(var(--blurStrength,10),10) * 2px + max(var(--blurStrength,10) - 10,0) * .5px)) saturate(114%);
+ --cw-glass-raised-blur:blur(calc(min(var(--blurStrength,10),10) * 2.2px + max(var(--blurStrength,10) - 10,0) * .4px)) saturate(1.3);
+}
+.cw-native-material.cw-native-shadow-custom {
+ --cw-native-custom-shadow:0 3px 8px color-mix(in srgb,var(--cw-ink) calc(8.5% * var(--shadowWidth,2)),transparent),0 12px 38px color-mix(in srgb,var(--cw-ink) calc(5.5% * var(--shadowWidth,2)),transparent);
+ --cw-floating-shadow:0 22px 54px color-mix(in srgb,var(--cw-ink) calc(8% * var(--shadowWidth,2)),transparent),0 6px 16px color-mix(in srgb,var(--cw-accent) calc(6% * var(--shadowWidth,2)),transparent);
+}
+.cw-native-material.cw-native-shadow-custom :is(#courtyard-header,.cw-native-nav,.cw-native-main,.cw-native-card,[data-cw-composer],dialog.cw-confirm-overlay,.cw-native-appearance-example){
+ box-shadow:var(--cw-glass-edge),var(--cw-native-custom-shadow);
+}
+.cw-native-material.no-blur {--cw-glass-blur:none;--cw-glass-raised-blur:none;}
+.cw-native-material.no-blur :is(#courtyard-header,.cw-native-nav,[data-cw-composer],#cw-cmd-palette,.cw-cmd-overlay) {backdrop-filter:none;}
+.cw-native-material.no-blur :is(#courtyard-header,.cw-native-nav,[data-cw-composer]){background:var(--cw-native-sheet);}
+.cw-native-material.no-blur .cw-glass-glint {display:none;}
+.cw-native-material.reduced-motion :is(button,.cw-native-nav>.cw-nav-selection,.cw-native-provider-portrait,.cw-native-message,.cw-glass-glint){animation:none!important;transition:none!important;scroll-behavior:auto!important;}
+@media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce) {
+ .cw-native-material :is(#courtyard-header,.cw-native-nav,[data-cw-composer]){backdrop-filter:none;background:var(--cw-native-sheet);}
+}
+@media(forced-colors:active){
+ .cw-native-material.cw-native-shadow-custom :is(#courtyard-header,.cw-native-nav,.cw-native-main,.cw-native-card,[data-cw-composer],dialog.cw-confirm-overlay,.cw-native-appearance-example){box-shadow:none;}
+ .cw-native-material :is(#courtyard-header,.cw-native-nav,[data-cw-composer]){background:Canvas;backdrop-filter:none;border:1px solid CanvasText;}
+}

@@ -21,7 +21,7 @@ export function createNativeLoraSelection(mediaLink){
    for(const r of raw.items){
     if(!safe(r.name)||r.engineName!==undefined&&(typeof r.engineName!=='string'||r.engineName.replaceAll('\\','/')!==r.name)||names.has(r.name.toLowerCase())||!Array.isArray(r.compatibleEngines)||r.compatibleEngines.some(x=>typeof x!=='string'||x.length>80))throw Error('catalog identity');
     names.add(r.name.toLowerCase());
-    items.push({name:r.name,engineName:r.engineName||r.name,label:typeof r.label==='string'?r.label.slice(0,180):r.name,family:typeof r.family==='string'?r.family:'unknown',compatibleEngines:r.compatibleEngines,triggers:Array.isArray(r.triggers)?r.triggers.filter(v=>typeof v==='string'&&v.length<=200).slice(0,16):[],defaultStrength:Number.isFinite(r.defaultStrength)&&r.defaultStrength>=0&&r.defaultStrength<=2?r.defaultStrength:.8});
+    items.push({name:r.name,engineName:r.engineName||r.name,label:typeof r.label==='string'?r.label.slice(0,180):r.name,family:typeof r.family==='string'?r.family:'unknown',...(['character','style','concept'].includes(r.kind)?{kind:r.kind}:{}),compatibleEngines:r.compatibleEngines,triggers:Array.isArray(r.triggers)?r.triggers.filter(v=>typeof v==='string'&&v.length<=200).slice(0,16):[],defaultStrength:Number.isFinite(r.defaultStrength)&&r.defaultStrength>=0&&r.defaultStrength<=2?r.defaultStrength:.8});
    }
    cached={available:raw.available!==false,items,partial:raw.partial===true,errorCount:Number.isSafeInteger(raw.errorCount)?raw.errorCount:0,reason:typeof raw.reason==='string'?raw.reason.slice(0,300):raw.partial===true?'部分目录未读取，不会删除上次已有选择。':''};last=Date.now();return cached;
   }catch{return {available:false,items:[],partial:true,reason:'LoRA 目录暂时不可核验；原草稿选择没有改变。'};}

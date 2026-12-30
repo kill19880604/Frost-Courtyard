@@ -1,0 +1,24 @@
+/* Directly retained old Frost reference filter and candidate layout. */
+.cw-drawing-ref-search { margin-top: 8px; }
+.cw-drawing-ref-search summary { cursor: pointer; font-weight: 650; }
+.cw-drawing-ref-search > label, .cw-drawing-ref-tags, .cw-drawing-ref-search-actions { margin-top: 7px; }
+.cw-drawing-ref-sites { display: flex; gap: 4px 12px; flex-wrap: wrap; margin-top: 5px; }
+.cw-drawing-ref-sites .cw-check { display: inline-flex; }
+.cw-drawing-ref-tags > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-top: 6px; }
+.cw-drawing-ref-results:empty { display: none; }
+.cw-drawing-ref-results { max-height: min(52vh, 480px); overflow: auto; margin-top: 9px; }
+.cw-drawing-ref-results section { padding: 7px 2px 10px; border-top: 1px solid var(--cw-line); }
+.cw-drawing-ref-results section > div:first-child { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; }
+.cw-drawing-ref-results section > p { margin: 5px 0; }
+.cw-drawing-ref-candidates { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 10px; margin-top: 7px; }
+.cw-drawing-ref-candidates:empty { display: none; }
+.cw-drawing-ref-candidates article { display: grid; min-width: 0; gap: 5px; grid-template-rows: auto minmax(2.4em, 1fr) auto auto; }
+.cw-drawing-ref-thumb { display: grid; place-items: center; aspect-ratio: 4 / 5; overflow: hidden; background: var(--cw-wash); border-radius: 8px; }
+.cw-drawing-ref-terms { overflow-wrap: anywhere; }
+.cw-drawing-ref-meta { color: var(--cw-muted); font-size: var(--cw-type-note); line-height: 1.35; }
+.cw-drawing-ref-thumb img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.cw-drawing-ref-thumb > .cw-button { margin: 4px; }
+.cw-drawing-ref-candidates article > a { font-size: var(--cw-type-note); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cw-drawing-ref-status[data-error='true'] { color: #943748; }
+/* Native-only input sizing; no theme or body overrides. */
+.native-tools .native-reference-manual{min-width:0;border-top:1px solid var(--cw-line);padding-top:6px}.native-tools .native-reference-manual summary{cursor:pointer;font-weight:650}.native-tools .native-reference-manual .cw-drawing-ref-sites input[type=checkbox]{width:auto}.native-tools .native-reference-manual .cw-drawing-ref-thumb img{image-rendering:auto}.native-tools .native-reference-manual .cw-drawing-ref-results a{font-size:var(--cw-type-note,13px);color:var(--cw-accent);overflow-wrap:anywhere;text-underline-offset:3px}.native-tools .native-reference-manual .cw-drawing-ref-candidates button{min-height:44px}.native-tools .native-reference-manual .cw-drawing-ref-tags input{min-width:0}

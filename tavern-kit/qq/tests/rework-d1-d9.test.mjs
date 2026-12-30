@@ -1,3 +1,4 @@
+import {bindFixtureLoopback,reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -72,8 +73,7 @@ async function createQQIntegrationEnv(t, { receiptDelayMs = 0, existingDir = nul
       else reply();
     });
   });
-  mock.listen(0, '127.0.0.1');
-  await once(mock, 'listening');
+  await bindFixtureLoopback(mock);
 
   const acpCalls = [];
   let agyQuotaAllowed = agyAllowed;
@@ -133,7 +133,7 @@ async function createQQIntegrationEnv(t, { receiptDelayMs = 0, existingDir = nul
 
   const coordinator = startQQServer({
     runtime,
-    port: 0,
+    port: await reserveFixturePort(),
     backend: { mode: 'external', onebotUrl: `ws://127.0.0.1:${mock.address().port}/` },
     workspaceFile: path.join(base, 'workspace.json'),
     oneBotOptions: { retryMs: 20, timeoutMs: 700 },

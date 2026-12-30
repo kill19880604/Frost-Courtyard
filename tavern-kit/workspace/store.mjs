@@ -2,6 +2,7 @@ import { voiceName } from '../voice/profile.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import {isNativeBridgeStorageBinding} from './native-bridge-storage.mjs';
 
 export function mediaKey(channel, url) {
   let decoded;
@@ -18,7 +19,7 @@ export function validateScope(scope) {
 
 export function normalizePreset(input) {
   if (!String(input.name || '').trim() || !input.character) throw Error('请填写预设名称并选择角色。');
-  if (!['inherit', 'custom', 'deepseek', 'agy'].includes(input.source)) throw Error('预设模型连接无效。');
+  if (!['inherit', 'custom', 'deepseek', 'agy', 'work'].includes(input.source)) throw Error('预设模型连接无效。');
   if (!['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(input.effort || 'auto')) throw Error('预设思考强度无效。');
   const overrides = input.overrides && typeof input.overrides === 'object'
     ? Object.fromEntries(Object.entries(input.overrides).filter(([k, v]) => typeof k === 'string' && typeof v === 'boolean'))
@@ -30,8 +31,8 @@ export function normalizePreset(input) {
     source: input.source,
     model: String(input.model || '').slice(0, 120),
     effort: String(input.effort || 'auto').slice(0, 16),
-    imageMode: input.imageMode === 'quality' ? 'quality' : 'preview',
-    voiceMode: input.voiceMode === 'quality' ? 'quality' : 'preview',
+    imageMode: input.imageMode === 'off' ? 'off' : input.imageMode === 'quality' ? 'quality' : 'preview',
+    voiceMode: input.voiceMode === 'off' ? 'off' : input.voiceMode === 'quality' ? 'quality' : 'preview',
     voiceName,
     voiceSpeed: Math.max(.5, Math.min(2, Number(input.voiceSpeed) || 1)),
     webSearch: input.webSearch === true,
@@ -45,9 +46,14 @@ export function normalizePreset(input) {
 }
 
 export class WorkspaceStore {
-  constructor(file) {
+  constructor(file, {nativeBinding} = {}) {
     this.file = file;
-    this.data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { version: 1, memories: {}, presets: [], media: [] };
+    if(nativeBinding!==undefined&&!isNativeBridgeStorageBinding(nativeBinding))throw Error('Invalid native Bridge storage binding.');
+    Object.defineProperty(this,'nativeBinding',{value:nativeBinding,enumerable:false});
+    const initial=nativeBinding?.observe('workspace',file);
+    this.data = (nativeBinding?initial!=='missing':fs.existsSync(file)) ? JSON.parse(nativeBinding?nativeBinding.read('workspace',file,initial):fs.readFileSync(file,'utf8')) : { version: 1, memories: {}, presets: [], media: [] };
+    if(nativeBinding&&nativeBinding.observe('workspace',file)!==initial)throw Object.assign(Error('Bridge 原位记忆文件在初始化时变化。'),{status:403,code:'native-memory-docs'});
+    this._nativeStorageStamp=initial;
     this.data.memories ??= {};
     this.data.memoryHistory ??= {};
     this.data.presets ??= [];
@@ -64,6 +70,11 @@ export class WorkspaceStore {
     for (const item of this.data.media) {
       if (item?.id) this.mediaById.set(item.id, item);
     }
+  }
+
+  assertNativeFile() {
+    if(!this.nativeBinding||this.nativeBinding.observe('workspace',this.file)!==this._nativeStorageStamp)throw Object.assign(Error('Bridge 原位记忆文件身份已变化，请重新启动核对。'),{status:403,statusCode:403,code:'native-memory-docs'});
+    return true;
   }
 
   findMedia(id) {
@@ -89,16 +100,27 @@ export class WorkspaceStore {
     });
   }
 
-  async _writeAtomic(snapshot) {
+  async _writeAtomic(snapshot, assertCurrent) {
+    if(this.nativeBinding){const scopeGuard=assertCurrent;assertCurrent=()=>{this.assertNativeFile();scopeGuard?.();};}
     const text = JSON.stringify(snapshot);
     const dir = path.dirname(this.file);
-    await fs.promises.mkdir(dir, { recursive: true });
+    // A guarded native write already requires a canonical ordinary Bridge
+    // directory. Do not create a replacement or follow a changed parent.
+    let ownedDir=null;const sameDirectory=()=>{try{const s=fs.lstatSync(dir,{bigint:true});return !!ownedDir&&s.isDirectory()&&!s.isSymbolicLink()&&s.dev===ownedDir.dev&&s.ino===ownedDir.ino&&fs.realpathSync.native(dir)===ownedDir.real;}catch{return false;}};
+    if(assertCurrent){assertCurrent();const s=fs.lstatSync(dir,{bigint:true});ownedDir={dev:s.dev,ino:s.ino,real:fs.realpathSync.native(dir)};}
+    else await fs.promises.mkdir(dir, { recursive: true });
     const tmpFile = `${this.file}.${process.pid}.${++this._txSeq}.tmp`;
+    let ownedTemp=null;const isOwnedTemp=()=>{const s=fs.lstatSync(tmpFile,{throwIfNoEntry:false,bigint:true});return !!ownedTemp&&s?.isFile()&&!s.isSymbolicLink()&&s.nlink===1n&&s.dev===ownedTemp.dev&&s.ino===ownedTemp.ino;};
     try {
-      await fs.promises.writeFile(tmpFile, text, 'utf8');
+      if(assertCurrent){assertCurrent();if(!sameDirectory())throw Error('本机记忆数据目录已变化。');const fd=fs.openSync(tmpFile,'wx');try{ownedTemp=fs.fstatSync(fd,{bigint:true});fs.writeFileSync(fd,text,'utf8');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+      else await fs.promises.writeFile(tmpFile, text, 'utf8');
       for (let attempt = 0; ; attempt++) {
         try {
-          await fs.promises.rename(tmpFile, this.file);
+          // Owned native scopes must still belong to the selected account and
+          // binding at publication, not merely before the serialized queue.
+          // No in-process account switch can interleave guard + atomic rename.
+          if (assertCurrent) { assertCurrent(); if(!sameDirectory()||!isOwnedTemp())throw Error('本机记忆数据目录已变化。');fs.renameSync(tmpFile, this.file);if(this.nativeBinding)this._nativeStorageStamp=this.nativeBinding.observe('workspace',this.file); }
+          else await fs.promises.rename(tmpFile, this.file);
           return;
         } catch (err) {
           if (attempt < 3 && (err?.code === 'EPERM' || err?.code === 'EBUSY')) {
@@ -109,7 +131,8 @@ export class WorkspaceStore {
         }
       }
     } catch (err) {
-      await fs.promises.unlink(tmpFile).catch(() => {});
+      if(!assertCurrent)await fs.promises.unlink(tmpFile).catch(() => {});
+      else if(sameDirectory()){try{if(isOwnedTemp())fs.unlinkSync(tmpFile);}catch{/* preserve uncertain staged data */}}
       throw err;
     }
   }
@@ -127,7 +150,7 @@ export class WorkspaceStore {
       const outcome = await mutator(current, this.mediaById);
       if (!outcome || outcome.skip) return outcome?.result;
       const nextData = outcome.nextData ?? current;
-      await this._writeAtomic(nextData);
+      await this._writeAtomic(nextData, outcome.assertCurrent);
       this.data = nextData;
       if (outcome.nextMediaById) {
         this.mediaById = outcome.nextMediaById;
@@ -187,7 +210,7 @@ export class WorkspaceStore {
     });
   }
 
-  async setMemory(scope, input) {
+  async setMemory(scope, input, { assertScope } = {}) {
     validateScope(scope);
     if (!Array.isArray(input?.facts) || input.facts.length > 40) {
       throw Error('每个会话最多保留 40 条固定记忆。');
@@ -209,6 +232,7 @@ export class WorkspaceStore {
     });
     const incomingFacts = input.facts.map(normalizeFact).filter(f => f.text);
     return this.commit(current => {
+      assertScope?.();
       const previous = current.memories[scope] || { revision: 0, facts: [] };
       if (input.revision !== previous.revision) {
         throw Error('这份记忆已在其他页面修改，请重新载入后保存。');
@@ -251,14 +275,15 @@ export class WorkspaceStore {
         memories: { ...current.memories, [scope]: memory },
         memoryHistory: historyMap,
       };
-      return { nextData, result: memory };
+      return { nextData, result: memory, assertCurrent: assertScope };
     });
   }
 
-  async restoreMemoryVersion(scope, targetRevision, expectedRevision) {
+  async restoreMemoryVersion(scope, targetRevision, expectedRevision, { assertScope } = {}) {
     validateScope(scope);
     const targetRev = Number(targetRevision);
     return this.commit(current => {
+      assertScope?.();
       const previous = current.memories[scope] || { revision: 0, facts: [] };
       if (expectedRevision !== undefined && expectedRevision !== previous.revision) {
         throw Error('这份记忆已在其他页面修改，请重新载入后再恢复历史版本。');
@@ -284,6 +309,7 @@ export class WorkspaceStore {
           memoryHistory: { ...(current.memoryHistory || {}), [scope]: nextHistory.slice(-15) },
         },
         result: memory,
+        assertCurrent: assertScope,
       };
     });
   }

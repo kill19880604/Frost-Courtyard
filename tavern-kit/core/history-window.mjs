@@ -7,6 +7,12 @@ import {createHash} from 'node:crypto';
 const STRIDE=32, MAX_ROWS=1_000_000, MAX_WINDOW=3*1024*1024, CACHE_SIZE=48;
 const cache=new Map();
 const fail=(status,code,message)=>Object.assign(Error(message),{status,code});
+// Voice eligibility is deliberately independent of swipe/edit eligibility: a
+// readable assistant reply can carry attachments, reasoning or tool metadata.
+const voiceEligible=row=>typeof row?.mes==='string'&&Boolean(row.mes.trim())&&row.is_system!==true&&typeof row.is_user==='boolean';
+// Preserve the original global last-reply choice: skip media-only/tool media
+// turns as well as non-assistant rows. Explicit per-message speech is separate.
+const latestVoiceEligible=row=>voiceEligible(row)&&row.is_user===false&&!row.extra?.media?.length;
 const stale=()=>fail(409,'HISTORY_CHANGED','这份记录已更新，请刷新列表后再预览。');
 const key=s=>s&&s.isFile()&&s.ino!==0n?[s.dev,s.ino,s.size,s.ctimeNs,s.mtimeNs].join(':'):null;
 const observed=(p)=>key(fs.statSync(p,{bigint:true}));
@@ -57,9 +63,58 @@ export function openHistoryWindow(p,{limit=24}={}){
 export function readHistoryWindow(p,options={}){
     return windowAt(p,options,false);
 }
-async function windowAt(p,{revision,end,limit=24,includeMediaRefs=false},opening){
-    if((!opening&&!/^[0-9a-f]{64}$/.test(revision||''))||!Number.isInteger(limit)||limit<1||limit>32||end!==undefined&&(!Number.isSafeInteger(end)||end<0))throw fail(400,'HISTORY_CURSOR','预览位置无效。');
+// The explicit adjacent-message voice action uses the very same bounded index
+// and pinned file descriptor as the history view, not the 500-char preview.
+export async function readHistoryMessageForVoice(p,{revision,line}={}){
+    if(!Number.isSafeInteger(line)||line<1)throw fail(400,'HISTORY_CURSOR','朗读消息位置无效。');
+    const r=await windowAt(p,{revision,end:line,limit:1,voiceTextOnly:true},false),row=r.rows[0];
+    if(!row||row.number!==line)throw fail(404,'HISTORY_VOICE','没有该条可朗读的原消息。');
+    return {revision:r.revision,line,...row.voice};
+}
+// Parent navigation needs only the pinned first JSONL row, not old message text.
+export async function readHistoryHeader(p,{revision}={}){
+    if(!/^[0-9a-f]{64}$/.test(revision||''))throw fail(400,'HISTORY_CURSOR','需要已核定的会话版本。');
+    assertHistoryPath(p);const fh=await fs.promises.open(p,'r');
+    try{const {index}=await getIndex(p,fh);if(index.revision!==revision)throw stale();const max=Math.min(index.size,MAX_WINDOW),chunks=[];let n=0,ended=false;
+        while(n<max&&!ended){const b=Buffer.alloc(Math.min(4096,max-n)),r=await fh.read(b,0,b.length,n);if(!r.bytesRead)throw stale();n+=r.bytesRead;const part=b.subarray(0,r.bytesRead),at=part.indexOf(10);if(at!==-1){chunks.push(part.subarray(0,at));ended=true;}else chunks.push(part);}
+        if(!ended&&n<index.size)throw fail(413,'HISTORY_LARGE_LINE','会话头过长，未读取父聊天。');if(index.key!==fdKey(fh.fd)||index.key!==observed(p))throw stale();
+        let header;try{header=JSON.parse(Buffer.concat(chunks).toString('utf8').replace(/^\ufeff/,''));}catch{throw fail(422,'HISTORY_HEADER','会话头不是可核验的原始资料。');}return {revision,header};
+    }finally{await fh.close();}
+}
+// The palette can address the last reply even if it is not displayed in the
+// current page. Reuse the current revision's checkpoint index and read backwards
+// only until that reply, never returning older message text to the browser.
+export async function readLatestHistoryAssistantForVoice(p,{revision}={}){
+    if(!/^[0-9a-f]{64}$/.test(revision||''))throw fail(400,'HISTORY_CURSOR','朗读最近回复缺少原历史版本。');
+    assertHistoryPath(p);
+    const fh=await fs.promises.open(p,'r');
+    try{
+        const {index,coldBytes}=await getIndex(p,fh);
+        if(index.revision!==revision)throw stale();
+        const checked=()=>{if(index.key!==fdKey(fh.fd)||index.key!==observed(p))throw stale();};
+        let lookupBytes=0;
+        if(Object.hasOwn(index,'latestVoiceLine')){checked();return {revision,line:index.latestVoiceLine,lookupBytes,coldBytes};}
+        let end=Math.max(0,index.lines-1),latest=null;
+        while(end>0&&latest===null){
+            const block=Math.floor(end/STRIDE),first=Math.max(1,block*STRIDE),pos=index.starts[block]??index.size;
+            const endPos=index.starts[block+1]??index.size,wanted=endPos-pos;
+            if(wanted>MAX_WINDOW)throw fail(413,'HISTORY_LARGE_LINE','最近回复检索遇到超过预览上限的消息，未选择更早的错误回复。');
+            const raw=Buffer.alloc(wanted);let n=0;
+            while(n<wanted){const part=await fh.read(raw,n,wanted-n,pos+n);if(!part.bytesRead)throw stale();n+=part.bytesRead;}
+            lookupBytes+=n;checked();const records=raw.toString('utf8').split('\n');
+            for(let line=end;line>=first;line--){let row;try{row=JSON.parse(records[line-block*STRIDE]);}catch{}
+                if(latestVoiceEligible(row)){latest=line;break;}}
+            end=first-1;
+        }
+        checked();index.latestVoiceLine=latest;return {revision,line:latest,lookupBytes,coldBytes};
+    }finally{await fh.close();}
+}
+function assertHistoryPath(p){
     if(fs.lstatSync(p).isSymbolicLink()||fs.realpathSync.native(p).toLowerCase()!==path.resolve(fs.realpathSync.native(path.dirname(p)),path.basename(p)).toLowerCase())throw fail(400,'HISTORY_PATH','不读取外部链接。');
+}
+async function windowAt(p,{revision,end,limit=24,includeMediaRefs=false,voiceTextOnly=false},opening){
+    if((!opening&&!/^[0-9a-f]{64}$/.test(revision||''))||!Number.isInteger(limit)||limit<1||limit>32||end!==undefined&&(!Number.isSafeInteger(end)||end<0))throw fail(400,'HISTORY_CURSOR','预览位置无效。');
+    assertHistoryPath(p);
     const fh=await fs.promises.open(p,'r');
     try{
         const {index,coldBytes}=await getIndex(p,fh);
@@ -75,14 +130,25 @@ async function windowAt(p,{revision,end,limit=24,includeMediaRefs=false},opening
         const raw=Buffer.alloc(wanted);let n=0;
         while(n<wanted){const part=await fh.read(raw,n,wanted-n,pos+n);if(!part.bytesRead)throw stale();n+=part.bytesRead;}
         if(index.key!==fdKey(fh.fd)||index.key!==observed(p))throw stale();
-        const records=raw.toString('utf8').split('\n'),rows=[];
+        const records=raw.toString('utf8').split('\n'),rows=[];let latestVoiceLine=null;
         for(let line=firstLine;line<afterLine;line++){
             const x=records[line-block*STRIDE];
             let v;try{v=JSON.parse(x);}catch{}
+            if(!voiceTextOnly&&until===total&&latestVoiceEligible(v))latestVoiceLine=line;
             const msg=typeof v?.mes==='string'?v.mes:null;
+            if(voiceTextOnly){if(!voiceEligible(v))throw fail(422,'HISTORY_VOICE','该条原记录没有可朗读正文。');
+                let text=msg.slice(0,3000);if(/[\uD800-\uDBFF]$/.test(text))text=text.slice(0,-1);
+                rows.push({number:line,voice:{text,originalLength:msg.length,truncated:text.length<msg.length}});continue;}
             const attachments=includeMediaRefs?historyMediaRefs(v):describeHistoryMedia(v);
-            rows.push({...(attachments.length?{attachments}:{}),number:line,name:typeof v?.name==='string'?v.name.slice(0,96):'',mes:msg===null?'（这行没有可安全预览的消息正文）':msg.slice(0,500),shortened:msg!==null&&msg.length>500});
+            const plainExtra=e=>!e||typeof e==='object'&&!Array.isArray(e)&&e.display_text===undefined&&!e.media?.length&&!e.image&&!e.audio&&!e.attachments?.length&&!e.reasoning&&!e.tool_invocations;
+              const plain=msg!==null&&msg.length<=100000&&v?.is_system!==true&&typeof v?.is_user==='boolean'&&plainExtra(v.extra);
+              const state=v?.swipes===undefined&&v?.swipe_id===undefined?null:Array.isArray(v.swipes)&&v.swipes.length>0&&v.swipes.length<=100&&v.swipes.every(x=>typeof x==='string'&&x.length<=100000)&&Number.isInteger(v.swipe_id)&&v.swipe_id>=0&&v.swipe_id<v.swipes.length&&v.swipes[v.swipe_id]===msg?{total:v.swipes.length,index:v.swipe_id}:false;
+              const candidate=plain&&v.is_user===false&&(state===null||state&&plainExtra(v.swipe_info?.[state.index]?.extra))?state??{total:1,index:0}:null;
+              const speaker=v?.extra?.frost_native_group?.roleId??v?.original_avatar;
+              const readableVoice=voiceEligible(v);
+              rows.push({...(attachments.length?{attachments}:{}),number:line,name:typeof v?.name==='string'?v.name.slice(0,96):'',mes:msg===null?'（这行没有可安全预览的消息正文）':msg.slice(0,500),shortened:msg!==null&&msg.length>500,isUser:v?.is_user===true,voiceEligible:readableVoice,voiceAssistant:readableVoice&&v.is_user===false,plainInput:plain&&v.is_user===true&&state===null,...(candidate?{candidate}:{}),...(typeof speaker==='string'&&speaker.length<=128&&speaker.toLowerCase().endsWith('.png')&&!/[\\/:*?"<>|\x00-\x1f]/.test(speaker)?{speakerId:speaker}:{})});
         }
+        if(!voiceTextOnly&&until===total&&(latestVoiceLine!==null||start===0))index.latestVoiceLine=latestVoiceLine;
         return {revision:index.revision,total,start,end:until,rows,windowBytes:wanted,coldBytes};
     }finally{await fh.close();}
 }

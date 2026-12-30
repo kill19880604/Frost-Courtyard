@@ -1,6 +1,7 @@
 // QA fixture: production bus + actual browser SDK. Loopback-local, authenticated synthetic control only.
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomBytes} from 'node:crypto';import {EventEmitter} from 'node:events';
 import {createEventBus} from '../tavern-kit/core/event-bus.mjs';
+import {bindLocalLoopback} from '../tavern-kit/adapters/local-loopback-listener.mjs';
 const src=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../extensions/courtyard-workspace'),secret=randomBytes(16).toString('hex');
 let generation=1,bus=make(),active=null,ids=[],resync=0;
 function make(){return createEventBus({instanceId:'run'+generation,maxReplay:4,maxClientFrames:3,maxClientBytes:4096});}
@@ -31,5 +32,5 @@ const server=http.createServer((req,res)=>{
  }
  res.writeHead(404).end();
 });
-server.listen(0,'127.0.0.1',()=>console.log(JSON.stringify({port:server.address().port,secret})));
+const port=await bindLocalLoopback(server);console.log(JSON.stringify({port,secret}));
 process.stdin.resume();process.stdin.on('end',()=>{bus.closeAll();server.closeAllConnections();server.close();});

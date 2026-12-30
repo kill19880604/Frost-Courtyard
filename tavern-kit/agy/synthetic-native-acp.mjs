@@ -1,7 +1,7 @@
 // ACP protocol fixture strictly selected only in the sealed local synthetic profile.
 // Does not launch a process, contact a third party, or read authentic credentials.
 import net from 'node:net';
-import {once} from 'node:events';
+import {once} from 'node:events';import {bindLocalLoopback} from '../adapters/local-loopback-listener.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 const ack='合成 ACP 对话确认（无真实模型请求）。';
 export function createSyntheticAcpTransport(){
@@ -24,7 +24,7 @@ export function createSyntheticAcpTransport(){
      else throw Error('unsupported');
     }
    }catch{socket.destroy();}});
-  });peer.listen(0,'127.0.0.1');await once(peer,'listening');port=peer.address().port;})();
+  });port=await bindLocalLoopback(peer);})();
  }
  function check(signal){cancel.signal.throwIfAborted();signal?.throwIfAborted();}
  async function read(s){while(!s.pending.includes('\n')){const x=await s.rows.next();if(x.done)throw Error('合成 ACP 回执不完整。');s.pending+=String(x.value);if(s.pending.length>20*1024*1024)throw Error('合成 ACP 超限。');}

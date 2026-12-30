@@ -76,7 +76,7 @@ test('cross-process directory writer lock refuses live competing writer, no sile
 test('write failure, corrupt/ambiguous targeted properties and invalid patches keep originals unchanged',t=>{
     const a=fixture(t).a,s=a.read(),fail=createWorldbookRepository({directory:a.dir,write(){throw Error('disk denied')}});
     assert.throws(()=>fail.patch('用户世界书',s.revision,edit(s,{content:'x'})),/disk denied/);assert.equal(a.bytes(),raw);
-    assert.throws(()=>a.write(edit(s,{groupWeight:200})),/只能修改/);
+    assert.throws(()=>a.write(edit(s,{groupWeight:0})),/只能修改/);
     fs.writeFileSync(a.file,raw.replace('"comment":"初始"','"comment":"初始","comment":"repeat"'));
     const dup=a.read();assert.equal(dup.entries[0].editable,false);const before=a.bytes();
     assert.throws(()=>a.write(edit(dup,{content:'x'})),/无法无损编辑/);assert.equal(a.bytes(),before);
@@ -148,4 +148,27 @@ return{rememberWorldOrigin,worldOrigin,_save,worldRevisions};
     fresh.data.entries[2].comment='合法新编辑';await api._save('用户世界书',{data:structuredClone(fresh.data),origin:fresh.data});
     assert.equal(a.repo.read('用户世界书').data.entries[2].comment,'合法新编辑');
     const result=a.repo.read('用户世界书');assert.deepEqual(a.repo.read('用户世界书',{ifRevision:result.revision}),{revision:result.revision,notModified:true});
+});
+
+test('new world book, advanced entry controls and legacy mirror feed actual frozen AND/NOT and preserve opaque raw bytes',async t=>{
+ const {a,b}=fixture(t),other=b.bytes();
+ const created=a.service('create',{version:1,account:'a',name:'独立新世界书'});assert.equal(created.state,'created');assert.equal(created.nextId,0);assert.deepEqual(created.entries,[]);
+ const output=path.join(a.dir,'独立新世界书.json');assert.equal(fs.readFileSync(output,'utf8'),'{"entries":{}}\n');
+ assert.throws(()=>a.service('create',{version:1,account:'a',name:'独立新世界书'}),/已被其他窗口更新/);assert.throws(()=>a.service('create',{version:1,account:'a',name:'../b/非法'}),{code:'invalid-world-name'});assert.throws(()=>a.service('create',{version:1,account:'b',name:'跨账号'}),/账号已改变/);
+ const advanced={constant:false,selective:true,selectiveLogic:3,order:15,position:4,depth:2,role:1,ignoreBudget:false,excludeRecursion:true,preventRecursion:true,delayUntilRecursion:0,probability:100,useProbability:true,scanDepth:6,sticky:null,cooldown:null,delay:null};
+ const e=a.service('write',{version:1,account:'a',name:created.name,revision:created.revision,action:'create',id:0,patch:{content:'实际 AND 内容',key:['主词'],keysecondary:['甲','乙'],...advanced}});assert.deepEqual(Object.fromEntries(Object.keys(advanced).map(k=>[k,e.entries[0].advancedValues[k]])),advanced);
+ async function scan(text){const loaded=loadBoundWorldbookEntries(a.repo,{primary:created.name});return evaluateFrozenWorldInfo({scope:{channel:'web',conversationId:'synthetic',accountId:'a'},modelId:'fixture',conversation:[text],sortedEntries:loaded.entries,maxContext:8192,options:{budgetPercent:80},countTokens:async x=>Math.ceil(x.length/4),substituteParams:x=>x,rng:()=>0});}
+ assert.deepEqual((await scan('主词 甲')).activeIds,[]);const yes=await scan('主词 甲 乙');assert.equal(yes.activeIds.length,1);assert.ok(JSON.stringify(yes).includes('实际 AND 内容'));
+ const edited=a.service('write',{version:1,account:'a',name:created.name,revision:e.revision,action:'edit',id:0,patch:{selectiveLogic:2}});assert.equal((await scan('主词')).activeIds.length,1);assert.deepEqual((await scan('主词 甲')).activeIds,[]);assert.throws(()=>a.service('write',{version:1,account:'a',name:created.name,revision:e.revision,action:'edit',id:0,patch:{constant:true}}),/其他窗口/);
+ const source=a.read();const changed=a.write(edit(source,{...advanced,constant:true,sticky:2,cooldown:3,delay:4}));const book=a.repo.read('用户世界书').data,mirror=book.originalData.entries.find(x=>x.id===2);assert.equal(mirror.constant,true);assert.equal(mirror.selectiveLogic,3);assert.equal(mirror.extensions.selectiveLogic,3);assert.equal(mirror.insertion_order,15);assert.equal(mirror.extensions.position,4);assert.equal(mirror.extensions.depth,2);assert.equal(mirror.extensions.role,1);assert.equal(mirror.extensions.exclude_recursion,true);assert.equal(mirror.extensions.sticky,2);assert.equal(mirror.extensions.cooldown,3);assert.equal(mirror.extensions.delay,4);assert.match(a.bytes(),/98765432109876543210/);assert.match(a.bytes(),/'?"repeat":1, "repeat":2/);assert.match(a.bytes(),/55555555555555555555555/);assert.equal(changed.entries[0].advancedValues.constant,true);assert.equal(b.bytes(),other);assert.equal(a.repo.inspect(created.name).revision,edited.revision);
+});
+test('original advanced field choices reopen with exact nullable states, user-selected role/tag IDs, position and mirror values',t=>{
+ const {a,b}=fixture(t),before=a.read(),other=b.bytes();
+ const patch={group:'互斥 A, 互斥 B',groupOverride:true,groupWeight:357,caseSensitive:true,matchWholeWords:null,useGroupScoring:false,matchPersonaDescription:true,matchCharacterDescription:true,matchCharacterPersonality:true,matchCharacterDepthPrompt:true,matchScenario:true,matchCreatorNotes:true,position:7,outletName:'合成出口',vectorized:true,automationId:'合成原扩展ID',characterFilter:{isExclude:true,names:['actor-a'],tags:['tag-fixture']},triggers:['normal','regenerate'],addMemo:true};
+ const changed=a.write(edit(before,patch)),reopened=a.repo.inspect('用户世界书');
+ for(const [k,v] of Object.entries(patch))assert.deepEqual(reopened.entries[0].advancedValues[k],v,k);
+ assert.equal(reopened.revision,changed.revision);const m=a.repo.read('用户世界书').data.originalData.entries.find(r=>r.id===2);
+ assert.equal(m.position,'after_char');assert.deepEqual(m.character_filter,patch.characterFilter);assert.equal(m.extensions.position,7);assert.equal(m.extensions.outlet_name,patch.outletName);assert.equal(m.extensions.group_weight,357);assert.equal(m.extensions.case_sensitive,true);assert.equal(m.extensions.match_whole_words,null);assert.equal(m.extensions.use_group_scoring,false);assert.equal(m.extensions.match_character_depth_prompt,true);assert.equal(m.extensions.match_creator_notes,true);assert.equal(m.extensions.vectorized,true);assert.deepEqual(m.extensions.triggers,['normal','regenerate']);assert.equal(m.extensions.automation_id,patch.automationId);
+ assert.throws(()=>a.write(edit(reopened,{triggers:['unknown']})),/只能修改/);assert.throws(()=>a.write(edit(reopened,{characterFilter:{isExclude:false,names:[],tags:[],unknown:'invalid'}})),/只能修改/);
+ assert.equal(a.repo.inspect('用户世界书').revision,reopened.revision);assert.equal(b.bytes(),other);assert.match(a.bytes(),/98765432109876543210/);
 });

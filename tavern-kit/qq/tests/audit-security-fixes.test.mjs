@@ -1,3 +1,4 @@
+import {reserveFixturePort} from './test-loopback-ports.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -65,7 +66,7 @@ test('P0-2 + P1-1: Gateway cold-start reads compliant quota cache, never leaks a
     async models() { return [{ id: 'gpt-6-work', display_name: 'GPT-6 Work' }]; },
     async api() { return new Response('{}', { status: 200 }); },
   };
-  const gw = await createGateway({ directory: dataDir, store: mockStore, port: 0, quota: createCodexQuotaGuard({ configFile }) });
+  const gw = await createGateway({ directory: dataDir, store: mockStore, port: await reserveFixturePort(), quota: createCodexQuotaGuard({ configFile }) });
   const gwPort = gw.server.address().port;
 
   try {
@@ -134,7 +135,7 @@ test('P1-1: 9190 bridge rejects requests without valid X-Tavern-Token when bridg
 
   const srv = startQQServer({
     runtime,
-    port: 0,
+    port: await reserveFixturePort(),
     backend: { mode: 'external', onebotUrl: 'ws://127.0.0.1:0/ws', token: 'onebot-test-tok' },
     bridgeToken: 'boot-secret-token-xyz',
     oneBotOptions: { serverFactory: () => ({ on() {}, close() {} }) },
@@ -285,7 +286,7 @@ test('Extended Audit X-SEC-1/2/3/4/6/7 + X-UX-1 + X-FN-1: gateway CSP/token clea
   try {
     // 1. Gateway CSP script-src 'none' & .gateway-admin.token cleanup on server close
     const gwDir = path.join(tmp, 'gw');
-    const gw = await createGateway({ directory: gwDir, port: 0 });
+    const gw = await createGateway({ directory: gwDir, port: await reserveFixturePort() });
     const gwPort = gw.server.address().port;
     const tokenFile = path.join(gwDir, '.gateway-admin.token');
     assert.ok(fs.existsSync(tokenFile), '.gateway-admin.token should exist while gateway runs');
@@ -314,7 +315,7 @@ test('Extended Audit X-SEC-1/2/3/4/6/7 + X-UX-1 + X-FN-1: gateway CSP/token clea
     const bridgeToken = 'ext-test-token-abcdef1234567890';
     const srv = startQQServer({
       runtime,
-      port: 0,
+      port: await reserveFixturePort(),
       webPort: 8000,
       backend: { mode: 'external', provider: 'llbot', transport: 'reverse', onebotUrl: 'ws://127.0.0.1:0/ws', token: '' },
       workspaceFile: path.join(tmp, 'workspace.json'),
@@ -375,7 +376,18 @@ test('Extended Audit X-SEC-1/2/3/4/6/7 + X-UX-1 + X-FN-1: gateway CSP/token clea
     const mcpSrc = fs.readFileSync(path.join(REPO_ROOT, 'tavern-kit/agy/tavern-mcp.mjs'), 'utf8');
     assert.ok(mcpSrc.includes("'krea2-turbo'") && mcpSrc.includes("'krea2-raw'") && mcpSrc.includes("'anima-turbo'"));
 
-    const mmSrc = fs.readFileSync(path.join(REPO_ROOT, 'extensions/courtyard-workspace/model-manager.js'), 'utf8');
+    // The model panel now has one shared implementation. Check the old
+    // guarded behavior where it lives and both entry points that consume it.
+    const mmWrapperSrc = fs.readFileSync(path.join(REPO_ROOT, 'extensions/courtyard-workspace/model-manager.js'), 'utf8');
+    const mmSrc = fs.readFileSync(path.join(REPO_ROOT, 'extensions/courtyard-workspace/model-manager-panel.js'), 'utf8');
+    const nativeMmSrc = fs.readFileSync(path.join(REPO_ROOT, 'extensions/courtyard-workspace/native-workspace/maintenance-panel.js'), 'utf8');
+    assert.ok(mmWrapperSrc.includes("import {openExternalUrl} from './desktop-shell.js'") &&
+      mmWrapperSrc.includes("import {createModelManagerPanel} from './model-manager-panel.js'") &&
+      mmWrapperSrc.includes('createModelManagerPanel({...options,bridge,subscribe,openExternalUrl'));
+    assert.ok(nativeMmSrc.includes("import {createModelManagerPanel} from './model-manager-panel.js'") &&
+      nativeMmSrc.includes('createModelManagerPanel({button,tell:ctx.say,bridge,subscribe') &&
+      nativeMmSrc.includes('if(isSynthetic())return ctx.say(') &&
+      nativeMmSrc.includes('return openExternalUrl(url);'));
     assert.ok(mmSrc.includes('/^https?:\\/\\//i.test(external.qqWebui.trim())') && mmSrc.includes('openExternalUrl(safeUrl)'));
 
     const wsSrc = fs.readFileSync(path.join(REPO_ROOT, 'tavern-kit/workspace/service.mjs'), 'utf8');

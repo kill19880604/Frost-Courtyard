@@ -20,14 +20,18 @@ const explicit=[
  // no interpreter, private reference, model weights or profile is included here.
  kit+'voice/managed_voice_entry.py',kit+'voice/managed_voice_backend.py',kit+'drawing/managed_comfy_entry.py',
  ...['tavern-image','tavern-search','tavern-speech'].map(s=>kit+'agent/skills/'+s+'/SKILL.md'),
- ...['frozen-lore-1_19','frozen-vision-1_19'].flatMap(s=>['LICENSE','NOTICE.md'].map(n=>kit+'adapters/'+s+'/'+n)),
+ ...['frozen-lore-1_19','frozen-vision-1_19','frozen-prompt-relative-1_19','frozen-world-import-1_19'].flatMap(s=>['LICENSE','NOTICE.md'].map(n=>kit+'adapters/'+s+'/'+n)),
  ...['background.js','google-reader.js','manifest.json','popup.css','popup.html','popup.js','reference-reader.js','site-grants.js'].map(n=>kit+'search/chrome-extension/'+n),
  ui+'neko-emblem.png',ui+'LICENSE-LUCIDE.txt',
+ // Fixed original optical assets, only these reviewed names; no broad legacy
+ // extension tree. Preserve the MIT attribution with the vendor implementation.
+ ...['liquid-controls.js','provider-emblem.js','emblem-motion.js','emblem-optics.webp','vendor/liquid-glass.js','vendor/LICENSE-LIQUID-GLASS.txt','command-palette.js','command-filter.js','layers.js','motion.js','glass-optics.js','glass-optics-worker.js'].map(n=>ui+n),
+ ...['speech-input.js','voice-requests.js','request-intent.js','task-runtime-panel.js','model-manager-panel.js','space-cleanup-panel.js','diagnostics-render.js','list-rows.js'].map(n=>ui+n),
  ...['anima-preview','anima-quality'].map(x=>'deployment/release-inputs/seeds/'+x+'.json')
 ];
 // Existing pure shared utilities imported by the coordinator. These are not UI entrypoints
 // and do not serve ST. Shrink/re-home them as their independent slices migrate.
-const shared=new Set(['modal','character-config','bridge-client','compaction-core','drawing-catalog','drawing-conflicts','drawing-model','drawing-motifs','drawing-prompts','drawing-provider','drawing-references','endpoints','media-profiles','model-catalog','qq-provider','search-core'].map(n=>ui+n+'.js'));
+const shared=new Set(['modal','character-config','bridge-client','compaction-core','drawing-catalog','drawing-conflicts','drawing-model','drawing-motifs','drawing-prompts','drawing-provider','drawing-references','endpoints','media-profiles','model-catalog','qq-provider','search-core','worldbook-keywords','first-run','drawing-k2-view','conversation-commands','native-conversation-command','drawing-lora-panel-core','drawing-read-state','native-chat-drawing-command','image-requests','drawing-migration','drawing-preferences','drawing-discussion-contract','drawing-reference-manual'].map(n=>ui+n+'.js'));
 const nativeTrees=/^tavern-kit\/(?:adapters|agent|agy|characters|config|core|drawing|gateway|native-workspace|qq|search|tasks|voice|workspace)\/[\w./-]+$/;
 const ban=/(?:^|\/)(?:SillyTavern|data|store|cache|logs|models|node_modules|dist-local|target|test|tests|llbot-local-fork|browser-profile|runtime|references|media-tools|\.git)(?:\/|$)|(?:^|\/)(?:backend|runtime|secrets|credentials|reference|settings)\.json$|\.(?:wav|mp4|ps1|bat|cmd|exe|dll|pyc|pem|key|ckpt|pth|safetensors)$/i;
 function allowed(n){
