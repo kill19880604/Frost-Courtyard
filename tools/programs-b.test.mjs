@@ -139,3 +139,16 @@ test('F7 native gateway and media catalog cannot omit the exact host-owned fixed
  assert.throws(()=>validateExecution(config(row,{...comfy,fixedArgs:comfy.fixedArgs.map(x=>x==='@FROST_SERVICE_PORT@'?'8188':x)}),files,components,'f7-test'),/host-assigned/);
  assert.throws(()=>validateExecution(config(row,{...comfy,fixedArgs:comfy.fixedArgs.map(x=>x==='127.0.0.1'?'0.0.0.0':x)}),files,components,'f7-test'),/loopback/);
 });
+
+test('B uses a short exclusive transient Windows program directory and leaves an occupied candidate untouched',t=>{
+ const f=fixture(t),{spec}=make(f,'short-stage-qualification');const originalMkdir=fs.mkdirSync,pendingPaths=[];
+ const hook=t.mock.method(fs,'mkdirSync',function(...args){const candidate=args[0];
+  if(typeof candidate==='string'&&/^\.i-[0-9a-f]{16}$/.test(path.basename(candidate))){
+   pendingPaths.push(candidate);
+   if(pendingPaths.length===1){originalMkdir.call(fs,candidate);fs.writeFileSync(path.join(candidate,'untouched.txt'),'existing');}
+  }
+  return originalMkdir.apply(fs,args);
+ });
+ try{const result=prepareB(spec);assert.equal(result.prepared,'short-stage-qualification');assert.equal(pendingPaths.length,2);assert.notEqual(pendingPaths[0],pendingPaths[1]);assert.equal(path.basename(pendingPaths[1]).length,19);assert.equal(path.dirname(pendingPaths[1]),path.dirname(result.programPath));assert.equal(fs.readFileSync(path.join(pendingPaths[0],'untouched.txt'),'utf8'),'existing');assert.equal(fs.existsSync(pendingPaths[1]),false);assert.equal(verifyB(spec,'short-stage-qualification').base,result.programPath);}
+ finally{hook.mock.restore();}
+});

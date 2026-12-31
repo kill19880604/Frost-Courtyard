@@ -1,5 +1,5 @@
 // Side-by-side B only. Never copy an unadmitted release into Programs, move storage, edit Windows policy, or execute a staged program.
-import {verifyCloudRecoveries} from './cloud-recovery.mjs';import {verifySyntheticStorage} from './synthetic-storage.mjs';import {takeApproved,pinnedJson} from './reviewed-source.mjs';import {runSystemPS,systemShell} from './system-windows.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomUUID} from 'node:crypto';import {execFileSync} from 'node:child_process';
+import {verifyCloudRecoveries} from './cloud-recovery.mjs';import {verifySyntheticStorage} from './synthetic-storage.mjs';import {takeApproved,pinnedJson} from './reviewed-source.mjs';import {runSystemPS,systemShell} from './system-windows.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomUUID,randomBytes} from 'node:crypto';import {execFileSync} from 'node:child_process';
 import {sha,need,ordinary,scan,digestFiles,knownEngines,validateExecution,hfile,hex,id,pathsEqual,within,safeRel,readJson,writeJson} from './files.mjs';
 import {knownPrograms,requireProtected,inspectBoundaries,reader} from './boundary.mjs';
 import {checkCatalog,inspectAdmission,desktopTopology,compatUI,nativeUI,marker,execution,installedBook,distributionBook,verifyDistribution} from './authority.mjs';
@@ -41,6 +41,16 @@ function readState(root){const f=stateFile(root);if(!fs.existsSync(f))return {sc
 function save(root,s){const tmp=path.join(root,'.state-'+randomUUID()+'.json');writeJson(tmp,s);fs.renameSync(tmp,stateFile(root));}
 function locked(ctx,op){ctx.protect([ctx.root]);const l=journal(ctx.root);fs.mkdirSync(l);try{writeJson(path.join(l,'owner.json'),{pid:process.pid,started:new Date().toISOString()});return op()}finally{fs.unlinkSync(path.join(l,'owner.json'));fs.rmdirSync(l);}}
 function createChecked(p,ctx){if(!fs.existsSync(p))fs.mkdirSync(p);ordinary(p,true);ctx.protect([p]);}
+// The physical Windows boundary rejects paths over its supported ordinary form.
+// Reserve a shorter sibling than the final release ID without adopting an old directory.
+function reservePendingVersion(versions,ctx){
+ for(let attempt=0;attempt<8;attempt++){
+  const pending=path.join(versions,'.i-'+randomBytes(8).toString('hex'));
+  try{fs.mkdirSync(pending);}catch(e){if(e?.code==='EEXIST')continue;throw e;}
+  ordinary(pending,true);ctx.protect([pending]);return pending;
+ }
+ throw Error('Unable to reserve a unique short program staging directory');
+}
 function newParentTree(dir,p){need(within(dir,p),'Program file escaped staging');let cur=dir;for(const s of path.relative(dir,p).split(path.sep).filter(Boolean)){cur=path.join(cur,s);if(!fs.existsSync(cur))fs.mkdirSync(cur);ordinary(cur,true);}}
 function verifyRecorded(ctx,v,state){const m=state.known[v];need(m&&hex(m.bookSha256),'Unregistered managed version');const base=slot(ctx.root,v);ctx.protect([base]);const b=readJson(path.join(base,installedBook));need(hfile(path.join(base,installedBook))===m.bookSha256&&b.schema===2&&b.profile===ctx.profile&&b.releaseId===v&&b.contentDigest===m.contentDigest,'Book changed after independent approval');
  const meta=readJson(path.join(base,marker)),ex=readJson(path.join(base,execution));need(hfile(path.join(base,marker))===b.installSha256&&meta.schema===2&&meta.releaseId===v&&meta.profile===b.profile&&meta.desktopTopology===b.desktopTopology&&meta.mode==='managed'&&meta.distributionDigest===b.distributionDigest&&pathsEqual(meta.storageRoot,m.storageRoot)&&hfile(path.join(base,execution))===b.executionSha256,'Managed marker/execution policy changed');
@@ -64,7 +74,7 @@ export function prepareB(spec){
  createChecked(ctx.root,ctx);return locked(ctx,()=>{
  const state=readState(ctx.root),versions=path.join(ctx.root,'versions');createChecked(versions,ctx);const final=slot(ctx.root,p.releaseId);
  need(!fs.existsSync(final)&&!Object.hasOwn(state.known,p.releaseId),'Version already exists; never merge or overwrite');
- const pending=path.join(versions,'.incoming-'+randomUUID());createChecked(pending,ctx);
+ const pending=reservePendingVersion(versions,ctx);
  for(const [n,row] of Object.entries(p.files)){const f=path.join(admit.sources[0].payload,n),out=path.join(pending,n);ordinary(f);newParentTree(pending,path.dirname(out));
   if(row.bytes>16*1024*1024&&!ctx.fixture){runSystemPS(['-File',implementation.largeImmutableCopy,'-Source',f,'-Destination',out,'-Sha256',row.sha256,'-Length',String(row.bytes)]);}else if(p.localReviewedBuild===true){const b=takeApproved(f,row);fs.writeFileSync(out,b,{flag:'wx',flush:true});}else{fs.copyFileSync(f,out,fs.constants.COPYFILE_EXCL);}ordinary(out);need(hfile(out)===row.sha256,'Program input changed during copy: '+n);}
  const df=admit.sources[0].distribution,bookBytes=takeApproved(df,{bytes:fs.statSync(df).size,sha256:p.distributionLedgerFileSha256});fs.writeFileSync(path.join(pending,distributionBook),bookBytes,{flag:'wx',flush:true});verifyDistribution(path.join(pending,distributionBook),p);
