@@ -2,7 +2,7 @@
 import {verifyCloudRecoveries} from './cloud-recovery.mjs';import {verifySyntheticStorage} from './synthetic-storage.mjs';import {takeApproved,pinnedJson} from './reviewed-source.mjs';import {runSystemPS,systemShell} from './system-windows.mjs';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomUUID,randomBytes} from 'node:crypto';import {execFileSync} from 'node:child_process';
 import {sha,need,ordinary,scan,digestFiles,knownEngines,validateExecution,hfile,hex,id,pathsEqual,within,safeRel,readJson,writeJson} from './files.mjs';
 import {knownPrograms,requireProtected,inspectBoundaries,reader} from './boundary.mjs';
-import {checkCatalog,inspectAdmission,desktopTopology,compatUI,nativeUI,marker,execution,installedBook,distributionBook,verifyDistribution} from './authority.mjs';
+import {checkCatalog,inspectAdmission,desktopTopology,compatUI,nativeUI,marker,execution,installedBook,distributionBook,verifyDistribution,verifyDeferredDecision,verifyNativeReceipts} from './authority.mjs';
 const here=path.dirname(fileURLToPath(import.meta.url));
 export const implementation={nativeController:path.join(here,'native-controller.mjs'),cloudRecovery:path.join(here,'cloud-recovery.mjs'),largeImmutableCopy:path.join(here,'immutable-copy.ps1'),fixtureBuilder:path.join(here,'synthetic-storage.mjs'),cli:path.join(here,'cli.mjs'),reviewedSource:path.join(here,'reviewed-source.mjs'),windowsHost:systemShell,installerNode:process.execPath,systemForm:path.join(here,'system-windows.mjs'),installer:path.join(here,'installer.mjs'),files:path.join(here,'files.mjs'),authority:path.join(here,'authority.mjs'),boundary:path.join(here,'boundary.mjs'),windowsBoundary:reader};
 const special=new Set([marker,execution,installedBook,distributionBook]);
@@ -81,6 +81,7 @@ export function prepareB(spec){
  writeJson(path.join(pending,marker),{schema:2,mode:'managed',desktopTopology:desktopTopology(p),storageRoot:path.resolve(spec.storage),profile:spec.profile,releaseId:p.releaseId,distributionDigest:p.distributionDigest,...(p.localMediaQualification===undefined?{}:{localMediaQualification:p.localMediaQualification})});
  writeJson(path.join(pending,execution),p.execution);
  const b={schema:2,releaseId:p.releaseId,profile:p.profile,desktopTopology:desktopTopology(p),sourceDigest:p.sourceDigest,approvalSha256:admit.approvalSha256,contentDigest:p.contentDigest,distributionDigest:p.distributionDigest,distributionLedgerFileSha256:p.distributionLedgerFileSha256,executionSha256:hfile(path.join(pending,execution)),installSha256:hfile(path.join(pending,marker)),files:p.files,components:p.components};
+ if(Object.hasOwn(p,'deferredFunctionalAcceptance'))b.deferredFunctionalAcceptance={...p.deferredFunctionalAcceptance,authority:path.resolve(spec.authority)};
  writeJson(path.join(pending,installedBook),b);const catalogDigest=hfile(path.join(pending,installedBook));
  const built=scan(pending);ctx.protect([...built.dirs,...Object.keys(built.files).map(n=>path.join(pending,n))],{fullAncestors:false});fs.renameSync(pending,final);
  const managedState=provisionState(ctx,p.releaseId);
@@ -115,13 +116,31 @@ function independentEvidence(ctx,record,pin,{purpose,id:version,programHash,stor
  if(native)need(e.desktopTopology==='native-no-st'&&e.stProcessStarts===0&&e.stWorkerStarts===0&&e.noUnexpectedWindowsWarning===true&&e.nativeServiceVerified===true&&e.reopenVerified===true,'Native desktop receipt must verify the service, zero ST starts, clean normal shell and reopen');
  if(purpose==='daily-production-acceptance')need(e.productionDailyShortcut===true&&e.noUnexpectedWindowsWarning===true&&e.storageWritesVerified===true&&e.featureClosureVerified===true,'Daily production proof incomplete');return e;
 }
-export function activateB(spec,v,{evidence,evidencePin,rollback=false}){
+function matchingProduction(p,target,storage){
+ need(target.book.profile==='production'&&target.meta.profile==='production'&&target.book.desktopTopology==='native-no-st'&&p.profile==='production'&&p.scope==='specified-full'
+  &&['releaseId','desktopTopology','sourceDigest','contentDigest','distributionDigest','distributionLedgerFileSha256'].every(k=>p[k]===target.book[k])
+  &&pathsEqual(target.meta.storageRoot,storage)&&pathsEqual(p.storageRoot,storage)&&JSON.stringify(p.execution)===JSON.stringify(readJson(path.join(target.base,execution))),'Production authority differs from the registered native release or owner data root');
+}
+function activateWithMode(spec,v,{evidence,evidencePin,rollback=false},deferred){
  const ctx=context(spec);ctx.protect([ctx.root,...Object.values(implementation)]);return locked(ctx,()=>{noProcesses(ctx,spec.storage);const s=readState(ctx.root);need(v!==s.current&&(!rollback||v===s.previous),'Unexpected activation/rollback target');const target=verifyRecorded(ctx,v,s);const stateLocation=checkStateLocation(ctx,v);need(fs.existsSync(path.join(stateLocation.final,'.frost-managed-state-v2.json'))&&['WebView2','Temp','compute-cache'].every(n=>fs.existsSync(path.join(stateLocation.final,n))),'Managed browser state must already be provisioned for the selected release');
-  independentEvidence(ctx,evidence,evidencePin,{purpose:rollback?'rollback-review':'preactivation-review',id:v,programHash:target.book.contentDigest,storageRoot:spec.storage,target});
-  const old=s.current;s.current=v;s.previous=old;s.accepted=null;save(ctx.root,s);
-  return {current:v,previous:old,shortcut:{target:target.exe,workingDirectory:target.base,arguments:''},shortcutChanged:false,storageTouched:false};
+  const d=target.book.deferredFunctionalAcceptance;
+  if(deferred){
+   need(spec.profile==='production'&&!ctx.fixture&&!rollback&&s.known[v]?.scope==='specified-full'&&d&&hex(evidencePin)&&evidencePin===d.decisionSha256&&typeof evidence==='string'&&pathsEqual(evidence,path.join(path.dirname(d.authority),d.decisionFile)),'Dedicated activation requires the separately pinned owner decision for this registered production version');
+   const p=checkCatalog(pinnedJson(d.authority,target.book.approvalSha256));matchingProduction(p,target,spec.storage);
+   need(p.deferredFunctionalAcceptance?.decisionSha256===evidencePin,'Installed decision differs from approved production authority');
+   verifyDeferredDecision(p,{auth:d.authority,programRoot:ctx.root,storage:spec.storage,protect:ctx.protect});
+  }else{
+   need(!d||rollback,'Use the explicit deferred activation for an installed pending-functional-acceptance version');
+   independentEvidence(ctx,evidence,evidencePin,{purpose:rollback?'rollback-review':'preactivation-review',id:v,programHash:target.book.contentDigest,storageRoot:spec.storage,target});
+  }
+  const old=s.current;s.current=v;s.previous=old;s.accepted=null;
+  if(d)s.pendingFunctionalAcceptance={releaseId:v,status:'pending',assignee:d.assignee,accepted:false,decisionSha256:d.decisionSha256};else delete s.pendingFunctionalAcceptance;
+  save(ctx.root,s);
+  return {current:v,previous:old,...(d?{accepted:null,pendingFunctionalAcceptance:s.pendingFunctionalAcceptance,programLaunched:false}:{}),shortcut:{target:target.exe,workingDirectory:target.base,arguments:''},shortcutChanged:false,storageTouched:false};
  });
 }
+export const activateB=(spec,v,options)=>activateWithMode(spec,v,options,false);
+export function activateDeferredB(spec,v,options){need(spec.profile==='production'&&!spec.fixture,'Only an ordinary production installation may defer functional acceptance');return activateWithMode(spec,v,options,true);}
 function actualShortcut(file,slot){
  const p=path.resolve(file);need(/\.lnk$/i.test(p),'Expected a real daily Windows shortcut');ordinary(p);
  const raw=fs.readFileSync(p);need(raw.length>76&&raw.readUInt32LE(0)===76&&(raw.readUInt32LE(20)&0x2000)===0,'Unexpected shortcut format/elevation flag');
@@ -129,9 +148,17 @@ function actualShortcut(file,slot){
  const x=JSON.parse(runSystemPS(['-Command',cmd],{encoding:'utf8',windowsHide:true,env:{...process.env,FROST_B_LNK:p}}));
  need(pathsEqual(x.target,slot.exe)&&pathsEqual(x.cwd,slot.base)&&x.args==='','Shortcut does not directly target the accepted version with exact cwd and no arguments');return {path:p,releaseId:slot.meta.releaseId,sha256:hfile(p)};
 }
-export function acceptB(spec,{evidence,evidencePin}){
+export function acceptB(spec,{evidence,evidencePin,qualificationAuthority,qualificationPin}){
  const ctx=context(spec);need(spec.profile==='production','Synthetic data is not production acceptance');ctx.protect([ctx.root,...Object.values(implementation)]);return locked(ctx,()=>{const s=readState(ctx.root);need(s.current&&s.known[s.current]?.scope==='specified-full','No complete active production slot');
- const r=verifyRecorded(ctx,s.current,s);const att=independentEvidence(ctx,evidence,evidencePin,{purpose:'daily-production-acceptance',id:s.current,programHash:r.book.contentDigest,storageRoot:spec.storage,target:r});const lnk=actualShortcut(att.shortcut,r);s.knownShortcuts=[...s.knownShortcuts.filter(x=>!pathsEqual(x.path,lnk.path)),lnk];s.accepted={releaseId:s.current,evidencePin,acceptedAt:new Date().toISOString()};save(ctx.root,s);return s.accepted;});
+ const r=verifyRecorded(ctx,s.current,s),d=r.book.deferredFunctionalAcceptance;
+ // A real later acceptance needs the entire normal P01–P09/native/media proof
+ // as well as the daily shortcut proof. A deployment-only owner decision cannot do it.
+ if(d){need(typeof qualificationAuthority==='string'&&path.isAbsolute(qualificationAuthority)&&pathsEqual(qualificationAuthority,path.join(path.dirname(d.authority),'accepted-full-production-catalog.json'))&&hex(qualificationPin),'Pending release requires the independent regular full functional-acceptance catalog');
+  ordinary(qualificationAuthority);ctx.protect([qualificationAuthority]);const q=checkCatalog(pinnedJson(qualificationAuthority,qualificationPin));
+  need(!Object.hasOwn(q,'deferredFunctionalAcceptance')&&!Object.hasOwn(q,'localMediaQualification'),'A deferred or private QA record cannot close production acceptance');
+  matchingProduction(q,r,spec.storage);verifyNativeReceipts(q,{auth:qualificationAuthority,roots:[],programRoot:ctx.root,storage:spec.storage,protect:ctx.protect});
+ }else need(!qualificationAuthority&&!qualificationPin,'Unexpected extra qualification catalog for regular release');
+ const att=independentEvidence(ctx,evidence,evidencePin,{purpose:'daily-production-acceptance',id:s.current,programHash:r.book.contentDigest,storageRoot:spec.storage,target:r});const lnk=actualShortcut(att.shortcut,r);s.knownShortcuts=[...s.knownShortcuts.filter(x=>!pathsEqual(x.path,lnk.path)),lnk];s.accepted={releaseId:s.current,evidencePin,...(d?{qualificationPin}:{}),acceptedAt:new Date().toISOString()};delete s.pendingFunctionalAcceptance;save(ctx.root,s);return s.accepted;});
 }
 export function cleanupPlanB(spec,{survey,surveyPin,cloudRecovery,cloudRecoveryPin}={}){
  need(Boolean(cloudRecovery)===Boolean(cloudRecoveryPin),'Cloud recovery requires both its external record and an independent pin');
@@ -142,7 +169,7 @@ export function cleanupPlanB(spec,{survey,surveyPin,cloudRecovery,cloudRecoveryP
   surveyed=v.referencedReleaseIds;referenceSurveyComplete=true;
  }
  const protectedIds=new Set([s.current,s.previous,...s.knownShortcuts.map(x=>x.releaseId),...surveyed].filter(Boolean));
- const ok=spec.profile==='production'&&s.accepted?.releaseId===s.current&&!!s.current&&referenceSurveyComplete===true;
+ const ok=spec.profile==='production'&&!s.pendingFunctionalAcceptance&&s.accepted?.releaseId===s.current&&!!s.current&&referenceSurveyComplete===true;
  const retained=[],proposed=[];let total=0;for(const name of fs.readdirSync(path.join(ctx.root,'versions'))){
   if(!id(name)||!s.known[name]){retained.push({version:name,reason:'untracked/pending; keep'});continue}if(protectedIds.has(name)||!ok){retained.push({version:name,reason:protectedIds.has(name)?'current, rollback or referenced':'no positive production/reference acceptance'});continue}
   const same=[...protectedIds].find(w=>s.known[w]?.contentDigest===s.known[name].contentDigest&&s.known[w].sourceDigest===s.known[name].sourceDigest);

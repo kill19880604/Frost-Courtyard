@@ -74,8 +74,42 @@ function nativeQualification(p){
 // Receipts are reviewed by a separate operator and pinned by the independent release authority.
 // Code in a candidate cannot bootstrap approval by embedding its own test results.
 const qualificationFields=['releaseId','contentDigest','hostSha256','loadedUiSha256','loadedUiPath','requirementsSha256','independent','initializedSyntheticProfile','normalWindowsShell','reopenVerified','noUnexpectedWindowsWarning','stProcessStarts','stWorkerStarts','noSTInstalled','noRuntimeFromUserData','qqNativeVerified','previousReleaseId','previousEvidenceSha256'];
+const own=(o,k)=>Object.hasOwn(o,k);
+const exactKeys=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>own(o,k));
+const decisionName='owner-deferred-functional-acceptance.json', pendingAssignee='6.3 Astra';
+const decisionIdentity=['releaseId','profile','desktopTopology','scope','sourceDigest','contentDigest','distributionDigest','distributionLedgerFileSha256'];
+// This is an operator decision about WHEN functional acceptance occurs, never
+// a functional receipt or a source/Windows trust exception. Normal production
+// without this explicit mode still requires the complete desktop and media proof.
+export function checkDeferredFunctionalAcceptance(p){
+ const q=p.deferredFunctionalAcceptance,engines=p.execution?.engines??{},enabled=Object.keys(engines).filter(k=>engines[k].state==='enabled');
+ need(p.profile==='production'&&p.desktopTopology==='native-no-st'&&p.scope==='specified-full'&&p.localReviewedBuild===true
+  &&p.localBuildAudit?.independentlyReviewed===true&&p.localBuildAudit.doubleBuildCompared===true&&p.localBuildAudit.approvedUnsignedFirstParty===true
+  &&['featureMatrix','nativeQualification','localMediaQualification','independentQaScope'].every(k=>!own(p,k))
+  &&enabled.length>0&&Array.isArray(p.requiredCapabilities)&&p.requiredCapabilities.length===enabled.length
+  &&enabled.every(k=>p.requiredCapabilities.includes(k)),'Deferral requires a full independently built native production scope, all enabled capabilities and no QA or feature signoff');
+ need(exactKeys(q,['schema','kind','status','assignee','accepted','decisionFile','decisionSha256'])
+  &&q.schema===1&&q.kind==='owner-deferred-functional-acceptance'&&q.status==='pending'&&q.assignee===pendingAssignee&&q.accepted===false
+  &&q.decisionFile===decisionName&&hex(q.decisionSha256),'Invalid independently pinned pending-functional-acceptance descriptor');
+ return q;
+}
+export function verifyDeferredDecision(p,{auth,roots=[],programRoot,storage,protect}){
+ const q=p.deferredFunctionalAcceptance;
+ const authorityRoot=path.join(path.dirname(path.dirname(programRoot)),'Frost Courtyard BuildInputs','authorities');
+ const f=path.join(path.dirname(auth),decisionName);
+ need(path.isAbsolute(auth)&&within(authorityRoot,auth)&&!pathsEqual(f,auth)&&!within(programRoot,f)&&!within(storage,f)&&!roots.some(r=>within(r,f))
+  &&pathsEqual(p.storageRoot,storage)&&q?.decisionFile===decisionName&&hex(q.decisionSha256),'Owner decision must be in ordinary independent authority outside program, data and suppliers');
+ ordinary(auth);ordinary(f);protect([auth,f]);const e=pinnedJson(f,q.decisionSha256);
+ need(exactKeys(e,['schema','kind','purpose','ownerExplicit','independent','accepted','assignee',...decisionIdentity,'storageRoot','ownerInstructionSha256','automaticCleanupApproved','programLaunchApproved'])
+  &&e.schema===1&&e.kind==='owner-directed-deployment-pending-functional-acceptance'&&e.purpose==='deploy-now-defer-functional-acceptance'
+  &&e.ownerExplicit===true&&e.independent===true&&e.accepted===false&&e.assignee===pendingAssignee&&hex(e.ownerInstructionSha256)
+  &&e.automaticCleanupApproved===false&&e.programLaunchApproved===false&&typeof e.storageRoot==='string'&&path.isAbsolute(e.storageRoot)&&pathsEqual(e.storageRoot,storage)
+  &&p.profile==='production'&&p.desktopTopology==='native-no-st'&&p.scope==='specified-full'&&decisionIdentity.every(k=>e[k]===p[k]),'Owner decision disagrees with exact release, source, content, distribution, storage or deferred scope');
+ return {path:f,sha256:q.decisionSha256};
+}
 export function verifyNativeReceipts(p,{auth,roots,programRoot,storage,protect}){
  if(p.profile!=='production'||desktopTopology(p)!=='native-no-st')return;
+ if(own(p,'deferredFunctionalAcceptance')){checkDeferredFunctionalAcceptance(p);return verifyDeferredDecision(p,{auth,roots,programRoot,storage,protect});}
  nativeQualification(p);
  for(const run of p.nativeQualification.runs){
    const f=path.join(path.dirname(auth),'desktop-receipts',run.receiptFile);
@@ -312,7 +346,8 @@ export function checkCatalog(p){
  need(requiredEngines.every(k=>Object.hasOwn(p.execution.engines,k)),'Declare each optional engine enabled or disabled explicitly, not implicitly complete');
  need(['core-isolated','specified-full'].includes(p.scope)&&Array.isArray(p.requiredCapabilities)&&p.requiredCapabilities.every(k=>p.execution.engines[k]?.state==='enabled'),'Required approved feature disabled or scope unknown');
  const mode=desktopTopology(p);
- if(p.profile==='production'){need(p.scope==='specified-full'&&p.requiredCapabilities.length>0&&(mode==='native-no-st'||p.requiredCapabilities.includes('qq-worker-server')),'A core-only smoke is not a full production release');if(mode==='native-no-st')nativeQualification(p);const required=Array.from({length:9},(_,i)=>'P0'+(i+1));need(p.featureMatrix&&hex(p.featureMatrix.requirementsSha256)&&required.every(k=>{const x=p.featureMatrix.features?.[k];return x&&x.accepted===true&&hex(x.evidenceSha256)&&Array.isArray(x.needs)&&x.needs.every(n=>p.execution.engines[n]?.state==='enabled');}),'A complete independently accepted P01–P09 feature/engine closure is required for production');}
+ if(own(p,'deferredFunctionalAcceptance'))checkDeferredFunctionalAcceptance(p);
+ else if(p.profile==='production'){need(p.scope==='specified-full'&&p.requiredCapabilities.length>0&&(mode==='native-no-st'||p.requiredCapabilities.includes('qq-worker-server')),'A core-only smoke is not a full production release');if(mode==='native-no-st')nativeQualification(p);const required=Array.from({length:9},(_,i)=>'P0'+(i+1));need(p.featureMatrix&&hex(p.featureMatrix.requirementsSha256)&&required.every(k=>{const x=p.featureMatrix.features?.[k];return x&&x.accepted===true&&hex(x.evidenceSha256)&&Array.isArray(x.needs)&&x.needs.every(n=>p.execution.engines[n]?.state==='enabled');}),'A complete independently accepted P01–P09 feature/engine closure is required for production');}
  return p;
 }
 export function verifyDistribution(f,p){

@@ -3,9 +3,32 @@ import {checkCatalog,nativeFirstPartyBook,nativeProgramEntries,nativeUI,compatUI
 import {verifyNativeOuter} from '../deployment/Programs-B/project.mjs';
 import {resolveTavernPaths} from '../tavern-kit/config/paths.mjs';
 import {nativeController,checkNativePlan} from '../deployment/Programs-B/native-controller.mjs';
-import {verifyNativeLocalRoots} from '../deployment/Programs-B/authority.mjs';
+import {verifyNativeLocalRoots,checkDeferredFunctionalAcceptance,verifyDeferredDecision} from '../deployment/Programs-B/authority.mjs';
+import {activateDeferredB} from '../deployment/Programs-B/installer.mjs';
 import {createNativeSyntheticStorage,seedNativeUISamples,verifySyntheticStorage} from '../deployment/Programs-B/synthetic-storage.mjs';
 const put=(d,r,v)=>{const p=path.join(d,r);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,v);return p};
+function pendingOwnerFixture(t){
+ const f=fixture(t),dir=path.join(f.pr,'Frost Courtyard BuildInputs','authorities','release-one'),auth=put(dir,'catalog.json','{}'),programRoot=path.join(f.pr,'Programs','Frost Courtyard');
+ const identity={releaseId:'one',profile:'production',desktopTopology:'native-no-st',scope:'specified-full',sourceDigest:sha('source'),contentDigest:sha('content'),distributionDigest:sha('distribution'),distributionLedgerFileSha256:sha('ledger')};
+ const owner={schema:1,kind:'owner-directed-deployment-pending-functional-acceptance',purpose:'deploy-now-defer-functional-acceptance',ownerExplicit:true,independent:true,accepted:false,assignee:'6.3 Astra',...identity,storageRoot:f.storage,ownerInstructionSha256:sha('synthetic owner decision'),automaticCleanupApproved:false,programLaunchApproved:false};
+ const file=put(dir,'owner-deferred-functional-acceptance.json',JSON.stringify(owner));const q={schema:1,kind:'owner-deferred-functional-acceptance',status:'pending',assignee:'6.3 Astra',accepted:false,decisionFile:path.basename(file),decisionSha256:hfile(file)};
+ const p={...identity,storageRoot:f.storage,localReviewedBuild:true,localBuildAudit:{independentlyReviewed:true,doubleBuildCompared:true,approvedUnsignedFirstParty:true},execution:{engines:{voice:{state:'enabled'},comfyui:{state:'enabled'},'qq-worker-server':{state:'disabled'}}},requiredCapabilities:['comfyui','voice'],deferredFunctionalAcceptance:q};
+ return {p,q,owner,file,ctx:{auth,programRoot,storage:f.storage,roots:[],protect:xs=>assert.deepEqual(xs,[auth,file])}};
+}
+test('deferred release has no functional/media signoff and accepts only independently built full native production scope',t=>{
+ const {p,q}=pendingOwnerFixture(t);assert.equal(checkDeferredFunctionalAcceptance(p),q);
+ for(const patch of [{profile:'synthetic'},{scope:'core-isolated'},{desktopTopology:'st-compat'},{localReviewedBuild:false},{requiredCapabilities:['voice']},{requiredCapabilities:[]},{localMediaQualification:null},{independentQaScope:{}},{nativeQualification:{}},{featureMatrix:{}}])assert.throws(()=>checkDeferredFunctionalAcceptance({...p,...patch}));
+ for(const patch of [{accepted:true},{status:'passed'},{decisionFile:'../file.json'},{assignee:'builder'},{extra:true}])assert.throws(()=>checkDeferredFunctionalAcceptance({...p,deferredFunctionalAcceptance:{...q,...patch}}));
+ assert.throws(()=>activateDeferredB({profile:'synthetic'},'one',{}),/Only an ordinary production/);
+});
+test('owner deployment record must be independently pinned, physically separate, match same four digests and leave launch, cleanup, and acceptance false',t=>{
+ const {p,q,owner,file,ctx}=pendingOwnerFixture(t);assert.deepEqual(verifyDeferredDecision(p,ctx),{path:file,sha256:q.decisionSha256});
+ assert.throws(()=>verifyDeferredDecision(p,{...ctx,roots:[path.dirname(file)]}),/outside/);
+ assert.throws(()=>verifyDeferredDecision({...p,deferredFunctionalAcceptance:{...q,decisionSha256:sha('other')}},ctx),/independently supplied/);
+ for(const x of [{sourceDigest:sha('else')},{contentDigest:sha('else')},{distributionDigest:sha('else')},{distributionLedgerFileSha256:sha('else')},{releaseId:'other'},{storageRoot:path.dirname(p.storageRoot)},{assignee:'builder'},{ownerExplicit:false},{independent:false},{accepted:true},{programLaunchApproved:true},{automaticCleanupApproved:true},{unsolicitedFlag:true}]){
+  fs.writeFileSync(file,JSON.stringify({...owner,...x}));assert.throws(()=>verifyDeferredDecision({...p,deferredFunctionalAcceptance:{...q,decisionSha256:hfile(file)}},ctx),/disagrees/);
+ }
+});
 function fixture(t){
  const top=fs.mkdtempSync(path.join(os.tmpdir(),'frost-b-synthetic-'));t.after(()=>removeFixture(top));put(top,'.fixture-only','NO EXECUTABLES - synthetic B contract');const pr=path.join(top,'protected'),programs=path.join(pr,'Programs');fs.mkdirSync(programs,{recursive:true});const storage=path.join(top,'private-fixture');put(storage,'.frost-b-synthetic','FROST_SYNTHETIC_B_V2');put(storage,'user-data.txt','private unchanged');
  return {top,pr,programs,storage,root:path.join(programs,'Frost Courtyard QA')};
