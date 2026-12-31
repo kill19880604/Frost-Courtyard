@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {validModelSystemTool as validCurlApproval} from '../config/model-system-tool.mjs';
+import {FIXED_MODEL_ASSETS,FIXED_MODEL_CHUNK,permittedFixedModelURL} from './fixed-model-assets.mjs';
 const win='C:\\Windows',sys=path.win32.join(win,'System32'),psHome=path.win32.join(sys,'WindowsPowerShell','v1.0');
 const ps=path.win32.join(psHome,'powershell.exe'),curl=path.win32.join(sys,'curl.exe');
 const fixed={SystemRoot:win,WINDIR:win,PATH:sys+';'+win+';'+psHome,PSModulePath:path.win32.join(psHome,'Modules')};
@@ -60,7 +61,15 @@ export async function holdVerifiedSystemCurl(approval,signal){
         ['--output','-','--max-filesize',String(bytes),'--max-time',kind==='weights'?'1200':'40','--speed-limit','512','--speed-time','45','--header','Accept-Encoding: identity'];
       args.push('--',u.href);
       return spawn(curl,['-q','--proto','=https','--noproxy','*','--fail','--silent','--show-error','--connect-timeout','15','--max-redirs','0',...args],{cwd:sys,env:fixed,windowsHide:true,shell:false,signal:stop,stdio:['ignore','pipe','ignore']});};
-    return {invoke,close,info};
+    const invokeFixed=(assetId,value,start,count,stop)=>{
+      if(guard.exitCode!==null||guard.signalCode!==null)throw Error('系统文件验证锁已关闭。');
+      const a=FIXED_MODEL_ASSETS[assetId],u=permittedFixedModelURL(assetId,value);
+      if(!a||!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||start<0||count<1||count>FIXED_MODEL_CHUNK||start+count>a.bytes)throw Error('固定模型分块超出审核清单。');
+      // Explicit redirect status is consumed by the fixed-asset code; curl never follows a redirect itself.
+      const args=['--range',`${start}-${start+count-1}`,'--output','-','--max-filesize',String(count),'--max-time','240','--speed-limit','2048','--speed-time','35','--header','Accept-Encoding: identity','--write-out','%{stderr}%{response_code}\n%{redirect_url}\n%header{content-range}\n','--',u.href];
+      return spawn(curl,['-q','--proto','=https','--noproxy','*','--fail','--silent','--show-error','--connect-timeout','15','--max-redirs','0',...args],{cwd:sys,env:fixed,windowsHide:true,shell:false,signal:stop,stdio:['ignore','pipe','pipe']});
+    };
+    return {invoke,invokeFixed,close,info};
   }catch(e){close();throw e;}
 }
 

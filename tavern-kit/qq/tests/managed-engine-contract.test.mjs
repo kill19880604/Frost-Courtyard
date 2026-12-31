@@ -179,3 +179,18 @@ test('B managed native voice requires exact fixed entry, protected media tools, 
  x.add(entry.at(-1),JSON.stringify(overlay),'voice');x.save();
  assert.throws(()=>requireManagedEngine('voice',{root:x.root,env:x.env}),{code:'ENGINE_UNVERIFIED'});
 });
+
+test('B bounded read-only per-use admission still checks every declared direct entry',t=>{
+ const x=fixture(t),entry='tavern-kit/agy/tavern-mcp.mjs',other='engines/other/unrelated.bin';
+ x.component('core',['.'],[],{kind:'independently-reviewed-source',productCore:true});x.add(entry,'fixture entry','core');x.add(other,'fixture unrelated package file','core');
+ x.component('node',['node'],['core']);x.add('node/node.exe','synthetic binary placeholder','node');
+ x.enable('agy-mcp','node','node/node.exe','node',[entry],[entry]);x.save();
+ const scope={root:x.root,env:x.env,verifyClosure:false};
+ assert.ok(requireManagedEngine('agy-mcp',scope));
+ // A telemetry-style check pins its actual entry without walking an unrelated payload.
+ fs.writeFileSync(path.join(x.root,other),'other test bytes');
+ assert.ok(requireManagedEngine('agy-mcp',scope));
+ assert.throws(()=>requireManagedEngine('agy-mcp',{...scope,verifyClosure:true}),{code:'ENGINE_UNVERIFIED'});
+ fs.writeFileSync(path.join(x.root,entry),'different declared entry bytes');
+ assert.throws(()=>requireManagedEngine('agy-mcp',scope),{code:'ENGINE_UNVERIFIED'});
+});

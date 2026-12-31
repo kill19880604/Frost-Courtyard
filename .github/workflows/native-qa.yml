@@ -73,7 +73,7 @@ jobs:
           if($LASTEXITCODE){exit $LASTEXITCODE}
           node --test tavern-kit/qq/tests/test-loopback-ports.test.mjs tavern-kit/qq/tests/d4-native-bridge.test.mjs tavern-kit/qq/tests/native-drawing-preferences.test.mjs tavern-kit/qq/tests/native-drawing-review.test.mjs tavern-kit/qq/tests/native-provider-quota-status.test.mjs tavern-kit/qq/tests/native-persona-preferences.test.mjs tavern-kit/qq/tests/native-stt.test.mjs tavern-kit/qq/tests/native-agy-quota-policy.test.mjs tavern-kit/qq/tests/native-drawing-reference.test.mjs
           if($LASTEXITCODE){exit $LASTEXITCODE}
-          node --test tools/local-media-qualification.test.mjs tools/programs-b.test.mjs tools/programs-b-upstream-release.test.mjs tools/programs-b-locked-package-set.test.mjs tavern-kit/qq/tests/native-conversation-preferences.test.mjs tavern-kit/qq/tests/native-role-directory.test.mjs tavern-kit/qq/tests/native-web-role-instructions.test.mjs
+          node --test tools/local-media-qualification.test.mjs tools/programs-b.test.mjs tools/programs-b-upstream-release.test.mjs tools/programs-b-locked-package-set.test.mjs tavern-kit/qq/tests/native-conversation-preferences.test.mjs tavern-kit/qq/tests/native-role-directory.test.mjs tavern-kit/qq/tests/native-web-role-instructions.test.mjs tavern-kit/qq/tests/fixed-model-download.test.mjs tavern-kit/qq/tests/gpu-system-probe.test.mjs
           if($LASTEXITCODE){exit $LASTEXITCODE}
           rustup toolchain install '${{ steps.lock.outputs.rust }}' --profile minimal
           if($LASTEXITCODE){exit $LASTEXITCODE}

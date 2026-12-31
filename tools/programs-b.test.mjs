@@ -82,8 +82,8 @@ test('native managed staging binds installed ledgers/actual UI, reads the origin
 test('native production accepts neither a duplicate stage label nor a candidate-authored unpinned QA receipt (schema fixture only)',t=>{
  const f=fixture(t),{spec,cat}=make(f,'native-second','two',true);
  const requirements=sha('synthetic requirements'),features=Object.fromEntries(Array.from({length:9},(_,i)=>['P0'+(i+1),{accepted:true,evidenceSha256:sha('fixture feature '+i),needs:[]}]));
- cat.profile='production';cat.scope='specified-full';cat.featureMatrix={requirementsSha256:requirements,features};cat.requiredCapabilities=['gpu-probe'];
- cat.execution.engines['gpu-probe']={state:'enabled',component:'core',executable:'Frost Courtyard.exe',cwd:'.',entryFiles:[],fixedArgs:[],sha256:cat.files['Frost Courtyard.exe'].sha256};
+ cat.profile='production';cat.scope='specified-full';cat.featureMatrix={requirementsSha256:requirements,features};cat.requiredCapabilities=['agy-usage'];
+ cat.execution.engines['agy-usage']={state:'enabled',component:'node',executable:'node/node.exe',cwd:'.',entryFiles:[],fixedArgs:['usage','--json'],sha256:cat.files['node/node.exe'].sha256};
  const base={independent:true,initializedSyntheticProfile:true,normalWindowsShell:true,reopenVerified:true,noUnexpectedWindowsWarning:true,loadedUiPath:nativeUI,stProcessStarts:0,stWorkerStarts:0,noSTInstalled:true,noRuntimeFromUserData:true,qqNativeVerified:true,requirementsSha256:requirements};
  const runs=[];for(const [i,releaseId] of ['native-first','native-second'].entries()){
    const data={...base,releaseId,contentDigest:i?cat.contentDigest:sha('first version'),hostSha256:i?cat.files['Frost Courtyard.exe'].sha256:sha('first host'),loadedUiSha256:i?cat.files[nativeUI].sha256:sha('first ui'),...(i?{previousReleaseId:runs[0].releaseId,previousEvidenceSha256:runs[0].evidenceSha256}:{})};
@@ -151,4 +151,16 @@ test('B uses a short exclusive transient Windows program directory and leaves an
  });
  try{const result=prepareB(spec);assert.equal(result.prepared,'short-stage-qualification');assert.equal(pendingPaths.length,2);assert.notEqual(pendingPaths[0],pendingPaths[1]);assert.equal(path.basename(pendingPaths[1]).length,19);assert.equal(path.dirname(pendingPaths[1]),path.dirname(result.programPath));assert.equal(fs.readFileSync(path.join(pendingPaths[0],'untouched.txt'),'utf8'),'existing');assert.equal(fs.existsSync(pendingPaths[1]),false);assert.equal(verifyB(spec,'short-stage-qualification').base,result.programPath);}
  finally{hook.mock.restore();}
+});
+test('fixed main-model and GPU tools require distinct exact Node entry and per-system receipts',()=>{
+ const common=['tavern-kit/drawing/checked-os-curl.mjs','tavern-kit/config/model-system-tool.mjs','engines/model-transfer/inbox-curl-review.json'];
+ const models=['tavern-kit/workspace/models.mjs','tavern-kit/drawing/fixed-model-assets.mjs','tavern-kit/drawing/fixed-model-download.mjs',...common];
+ const gpu=['tavern-kit/config/gpu-system-tool.mjs','tavern-kit/workspace/models.mjs','tavern-kit/qq/resource-probes.mjs','engines/gpu-probe/os-nvidia-smi-review.json'];
+ const hash='1'.repeat(64),gpuHash='2'.repeat(64),curlHash='3'.repeat(64),files=Object.fromEntries([...new Set(['node/node.exe',...models,...gpu])].map(n=>[n,{sha256:n===models.at(-1)?curlHash:n===gpu.at(-1)?gpuHash:hash,component:'core'}]));
+ const components={core:{dependencies:[]}},tool=(kind,name,reviewSha256)=>({state:'enabled',kind,knownFolder:'System',name,version:'1.2.3',bytes:123,sha256:hash,signerThumbprint:'a'.repeat(40),reviewSha256});
+ const engine=(entryFiles,systemTool)=>({state:'enabled',component:'core',executable:'node/node.exe',sha256:hash,cwd:'.',entryFiles,fixedArgs:[],systemTool});
+ const cfg={schema:2,releaseId:'gpu-fixed-model',engines:{'model-download':engine(models,'modelscope-curl'),'gpu-probe':engine(gpu,'nvidia-smi')},systemTools:{'modelscope-curl':tool('windows-inbox-curl-v1','curl.exe',curlHash),'nvidia-smi':tool('windows-nvidia-smi-v1','nvidia-smi.exe',gpuHash)},plugins:{}};
+ const run=c=>validateExecution(c,files,components,'gpu-fixed-model');assert.doesNotThrow(()=>run(cfg));
+ for(const [which,change]of [['model-download',{fixedArgs:['unsafe']}],['model-download',{entryFiles:models.slice(1)}],['gpu-probe',{systemTool:'modelscope-curl'}],['gpu-probe',{entryFiles:gpu.slice(1)}]]){const bad=structuredClone(cfg);Object.assign(bad.engines[which],change);assert.throws(()=>run(bad));}
+ const wrong=structuredClone(cfg);wrong.systemTools['nvidia-smi'].reviewSha256=curlHash;assert.throws(()=>run(wrong));
 });

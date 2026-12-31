@@ -30,10 +30,12 @@ export function validateExecution(exe,files,components,release){
  if(exe.systemTools!==undefined){
   need(exe.systemTools&&typeof exe.systemTools==='object'&&!Array.isArray(exe.systemTools),'Malformed OS tool table');
   for(const [key,r] of Object.entries(exe.systemTools)){
-   need(key==='modelscope-curl'&&r&&typeof r==='object','Only the fixed Windows model-transfer tool is supported');
+   need(['modelscope-curl','nvidia-smi'].includes(key)&&r&&typeof r==='object'&&!Array.isArray(r),'Only fixed Windows model-transfer and read-only GPU tools are supported');
    if(r.state==='disabled'){need(typeof r.reason==='string'&&r.reason.trim(),'Missing OS tool unavailability reason');continue;}
    const fields=['state','kind','knownFolder','name','version','bytes','sha256','signerThumbprint','reviewSha256'];
-   need(Object.keys(r).every(k=>fields.includes(k))&&r.state==='enabled'&&r.kind==='windows-inbox-curl-v1'&&r.knownFolder==='System'&&r.name==='curl.exe'&&/^[0-9]+(?:\.[0-9]+){1,3}$/.test(r.version)&&Number.isSafeInteger(r.bytes)&&r.bytes>0&&r.bytes<32*1024**2&&/^[a-f0-9]{64}$/i.test(r.sha256)&&/^[a-f0-9]{40}$/i.test(r.signerThumbprint)&&/^[a-f0-9]{64}$/i.test(r.reviewSha256)&&exe.engines['lora-download']?.state==='enabled','Invalid OS curl approval');
+   const common=Object.keys(r).every(k=>fields.includes(k))&&r.state==='enabled'&&r.knownFolder==='System'&&/^[0-9]+(?:\.[0-9]+){1,3}$/.test(r.version)&&Number.isSafeInteger(r.bytes)&&r.bytes>0&&r.bytes<32*1024**2&&/^[a-f0-9]{64}$/i.test(r.sha256)&&/^[a-f0-9]{40}$/i.test(r.signerThumbprint)&&/^[a-f0-9]{64}$/i.test(r.reviewSha256);
+   if(key==='modelscope-curl')need(common&&r.kind==='windows-inbox-curl-v1'&&r.name==='curl.exe'&&['lora-download','model-download'].some(n=>exe.engines[n]?.state==='enabled'),'Invalid OS curl approval');
+   else need(common&&r.kind==='windows-nvidia-smi-v1'&&r.name==='nvidia-smi.exe'&&exe.engines['gpu-probe']?.state==='enabled','Invalid read-only NVIDIA GPU approval');
   }
  }
  for(const [key,row] of Object.entries(exe.engines)){need(knownEngines.includes(key),'Unknown managed engine: '+key);
@@ -53,10 +55,14 @@ export function validateExecution(exe,files,components,release){
     need(row.executable==='engines/comfyui/python/python.exe'&&row.cwd==='.'&&JSON.stringify(row.fixedArgs)===JSON.stringify(expected)&&['tavern-kit/drawing/managed_comfy_entry.py','engines/comfyui/source/main.py'].every(n=>row.entryFiles.includes(n))&&row.pluginRoot==='engines/comfyui/source/custom_nodes'&&row.pluginIds?.length===1&&exe.plugins?.[row.pluginIds[0]]?.state==='enabled'&&exe.plugins[row.pluginIds[0]].root==='engines/comfyui/source/custom_nodes/comfyui-anima-3-8B','Native ComfyUI must use the exact protected bootstrap, host-assigned loopback and approved plugin root');
   }
 
-  if(key==='lora-download'){
-   const entry=['tavern-kit/drawing/loras.mjs','tavern-kit/drawing/model-transfer.mjs','tavern-kit/drawing/checked-os-curl.mjs','tavern-kit/config/model-system-tool.mjs','engines/model-transfer/inbox-curl-review.json'];
+  if(key==='lora-download'||key==='model-download'){
+   const common=['tavern-kit/drawing/checked-os-curl.mjs','tavern-kit/config/model-system-tool.mjs','engines/model-transfer/inbox-curl-review.json'];
+   const entry=key==='lora-download'?['tavern-kit/drawing/loras.mjs','tavern-kit/drawing/model-transfer.mjs',...common]:['tavern-kit/workspace/models.mjs','tavern-kit/drawing/fixed-model-assets.mjs','tavern-kit/drawing/fixed-model-download.mjs',...common];
    need(row.cwd==='.'&&/(?:^|\/)node\.exe$/i.test(row.executable)&&row.fixedArgs.length===0&&row.systemTool==='modelscope-curl'&&exe.systemTools?.['modelscope-curl']?.state==='enabled'&&entry.every(n=>row.entryFiles.includes(n))&&approved(entry.at(-1)).sha256===exe.systemTools['modelscope-curl'].reviewSha256,'Missing independently reviewed OS transfer component or dedicated application entry');
-  }else{need(row.systemTool===undefined,'Other engines cannot borrow the desktop model-transfer OS tool');}
+  }else if(key==='gpu-probe'){
+   const entry=['tavern-kit/config/gpu-system-tool.mjs','tavern-kit/workspace/models.mjs','tavern-kit/qq/resource-probes.mjs','engines/gpu-probe/os-nvidia-smi-review.json'];
+   need(row.cwd==='.'&&row.executable==='node/node.exe'&&row.fixedArgs.length===0&&row.systemTool==='nvidia-smi'&&exe.systemTools?.['nvidia-smi']?.state==='enabled'&&entry.every(n=>row.entryFiles.includes(n))&&approved(entry.at(-1)).sha256===exe.systemTools['nvidia-smi'].reviewSha256,'Missing independently reviewed read-only system GPU component or dedicated application entry');
+  }else{need(row.systemTool===undefined,'Other engines cannot borrow the desktop OS tools');}
   need(!/(?:^|\/)(?:cmd|powershell|pwsh|wscript|cscript|mshta|regsvr32|rundll32)\.exe$/i.test(row.executable),'General command interpreters are not approved executable entrypoints.');
   if(['agy-acp','agy-usage','agy-login'].includes(key)){const exact={'agy-acp':['acp'],'agy-usage':['usage','--json'],'agy-login':['login']}[key];need(JSON.stringify(exact)===JSON.stringify(row.fixedArgs),'Unapproved AGY operation');}
  }

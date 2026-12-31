@@ -1,7 +1,8 @@
 // ComfyUI and Voice HTTP unload, VRAM probe, and idle-verification callbacks for ResourceManager (R6 / A1 / D4).
 import { execFile as nodeExecFile } from 'node:child_process';
 import { freemem } from 'node:os';
-import {managedInstallation,requireManagedEngine,managedChildEnvironment,assertManagedProtocol} from '../config/managed-execution.mjs';
+import {managedInstallation,requireManagedEngine,assertManagedProtocol} from '../config/managed-execution.mjs';
+import {querySystemGpu,gpuQueryArguments,NVIDIA_SYSTEM_EXE} from '../config/gpu-system-tool.mjs';
 import {qualificationComfyHeaders,qualificationUsed} from '../config/local-media-qualification.mjs';
 import {managedLayout} from '../config/managed-layout.mjs';
 
@@ -46,13 +47,11 @@ export function createNvidiaSmiProbe({ root,env=process.env,execFile = nodeExecF
     if (inFlight) return inFlight;
     inFlight = new Promise((resolve, reject) => {
       try {
-        const args=['--query-gpu=name,memory.free,memory.total','--format=csv,noheader,nounits'];
-        const approved=requireManagedEngine('gpu-probe',{root,env,expected:args});
-        execFile(
-          approved?.exe || 'nvidia-smi',
-          approved?.args || args,
-          { windowsHide: true, timeout: timeoutMs, signal,...(approved?{cwd:approved.cwd,env:managedChildEnvironment(approved,env)}:{}) },
-          (err, stdout) => {
+        // Each read pins the admitted entry files and current signed driver; the complete
+        // package closure is verified on installation/startup, not rehashed on telemetry polls.
+        const approved=requireManagedEngine('gpu-probe',{root,env,expected:[],verifyClosure:false});
+        if(approved&&!approved.systemTool)throw Object.assign(Error('设备探测器缺少独立系统工具收据。'),{code:'ENGINE_UNVERIFIED'});
+        const callback=(err,stdout) => {
             if (err) {
               if (err?.name === 'AbortError' || signal?.aborted) {
                 reject(err);
@@ -61,7 +60,7 @@ export function createNvidiaSmiProbe({ root,env=process.env,execFile = nodeExecF
               resolve({
                 status: 'probe_unavailable',
                 source: 'nvidia-smi',
-                reason: err.code === 'ENOENT' ? 'nvidia_smi_missing' : 'nvidia_smi_failed',
+                reason: err.code === 'ENGINE_UNVERIFIED' ? 'engine_unverified' : err.code === 'ENOENT' ? 'nvidia_smi_missing' : 'nvidia_smi_failed',
                 freeBytes: null,
                 totalBytes: null,
               });
@@ -81,8 +80,11 @@ export function createNvidiaSmiProbe({ root,env=process.env,execFile = nodeExecF
             cachedSample = parsed;
             cachedAt = now();
             resolve(parsed);
-          },
-        );
+        };
+        // Existing injectable callback is for unmanaged tests only; a managed slot always
+        // uses the admitted absolute OS driver tool and its held receipt.
+        if(!approved&&execFile!==nodeExecFile)execFile(NVIDIA_SYSTEM_EXE,[...gpuQueryArguments('free')],{windowsHide:true,timeout:timeoutMs,signal},callback);
+        else querySystemGpu('free',{approval:approved?.systemTool,signal,timeoutMs}).then(stdout=>callback(null,stdout),error=>callback(error));
       } catch (err) {
         if (err?.name === 'AbortError' || signal?.aborted) reject(err);
         else resolve({ status: 'probe_unavailable', source: 'nvidia-smi', reason: err?.code==='ENGINE_UNVERIFIED'?'engine_unverified':'nvidia_smi_spawn_failed', freeBytes: null, totalBytes: null });

@@ -6,22 +6,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {validateNativeVoiceWav,nativeVoiceProfileView} from '../adapters/native-voice-profile-link.mjs';
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
+import { querySystemGpu } from '../config/gpu-system-tool.mjs';
 import { readJsonRecord, writeJsonRecord } from '../config/versioned-json.mjs';
 import { writeCodexPolicy } from '../gateway/quota.mjs';
 import { ENDPOINTS } from '../config/endpoints.mjs';
 import { resolveAgyBinary } from '../agy/quota.mjs';
 import { createCredentialObservations, createProviderEvidence, quotaText, classifyCustomEndpoint } from '../core/provider-status.mjs';
 import { DEFAULT_MODEL_REGISTRY } from '../core/model-registry.mjs';
+import {FIXED_MODEL_SELECTORS} from '../drawing/fixed-model-assets.mjs';
+import {installFixedModels} from '../drawing/fixed-model-download.mjs';
 
-const execFileAsync = promisify(execFile);
-
-const ALLOWED_DOWNLOAD_ASSETS = new Set([
-  'mossVae', 'anima38bEncoder', 'anima38b', 'mossEncoder', 'mossInt8',
-  'krea2Vae', 'krea2Encoder', 'krea2TurboInt8', 'krea2TurboFp8', 'krea2RawInt8',
-  'krea2', 'krea2Raw', 'krea2All', 'modelscope', 'all',
-]);
+const ALLOWED_DOWNLOAD_ASSETS = new Set(FIXED_MODEL_SELECTORS);
 
 function safeStat(filePath) {
   try {
@@ -43,9 +39,11 @@ async function probeHardware(root) {
 
   let gpu = null;
   try {
-    const args=['--query-gpu=name,memory.total,memory.used','--format=csv,noheader,nounits'];
-    const approved=requireManagedEngine('gpu-probe',{root,expected:args});
-    const {stdout}=await execFileAsync(approved?.exe || 'nvidia-smi',approved?.args || args,{windowsHide:true,timeout:4000,...(approved?{cwd:approved.cwd,env:managedChildEnvironment(approved)}:{})});
+    // Each read pins the admitted entry files and current signed driver; the complete
+    // package closure is verified on installation/startup, not rehashed on telemetry polls.
+    const approved=requireManagedEngine('gpu-probe',{root,expected:[],verifyClosure:false});
+    if(approved&&!approved.systemTool)throw Error('设备探测器缺少独立系统工具收据。');
+    const stdout=await querySystemGpu('hardware',{approval:approved?.systemTool,timeoutMs:4000});
     const line = stdout.trim().split(/\r?\n/)[0];
     if (line) {
       const [name, totalMiB, usedMiB] = line.split(',').map(s => s.trim());
@@ -557,12 +555,21 @@ export function createModelsAndProvidersRoutes({
   }
 
   function startModelDownload(asset) {
-    if(managedInstallation(root)){
-      requireManagedEngine('model-download',{root});
-      throw Object.assign(Error('托管模型下载器尚未完成固定脚本/子进程和独立 Models 写入边界验收；现有模型保留。'),{code:'ENGINE_UNVERIFIED',statusCode:503});
-    }
     if (!ALLOWED_DOWNLOAD_ASSETS.has(asset)) throw Error('不支持的模型资产标识。');
     if (activeDownload) throw Error(`当前正在下载 ${downloadState.asset}，请等待完成或先取消。`);
+    if(managedInstallation(root)){
+      if(paths.managedProfile==='synthetic')throw Object.assign(Error('隔离验收不向真实仓库下载大型模型；请使用正式入口明确选择。'),{code:'SYNTHETIC_REMOTE_DISABLED',statusCode:503});
+      // The program closure was checked at startup/admission; pin the exact current
+      // fixed input modules and held Windows curl again, not the unrelated 11GB media tree.
+      const approved=requireManagedEngine('model-download',{root,expected:[],verifyClosure:false});
+      const directory=paths.comfyModelsDir;if(!directory||!approved?.systemTool)throw Error('原位 Models 或固定模型安装组件未核准。');
+      const controller=new AbortController(),handle={kill:()=>controller.abort()};activeDownload=handle;
+      downloadState={running:true,asset,startedAt:Date.now(),finishedAt:0,status:'running',exitCode:null,lines:[`开始原位固定来源直连安装：${asset}（已强制禁用代理）`],error:''};
+      emitDownloadImmediate(downloadState.lines[0]);
+      function finish(error){if(activeDownload!==handle)return;const cancelled=controller.signal.aborted||downloadState.status==='cancelled';activeDownload=null;downloadState={...downloadState,running:false,finishedAt:Date.now(),status:cancelled?'cancelled':error?'failed':'done',exitCode:cancelled?null:error?1:0,error:cancelled?'已手动取消下载（保存已完成分块的 .part 断点）':error?String(error.message||'固定模型未完成').replaceAll(directory,'<Models/Image>'):''};emitDownloadImmediate();}
+      void installFixedModels(asset,directory,{signal:controller.signal,systemApproval:approved.systemTool,onLine:pushDownloadLine}).then(()=>finish(null),finish);
+      return snapshotDownload();
+    }
     const script = path.join(root, 'tavern-kit', 'drawing', 'install-models.ps1');
     if (!fs.existsSync(script)) throw Error('找不到本机模型下载脚本 install-models.ps1。');
     const env = { ...process.env };

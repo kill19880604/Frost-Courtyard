@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {looksManagedSlot,managedLayout} from './managed-layout.mjs';
 import {validModelSystemTool} from './model-system-tool.mjs';
+import {validGpuSystemTool} from './gpu-system-tool.mjs';
 const defaultRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const markerName='frost-install-v2.json',executionName='frost-execution-v2.json',ledgerName='.frost-program-v2.json',distributionName='.frost-distribution.json';
 const hex=/^[a-f0-9]{64}$/i;
@@ -188,8 +189,9 @@ export function requireManagedEngine(id,{root=defaultRoot,env=process.env,expect
   if(id==='gateway'&&(engine.executable!=='node/node.exe'||(engine.cwd||'.')!=='.'))throw Error('订阅网关必须使用槽内已批准 Node 和固定目录。');
   if(verifyClosure)verifyComponents(root,ledger,components);
   let systemTool;
-  if(id==='lora-download'){
-   const reviewFile='engines/model-transfer/inbox-curl-review.json',required=['tavern-kit/drawing/loras.mjs','tavern-kit/drawing/model-transfer.mjs','tavern-kit/drawing/checked-os-curl.mjs','tavern-kit/config/model-system-tool.mjs',reviewFile];
+  if(id==='lora-download'||id==='model-download'){
+   const reviewFile='engines/model-transfer/inbox-curl-review.json',common=['tavern-kit/drawing/checked-os-curl.mjs','tavern-kit/config/model-system-tool.mjs',reviewFile];
+   const required=id==='lora-download'?['tavern-kit/drawing/loras.mjs','tavern-kit/drawing/model-transfer.mjs',...common]:['tavern-kit/workspace/models.mjs','tavern-kit/drawing/fixed-model-assets.mjs','tavern-kit/drawing/fixed-model-download.mjs',...common];
    if(!equalPath(exe,process.execPath)||args.length||!equalPath(cwd,root)||required.some(n=>!engine.entryFiles.includes(n))||engine.systemTool!=='modelscope-curl'||!validModelSystemTool(execution.systemTools?.['modelscope-curl']))throw Error('缺少已批准的应用下载入口或 Windows curl 独立收据。');
    systemTool=Object.freeze({...execution.systemTools['modelscope-curl']});
    if(ledger.files[reviewFile]?.sha256!==systemTool.reviewSha256.toLowerCase())throw Error('系统组件审查书与签收版本不一致。');
@@ -197,6 +199,13 @@ export function requireManagedEngine(id,{root=defaultRoot,env=process.env,expect
    if(fs.statSync(reviewPath).size>8192)throw Error('系统组件审查书格式无效。');
    const review=JSON.parse(fs.readFileSync(reviewPath,'utf8'));
    if(review.schema!==1||review.kind!=='windows-modelscope-curl-review'||review.scope!=='data-only'||review.authenticodePublisher!=='Microsoft Windows'||review.signerThumbprint!==systemTool.signerThumbprint||review.sha256!==systemTool.sha256||review.bytes!==systemTool.bytes||review.version!==systemTool.version)throw Error('系统组件审查书没有覆盖当前签收字节。');
+  }else if(id==='gpu-probe'){
+   const reviewFile='engines/gpu-probe/os-nvidia-smi-review.json',required=['tavern-kit/config/gpu-system-tool.mjs','tavern-kit/workspace/models.mjs','tavern-kit/qq/resource-probes.mjs',reviewFile];
+   if(!equalPath(exe,process.execPath)||args.length||!equalPath(cwd,root)||required.some(n=>!engine.entryFiles.includes(n))||engine.systemTool!=='nvidia-smi'||!validGpuSystemTool(execution.systemTools?.['nvidia-smi']))throw Error('缺少独立核准的只读GPU探针入口或 Windows 驱动工具收据。');
+   systemTool=Object.freeze({...execution.systemTools['nvidia-smi']});
+   if(ledger.files[reviewFile]?.sha256!==systemTool.reviewSha256.toLowerCase())throw Error('GPU只读系统组件收据与签收版本不一致。');
+   const reviewPath=pinnedFile(root,ledger,reviewFile);if(fs.statSync(reviewPath).size>8192)throw Error('GPU系统组件收据过大。');const review=JSON.parse(fs.readFileSync(reviewPath,'utf8'));
+   if(review.schema!==1||review.kind!=='windows-nvidia-smi-review'||review.scope!=='read-only-vram'||review.authenticodePublisher!=='Microsoft Windows Hardware Compatibility Publisher'||review.vendor!=='NVIDIA Corporation'||!['Catalog','Authenticode'].includes(review.signatureType)||!/^NVIDIA-SMI [0-9.]+$/.test(review.product)||review.signerThumbprint?.toLowerCase()!==systemTool.signerThumbprint.toLowerCase()||review.sha256!==systemTool.sha256||review.bytes!==systemTool.bytes||review.version!==systemTool.version)throw Error('GPU只读系统组件收据没有覆盖签收字节。');
   }
   return Object.freeze({managed:true,releaseId:marker.releaseId,exe,cwd,args:Object.freeze(args),root,entryFiles:Object.freeze([...engine.entryFiles]),...(systemTool&&{systemTool})});
  }catch(error){throw deny(id,error?.code==='ENOENT'?'缺少已核验的组件或安装清单。':String(error.message || '运行时核验失败。').replaceAll(root,'<程序槽>'));}

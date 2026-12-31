@@ -97,7 +97,7 @@ test('production-shaped independently ledgered inert components open the same ro
 });
 test('F7 executable-host admission emits only the frozen slot-relative media contract and denies changes, never runs engines',t=>{
  const f=fixture(t,false),dir=path.join(f.root,'tavern-kit/config');fs.mkdirSync(dir,{recursive:true});
- for(const leaf of ['managed-engine-launch.mjs','managed-execution.mjs','managed-layout.mjs','model-system-tool.mjs','local-media-qualification.mjs'])fs.copyFileSync(fileURLToPath(new URL('../../config/'+leaf,import.meta.url)),path.join(dir,leaf));
+ for(const leaf of ['managed-engine-launch.mjs','managed-execution.mjs','managed-layout.mjs','model-system-tool.mjs','local-media-qualification.mjs','gpu-system-tool.mjs'])fs.copyFileSync(fileURLToPath(new URL('../../config/'+leaf,import.meta.url)),path.join(dir,leaf));
  const cli=path.join(dir,'managed-engine-launch.mjs'),env={...f.env,FROST_MANAGED_PROFILE:'production',SystemRoot:process.env.SystemRoot};
  const installerFiles={...f.files,'tavern-kit/config/managed-engine-launch.mjs':{component:'comfyui',sha256:sha('inert-validator'),bytes:15}};
  const execution={schema:2,releaseId:'r1',engines:f.engines,plugins:f.plugins};
